@@ -1,0 +1,163 @@
+const bcrypt = require("bcryptjs");
+const Person = require("../Model/Person");
+const Customer = require("../Model/Customer");
+const Worker = require("../Model/Worker");
+const Admin = require("../Model/Admin");
+const Supplier = require("../Model/Supplier");
+const { getRoles } = require("./roleProbe");
+
+// Small helper to keep response shape consistent
+function toPublicUser(person, roles, primary) {
+  return {
+    person_id: person._id,
+    email: person.usermail,
+    roles,
+    primary,
+    status: person.status,
+  };
+}
+
+// -------- Customers self-register --------
+exports.registerCustomer = async (req, res) => {
+  try {
+    const { email, password, first_name, last_name, phone_number } = req.body || {};
+    if (!email || !password || !first_name || !last_name) {
+      return res.status(400).json({ status: "error", message: "email, password, first_name, last_name are required" });
+    }
+
+    const existing = await Person.findOne({ usermail: email.toLowerCase() });
+    if (existing) return res.status(409).json({ status: "error", message: "Email already in use" });
+
+    const password_hash = await bcrypt.hash(password, 12);
+    const person = await Person.create({ usermail: email.toLowerCase(), password_hash, status: "active" });
+
+    await Customer.create({ person_id: person._id, first_name, last_name, phone_number });
+
+    const { roles, primary } = await getRoles(person._id);
+    return res.status(201).json({ status: "ok", message: "Customer registered", user: toPublicUser(person, roles, primary) });
+  } catch (err) {
+    return res.status(500).json({ status: "error", message: err.message });
+  }
+};
+
+// -------- Workers --------
+exports.registerWorker = async (req, res) => {
+  try {
+    const {
+      email, password, name, worker_role, phone_number, address,
+      nic, image_url,                       // <-- add these
+    } = req.body || {};
+    if (!email || !password || !name || !worker_role) {
+      return res.status(400).json({ message: "email, password, name, worker_role are required" });
+    }
+
+    const existing = await Person.findOne({ usermail: email.toLowerCase() });
+    if (existing) return res.status(409).json({ message: "Email already in use" });
+
+    const password_hash = await bcrypt.hash(password, 12);
+    const person = await Person.create({ usermail: email.toLowerCase(), password_hash, status: "active" });
+
+    await Worker.create({
+      person_id: person._id,
+      name,
+      worker_role,
+      phone_number,
+      address,
+      nic,            // <-- save
+      image_url,      // <-- save
+    });
+
+    const { roles, primary } = await getRoles(person._id);
+    return res.status(201).json({ status: "ok", message: "Worker registered", user: toPublicUser(person, roles, primary) });
+  } catch (err) {
+    return res.status(500).json({ status: "error", message: err.message });
+  }
+};
+
+// -------- Admins --------
+exports.registerAdmin = async (req, res) => {
+  try {
+    const { email, password, name, admin_role, phone_number } = req.body || {};
+    if (!email || !password || !name || !admin_role) {
+      return res.status(400).json({ message: "email, password, name, admin_role are required" });
+    }
+
+    const existing = await Person.findOne({ usermail: email.toLowerCase() });
+    if (existing) return res.status(409).json({ message: "Email already in use" });
+
+    const password_hash = await bcrypt.hash(password, 12);
+    const person = await Person.create({ usermail: email.toLowerCase(), password_hash, status: "active" });
+
+    await Admin.create({
+      person_id: person._id,
+      name,
+      admin_role,
+      phone_number,
+    });
+
+    const { roles, primary } = await getRoles(person._id);
+    return res.status(201).json({ status: "ok", message: "Admin registered", user: toPublicUser(person, roles, primary) });
+  } catch (err) {
+    return res.status(500).json({ status: "error", message: err.message });
+  }
+};
+
+// -------- Suppliers --------
+exports.registerSupplier = async (req, res) => {
+  try {
+    const { email, password, name, company_name, phone_number, address } = req.body || {};
+    if (!email || !password || !name || !company_name) {
+      return res.status(400).json({ message: "email, password, name, company_name are required" });
+    }
+
+    const existing = await Person.findOne({ usermail: email.toLowerCase() });
+    if (existing) return res.status(409).json({ message: "Email already in use" });
+
+    const password_hash = await bcrypt.hash(password, 12);
+    const person = await Person.create({ usermail: email.toLowerCase(), password_hash, status: "active" });
+
+    await Supplier.create({
+      person_id: person._id,
+      name,
+      company_name,
+      phone_number,
+      address,
+    });
+
+    const { roles, primary } = await getRoles(person._id);
+    return res.status(201).json({ status: "ok", message: "Supplier registered", user: toPublicUser(person, roles, primary) });
+  } catch (err) {
+    return res.status(500).json({ status: "error", message: err.message });
+  }
+};
+
+// -------- Login (anyone) --------
+exports.login = async (req, res) => {
+  try {
+    const { email, password } = req.body || {};
+    if (!email || !password) return res.status(400).json({ message: "email and password are required" });
+
+    const person = await Person.findOne({ usermail: email.toLowerCase() });
+    if (!person) return res.status(401).json({ message: "Invalid credentials" });
+    if (person.status !== "active") return res.status(403).json({ message: "Account disabled" });
+
+    const ok = await bcrypt.compare(password, person.password_hash);
+    if (!ok) return res.status(401).json({ message: "Invalid credentials" });
+
+    const { roles, primary } = await getRoles(person._id);
+
+    // optional: track last login (kept from your version)
+    await Person.updateOne(
+      { _id: person._id },
+      { $set: { lastLoginAt: new Date() }, $inc: { loginCount: 1 } }
+    );
+
+    return res.json({
+      status: "ok",
+      message: "Login successful",
+      user: toPublicUser(person, roles, primary),
+    });
+  } catch (err) {
+    return res.status(500).json({ status: "error", message: err.message });
+  }
+};
