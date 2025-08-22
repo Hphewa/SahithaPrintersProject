@@ -32,23 +32,23 @@ export default function AccountProfile() {
   const isAdminLike = ["admin", "owner", "order_manager", "inventory_manager"].includes(primary);
   const isWorkerLike = ["worker", "designer", "delivery"].includes(primary);
 
-  // Resolve endpoints by role
+  // Resolve endpoints by role (FIX: prefixed with /api)
   const roleEndpoints = {
     customer: {
-      get: `/users/customers/by-person/${pid}`,
-      put: `/users/customers/by-person/${pid}`,
+      get: `/api/users/customers/by-person/${pid}`,
+      put: `/api/users/customers/by-person/${pid}`,
     },
     admin: {
-      get: `/users/admins/by-person/${pid}`,
-      put: `/users/admins/by-person/${pid}`,
+      get: `/api/users/admins/by-person/${pid}`,
+      put: `/api/users/admins/by-person/${pid}`,
     },
     worker: {
-      get: `/users/workers/by-person/${pid}`,
-      put: `/users/workers/by-person/${pid}`,
+      get: `/api/users/workers/by-person/${pid}`,
+      put: `/api/users/workers/by-person/${pid}`,
     },
     supplier: {
-      get: `/users/suppliers/by-person/${pid}`,
-      put: `/users/suppliers/by-person/${pid}`,
+      get: `/api/users/suppliers/by-person/${pid}`,
+      put: `/api/users/suppliers/by-person/${pid}`,
     },
   };
 
@@ -71,8 +71,8 @@ export default function AccountProfile() {
       setErr("");
       setOk("");
       try {
-        // Person (for email/status/meta display)
-        const p = (await api.get(`/users/persons/${pid}`)).data;
+        // Person (for email/status/meta display)  (FIX: prefixed with /api)
+        const p = (await api.get(`/api/users/persons/${pid}`)).data;
         setPerson(p);
 
         if (!currentEP) {
@@ -114,9 +114,9 @@ export default function AccountProfile() {
     if ((last || "") !== (roleDoc.last_name || "")) custPayload.last_name = last;
     if ((phone || "") !== (roleDoc.phone_number || "")) custPayload.phone_number = phone;
 
-    // update person email (if changed)
+    // update person email (if changed)  (FIX: prefixed with /api)
     if (Object.keys(personPayload).length) {
-      const p2 = (await api.put(`/users/persons/${pid}`, personPayload)).data;
+      const p2 = (await api.put(`/api/users/persons/${pid}`, personPayload)).data;
       setPerson(p2);
       if (personPayload.usermail) {
         // keep auth context in sync

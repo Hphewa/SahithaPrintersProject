@@ -1,9 +1,9 @@
+// src/pages/Login.jsx
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import api from "../services/api";
 import { useAuth } from "../context/AuthContext";
 import { pathForRole } from "../app/redirectByRole";
-import { Link } from "react-router-dom";
 
 export default function Login() {
   const { login } = useAuth();
@@ -19,11 +19,10 @@ export default function Login() {
     setBusy(true);
     try {
       const { data } = await api.post("/auth/login", { email, password });
-      // backend returns: { status:"ok", message, user:{ person_id, email, roles, primary, status } }
       if (data?.user) {
         login(data.user);
-        const dest = pathForRole(data.user.primary, data.user.roles);
-        navigate(dest, { replace: true });
+        // use robust path resolver (handles 'OrderManager', 'order manager', etc.)
+        navigate(pathForRole(data.user.primary, data.user.roles), { replace: true });
       } else {
         setErr("Unexpected response from server.");
       }
@@ -61,10 +60,7 @@ export default function Login() {
       </form>
 
       <p className="text-sm mt-3">
-        New customer?{" "}
-        <Link className="link" to="/register/customer">
-          Create an account
-        </Link>
+        New customer? <Link className="link" to="/register/customer">Create an account</Link>
       </p>
     </div>
   );
