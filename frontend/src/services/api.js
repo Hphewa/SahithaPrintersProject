@@ -61,6 +61,23 @@ export async function getCurrentCustomerId() {
 /* =========================
  * Products
  * ========================= */
+export async function createProduct(payload) {
+  // payload should already have numbers (not strings) where needed
+  const { data } = await api.post(`/api/products`, payload);
+  // backend returns { message, productId }; return it for UI messages / navigation
+  return data;
+}
+// add below your other exports
+export async function uploadProductImage(productId, file, alt = "") {
+  const form = new FormData();
+  form.append("image", file);
+  if (alt) form.append("alt", alt);
+
+  const { data } = await api.post(`/api/products/${productId}/images`, form, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+  return data.image; // { _id, product, url, alt, ... }
+}
 
 /**
  * Admin list.

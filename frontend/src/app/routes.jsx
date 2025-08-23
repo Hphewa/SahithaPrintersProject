@@ -37,6 +37,8 @@ import QuotationCreate from "../pages/customer/quotations/QuotationCreate";
 import OMQuotationList from "../pages/orderManager/quotations/OMQuotationList";
 import OMQuotationDetail from "../pages/orderManager/quotations/OMQuotationDetail";
 
+import ProductCreate from "../pages/inventory/ProductCreate";
+
 export default function AppRoutes() {
   return (
     <Routes>
@@ -62,6 +64,11 @@ export default function AppRoutes() {
 
       <Route element={<RoleRoute allow={["inventory_manager"]} />}>
         <Route path="/inventory" element={<InventoryDashboard />} />
+        <Route
+          path="/inventory/products/new"
+          element={<ProductCreate />}
+        />{" "}
+       
       </Route>
 
       <Route element={<RoleRoute allow={["supplier"]} />}>
@@ -94,14 +101,26 @@ export default function AppRoutes() {
       <Route element={<ProtectedRoute />}>
         <Route element={<RoleRoute allow={["customer"]} />}>
           <Route path="/customer/quotations" element={<QuotationList />} />
-          <Route path="/customer/quotations/new" element={<QuotationCreate />} />
-          <Route path="/customer/quotations/:id" element={<QuotationDetail />} />
+          <Route
+            path="/customer/quotations/new"
+            element={<QuotationCreate />}
+          />
+          <Route
+            path="/customer/quotations/:id"
+            element={<QuotationDetail />}
+          />
         </Route>
 
         {/* Order manager: list & detail of customer quotations */}
         <Route element={<RoleRoute allow={["order_manager"]} />}>
-          <Route path="/order-manager/quotations" element={<OMQuotationList />} />
-          <Route path="/order-manager/quotations/:id" element={<OMQuotationDetail />} />
+          <Route
+            path="/order-manager/quotations"
+            element={<OMQuotationList />}
+          />
+          <Route
+            path="/order-manager/quotations/:id"
+            element={<OMQuotationDetail />}
+          />
         </Route>
       </Route>
     </Routes>
