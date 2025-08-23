@@ -1,34 +1,39 @@
+// Backend/app.js
 const express = require("express");
 const mongoose = require("mongoose");
 const cors = require("cors");
+const path = require("path");
 
-const authRoutes = require("./Routes/AuthRoutes");   // Auth (Register, Login, etc.)
-const productRoutes = require("./Routes/ProductRoutes");
-const userRoutes = require("./Routes/UserRoutes");
+// Routes
+const productRoutes   = require("./Routes/ProductRoutes");
+const quotationRoutes = require("./Routes/QuotationRoutes");
+const authRoutes      = require("./Routes/AuthRoutes");
+const userRoutes      = require("./Routes/UserRoutes");
 
 const app = express();
 
-// ===== Auth config for JWT (no .env needed) =====
-process.env.JWT_SECRET = process.env.JWT_SECRET || "dev_secret_change_me";
-process.env.JWT_EXPIRES = process.env.JWT_EXPIRES || "15m";
-
-// ===== MongoDB Credentials =====
+/* ---------------------- DB CREDENTIALS ------------------------ */
 const DB_USERNAME = "hphewa2";
 const DB_PASSWORD = "UNsCECZPII5SQ4St";
 
-// ===== Middleware =====
+/* ------------------------- MIDDLEWARE ------------------------- */
 app.use(cors());
-app.use(express.json()); // Allows reading JSON in req.body
+app.use(express.json());
+app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
-// ===== Routes =====
-app.use("/users", userRoutes);  // e.g., /users/:id
-app.use("/auth", authRoutes);   // e.g., /auth/register
+/* --------------------------- ROUTES --------------------------- */
+app.get("/", (_req, res) => res.send("API running (public test mode)"));
+
+app.use("/auth", authRoutes);             // ✅ login/register
+app.use("/api/users", userRoutes);        // ✅ persons/customers/... endpoints
+
 app.use("/api/products", productRoutes);
+app.use("/api/quotations", quotationRoutes);
 
-app.get("/", (_req, res) => res.send("API running"));
-
-// ===== MongoDB Connection =====
-const MONGO_URI = `mongodb+srv://${DB_USERNAME}:${DB_PASSWORD}@cluster0.iafbgle.mongodb.net/SahithaPrintersDB?retryWrites=true&w=majority&appName=Cluster0`;
+/* ---------------------- DB CONNECTION ------------------------- */
+const MONGO_URI =
+  `mongodb+srv://${DB_USERNAME}:${DB_PASSWORD}` +
+  "@cluster0.iafbgle.mongodb.net/SahithaPrintersDB?retryWrites=true&w=majority&appName=Cluster0";
 
 mongoose
   .connect(MONGO_URI)
@@ -39,3 +44,9 @@ mongoose
     });
   })
   .catch((err) => console.error("❌ MongoDB connection error:", err));
+
+/* ------------------------ ERROR HANDLER ------------------------ */
+app.use((err, _req, res, _next) => {
+  console.error(err);
+  res.status(err.status || 500).json({ message: err.message || "Server error" });
+});
