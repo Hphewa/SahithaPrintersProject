@@ -19,6 +19,12 @@ export default function CustomerDashboard() {
           </div>
         </Link>
 
+        <Link to="/customer/orders" className="block border rounded p-4 hover:bg-gray-50">
+  <div className="font-semibold">My Orders</div>
+  <div className="text-sm text-gray-600">Track statuses, payments, delivery/pickup.</div>
+</Link>
+
+
         {/* You can add more cards here in the same style */}
       </div>
     </div>

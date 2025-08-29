@@ -34,6 +34,12 @@ export default function QuotationList() {
     })();
   }, []);
 
+  // Enable "Order now" only when quotation is accepted and has a final price
+  const canOrder = (q) => q?.status === "accepted" && q?.finalPrice != null;
+
+  const fmtMoney = (n) =>
+    typeof n === "number" ? `Rs. ${n.toLocaleString("en-LK")}` : "—";
+
   return (
     <div className="p-6">
       <div className="flex items-center justify-between mb-4">
@@ -64,6 +70,7 @@ export default function QuotationList() {
                 <th className="p-3">Final Price</th>
                 <th className="p-3">Requested</th>
                 <th className="p-3"></th>
+                <th className="p-3">Order</th> {/* NEW */}
               </tr>
             </thead>
             <tbody>
@@ -75,15 +82,23 @@ export default function QuotationList() {
                   </td>
                   <td className="p-3">{q.quantity}</td>
                   <td className="p-3">
-                    <span className="px-2 py-1 rounded bg-gray-100">
+                    <span
+                      className={`px-2 py-1 rounded ${
+                        q.status === "accepted"
+                          ? "bg-emerald-100 text-emerald-700"
+                          : q.status === "rejected"
+                          ? "bg-red-100 text-red-700"
+                          : "bg-gray-100 text-gray-700"
+                      }`}
+                    >
                       {q.status}
                     </span>
                   </td>
+                  <td className="p-3">{fmtMoney(q.finalPrice)}</td>
                   <td className="p-3">
-                    {q.finalPrice != null ? `Rs. ${q.finalPrice}` : "—"}
-                  </td>
-                  <td className="p-3">
-                    {q.createdAt ? new Date(q.createdAt).toLocaleDateString() : "—"}
+                    {q.createdAt
+                      ? new Date(q.createdAt).toLocaleDateString()
+                      : "—"}
                   </td>
                   <td className="p-3">
                     <Link
@@ -92,6 +107,18 @@ export default function QuotationList() {
                     >
                       View
                     </Link>
+                  </td>
+                  <td className="p-3">
+                    {canOrder(q) ? (
+                      <Link
+                        to={`/customer/orders/new?quotationId=${q._id}`}
+                        className="px-3 py-1 rounded bg-emerald-600 text-white hover:bg-emerald-700"
+                      >
+                        Order now
+                      </Link>
+                    ) : (
+                      <span className="text-gray-400">—</span>
+                    )}
                   </td>
                 </tr>
               ))}

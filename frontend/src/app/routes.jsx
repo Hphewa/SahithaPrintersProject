@@ -37,6 +37,16 @@ import QuotationCreate from "../pages/customer/quotations/QuotationCreate";
 import OMQuotationList from "../pages/orderManager/quotations/OMQuotationList";
 import OMQuotationDetail from "../pages/orderManager/quotations/OMQuotationDetail";
 
+/* ===== NEW: Orders (Customer + Order Manager) ===== */
+// Customer orders
+import OrderCreate from "../pages/customer/orders/OrderCreate";
+import OrderList from "../pages/customer/orders/OrderList";
+import OrderDetail from "../pages/customer/orders/OrderDetail";
+
+// Order Manager orders
+import OMOrderList from "../pages/orderManager/orders/OMOrderList";
+import OMOrderDetail from "../pages/orderManager/orders/OMOrderDetail";
+
 export default function AppRoutes() {
   return (
     <Routes>
@@ -90,18 +100,36 @@ export default function AppRoutes() {
         <Route path="/inventory/suppliers/:id" element={<SupplierEdit />} />
       </Route>
 
-      {/* Customer quotations (nested under both guards) */}
+      {/* Protected area for role-specific modules */}
       <Route element={<ProtectedRoute />}>
+        {/* Customer: quotations + orders */}
         <Route element={<RoleRoute allow={["customer"]} />}>
+          {/* Quotations */}
           <Route path="/customer/quotations" element={<QuotationList />} />
           <Route path="/customer/quotations/new" element={<QuotationCreate />} />
           <Route path="/customer/quotations/:id" element={<QuotationDetail />} />
+
+          {/* Orders (NEW) */}
+          <Route path="/customer/orders" element={<OrderList />} />
+          <Route path="/customer/orders/new" element={<OrderCreate />} />
+          <Route path="/customer/orders/:id" element={<OrderDetail />} />
         </Route>
 
-        {/* Order manager: list & detail of customer quotations */}
+        {/* Order Manager: customer quotations + orders */}
         <Route element={<RoleRoute allow={["order_manager"]} />}>
+          {/* Quotations */}
           <Route path="/order-manager/quotations" element={<OMQuotationList />} />
-          <Route path="/order-manager/quotations/:id" element={<OMQuotationDetail />} />
+          <Route
+            path="/order-manager/quotations/:id"
+            element={<OMQuotationDetail />}
+          />
+
+          {/* Orders (NEW) */}
+          <Route path="/order-manager/orders" element={<OMOrderList />} />
+          <Route
+            path="/order-manager/orders/:id"
+            element={<OMOrderDetail />}
+          />
         </Route>
       </Route>
     </Routes>

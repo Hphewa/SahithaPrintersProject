@@ -17,6 +17,13 @@ export default function OrderManagerDashboard() {
             Review requests, set status and generate final prices.
           </div>
         </Link>
+
+        <Link to="/order-manager/orders" className="block border rounded p-4 hover:bg-gray-50">
+  <div className="font-semibold">Orders</div>
+  <div className="text-sm text-gray-600">Review payments and move jobs through stages.</div>
+</Link>
+
+
       </div>
     </div>
   );
