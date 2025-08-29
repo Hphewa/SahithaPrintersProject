@@ -1,4 +1,3 @@
-// frontend/src/services/api.js
 import axios from "axios";
 
 /* =========================
@@ -11,6 +10,14 @@ const api = axios.create({
   baseURL: API_BASE,
   headers: { "Content-Type": "application/json" },
 });
+// after creating the axios instance `api = axios.create(...)`
+api.interceptors.request.use((config) => {
+  // adjust key to whatever you store – token, sp_token, etc.
+  const token = localStorage.getItem("token") || localStorage.getItem("sp_token");
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
+});
+
 
 export default api;
 
@@ -59,6 +66,34 @@ export async function getCurrentCustomerId() {
 }
 
 /* =========================
+ * RAW MATERIALS (NEW)
+ * ========================= */
+
+/**
+ * Create a raw material.
+ * payload: {
+ *   name, category, description, uom,
+ *   quantity, reorderLevel, brand, createdBy
+ * }
+ * Backend: POST /api/rawmaterials
+ */
+export async function createRawMaterial(payload) {
+  const { data } = await api.post(`/api/rawmaterials`, payload);
+  // backend returns { ok, data } – pass through
+  return data;
+}
+
+/**
+ * List raw materials.
+ * Backend: GET /api/rawmaterials
+ */
+export async function listRawMaterials() {
+  const { data } = await api.get(`/api/rawmaterials`);
+  // backend returns { ok, data: [] }
+  return data;
+}
+
+/* =========================
  * Products
  * ========================= */
 export async function createProduct(payload) {
@@ -67,6 +102,7 @@ export async function createProduct(payload) {
   // backend returns { message, productId }; return it for UI messages / navigation
   return data;
 }
+
 // add below your other exports
 export async function uploadProductImage(productId, file, alt = "") {
   const form = new FormData();

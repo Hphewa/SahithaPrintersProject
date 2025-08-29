@@ -39,6 +39,9 @@ import OMQuotationDetail from "../pages/orderManager/quotations/OMQuotationDetai
 
 import ProductCreate from "../pages/inventory/ProductCreate";
 
+import RawMaterialCreate from "../pages/inventory/RawMaterialCreate";
+import RawMaterialsList from "../pages/inventory/RawMaterialsList";
+
 export default function AppRoutes() {
   return (
     <Routes>
@@ -46,57 +49,46 @@ export default function AppRoutes() {
       <Route path="/" element={<Home />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register/customer" element={<RegisterCustomer />} />
-
       {/* Generic protected routes */}
       <Route element={<ProtectedRoute />}>
         <Route path="/customer" element={<CustomerDashboard />} />
         <Route path="/account/profile" element={<AccountProfile />} />
       </Route>
-
       {/* Role-specific dashboards */}
       <Route element={<RoleRoute allow={["owner"]} />}>
         <Route path="/owner" element={<OwnerDashboard />} />
       </Route>
-
       <Route element={<RoleRoute allow={["order_manager"]} />}>
         <Route path="/order-manager" element={<OrderManagerDashboard />} />
       </Route>
-
       <Route element={<RoleRoute allow={["inventory_manager"]} />}>
         <Route path="/inventory" element={<InventoryDashboard />} />
         <Route
           path="/inventory/products/new"
           element={<ProductCreate />}
         />{" "}
-       
       </Route>
-
       <Route element={<RoleRoute allow={["supplier"]} />}>
         <Route path="/supplier" element={<SupplierDashboard />} />
       </Route>
-
       <Route element={<RoleRoute allow={["worker", "designer"]} />}>
         <Route path="/work" element={<WorkerDashboard />} />
       </Route>
-
       <Route element={<RoleRoute allow={["delivery"]} />}>
         <Route path="/delivery" element={<DeliveryDashboard />} />
       </Route>
-
       {/* Owner – workers management */}
       <Route element={<RoleRoute allow={["owner"]} />}>
         <Route path="/owner/workers" element={<WorkersList />} />
         <Route path="/owner/workers/new" element={<WorkerCreate />} />
         <Route path="/owner/workers/:id" element={<WorkerEdit />} />
       </Route>
-
       {/* Inventory – suppliers management */}
       <Route element={<RoleRoute allow={["inventory_manager"]} />}>
         <Route path="/inventory/suppliers" element={<SuppliersList />} />
         <Route path="/inventory/suppliers/new" element={<SupplierCreate />} />
         <Route path="/inventory/suppliers/:id" element={<SupplierEdit />} />
       </Route>
-
       {/* Customer quotations (nested under both guards) */}
       <Route element={<ProtectedRoute />}>
         <Route element={<RoleRoute allow={["customer"]} />}>
@@ -123,6 +115,14 @@ export default function AppRoutes() {
           />
         </Route>
       </Route>
+     
+<Route element={<RoleRoute allow={["inventory_manager"]} />}>
+  <Route path="/inventory" element={<InventoryDashboard />} />
+  <Route path="/inventory/products/new" element={<ProductCreate />} />
+  <Route path="/inventory/raw-materials" element={<RawMaterialsList />} />
+  <Route path="/inventory/raw-materials/new" element={<RawMaterialCreate />} />
+</Route>
+
     </Routes>
   );
 }
