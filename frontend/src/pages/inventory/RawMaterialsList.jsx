@@ -1,11 +1,13 @@
+// frontend/src/pages/inventory/RawMaterialsList.jsx
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { listRawMaterials } from "../../services/api";
+import { listRawMaterials, deleteRawMaterial } from "../../services/api"; // 👈 add delete
 
 export default function RawMaterialsList() {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState("");
+  const [deletingId, setDeletingId] = useState("");  // 👈 optional UI state
 
   useEffect(() => {
     (async () => {
@@ -29,6 +31,23 @@ export default function RawMaterialsList() {
         .some((f) => String(f).toLowerCase().includes(term))
     );
   }, [rows, q]);
+
+  const onDelete = async (id, label) => {
+    if (!window.confirm(`Delete "${label}"? This cannot be undone.`)) return;
+    try {
+      setDeletingId(id);
+      const res = await deleteRawMaterial(id);
+      if (res?.ok) {
+        setRows((prev) => prev.filter((x) => x._id !== id));
+      } else {
+        alert(res?.message || "Delete failed");
+      }
+    } catch (e) {
+      alert(e?.response?.data?.message || e.message);
+    } finally {
+      setDeletingId("");
+    }
+  };
 
   return (
     <div className="max-w-6xl mx-auto p-4">
@@ -68,6 +87,7 @@ export default function RawMaterialsList() {
                 <th className="px-3 py-2">Reorder</th>
                 <th className="px-3 py-2">Brand</th>
                 <th className="px-3 py-2">Status</th>
+                <th className="px-3 py-2 w-36">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -92,6 +112,21 @@ export default function RawMaterialsList() {
                           OK
                         </span>
                       )}
+                    </td>
+                    <td className="px-3 py-2 flex gap-3">
+                      <Link
+                        to={`/inventory/raw-materials/${r._id}`}
+                        className="text-blue-600 hover:underline"
+                      >
+                        Edit
+                      </Link>
+                      <button
+                        className="text-red-600 hover:underline disabled:opacity-50"
+                        disabled={deletingId === r._id}
+                        onClick={() => onDelete(r._id, r.name)}
+                      >
+                        {deletingId === r._id ? "Deleting…" : "Delete"}
+                      </button>
                     </td>
                   </tr>
                 );

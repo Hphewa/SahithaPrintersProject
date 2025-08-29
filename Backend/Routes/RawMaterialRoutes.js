@@ -9,5 +9,8 @@ console.log("createRawMaterial typeof:", typeof RawMaterialController.createRawM
 // ✅ protect with auth
 router.post("/", auth, RawMaterialController.createRawMaterial);
 router.get("/",  auth, RawMaterialController.listRawMaterials);
+router.get("/:id", auth, RawMaterialController.getRawMaterial);
+router.put("/:id", auth, RawMaterialController.updateRawMaterial);
+router.delete("/:id", auth, RawMaterialController.deleteRawMaterial);
 
 module.exports = router;

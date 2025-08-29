@@ -92,6 +92,20 @@ export async function listRawMaterials() {
   // backend returns { ok, data: [] }
   return data;
 }
+export async function getRawMaterial(id) {
+  const { data } = await api.get(`/api/rawmaterials/${id}`);
+  return data; // { ok, data }
+}
+
+export async function updateRawMaterial(id, payload) {
+  const { data } = await api.put(`/api/rawmaterials/${id}`, payload);
+  return data; // { ok, data } or { ok:false, errors }
+}
+export async function deleteRawMaterial(id) {
+  const { data } = await api.delete(`/api/rawmaterials/${id}`);
+  return data; // { ok: true, deleted: 1, id }
+}
+
 
 /* =========================
  * Products
@@ -102,6 +116,8 @@ export async function createProduct(payload) {
   // backend returns { message, productId }; return it for UI messages / navigation
   return data;
 }
+
+
 
 // add below your other exports
 export async function uploadProductImage(productId, file, alt = "") {

@@ -41,6 +41,7 @@ import ProductCreate from "../pages/inventory/ProductCreate";
 
 import RawMaterialCreate from "../pages/inventory/RawMaterialCreate";
 import RawMaterialsList from "../pages/inventory/RawMaterialsList";
+import RawMaterialEdit from "../pages/inventory/RawMaterialEdit";
 
 export default function AppRoutes() {
   return (
@@ -121,6 +122,7 @@ export default function AppRoutes() {
   <Route path="/inventory/products/new" element={<ProductCreate />} />
   <Route path="/inventory/raw-materials" element={<RawMaterialsList />} />
   <Route path="/inventory/raw-materials/new" element={<RawMaterialCreate />} />
+   <Route path="/inventory/raw-materials/:id" element={<RawMaterialEdit />} />
 </Route>
 
     </Routes>

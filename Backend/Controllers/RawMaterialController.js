@@ -1,4 +1,7 @@
 const RawMaterial = require("../Model/RawMaterial");
+const mongoose = require("mongoose");
+
+const ALLOWED_UPDATES = ["name", "category", "description", "uom", "quantity", "reorderLevel", "brand"];
 
 const createRawMaterial = async (req, res) => {
   try {
@@ -56,4 +59,111 @@ const listRawMaterials = async (_req, res) => {
   }
 };
 
-module.exports = { createRawMaterial, listRawMaterials };
+// GET /api/rawmaterials/:id
+const getRawMaterial = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id))
+      return res.status(400).json({ ok: false, message: "Invalid id" });
+
+    const doc = await RawMaterial.findById(id);
+    if (!doc) return res.status(404).json({ ok: false, message: "Not found" });
+
+    return res.json({ ok: true, data: doc });
+  } catch (err) {
+    return res.status(500).json({ ok: false, message: "Fetch failed", error: err.message });
+  }
+};
+
+// PUT /api/rawmaterials/:id
+const updateRawMaterial = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id))
+      return res.status(400).json({ ok: false, message: "Invalid id" });
+
+    // pick only allowed fields
+    const incoming = {};
+    for (const k of ALLOWED_UPDATES) {
+      if (req.body[k] !== undefined) incoming[k] = req.body[k];
+    }
+
+    // basic validations (mirror of create)
+    const errs = [];
+    if (incoming.name != null && String(incoming.name).trim().length < 2)
+      errs.push("Valid Material Name is required.");
+
+    if (incoming.category != null && !["Paper","Board","Ink","Finishing Materials","Other"].includes(incoming.category))
+      errs.push("Invalid category.");
+
+    if (incoming.uom != null && !["Sheets","Reams","Liters","Milliliters","Kilograms","Packs","Rolls"].includes(incoming.uom))
+      errs.push("Invalid unit of measurement.");
+
+    if (incoming.quantity != null && (isNaN(incoming.quantity) || Number(incoming.quantity) < 0))
+      errs.push("Quantity must be ≥ 0.");
+
+    if (incoming.reorderLevel != null && (isNaN(incoming.reorderLevel) || Number(incoming.reorderLevel) < 0))
+      errs.push("Reorder Level must be ≥ 0.");
+
+    if (errs.length) return res.status(400).json({ ok: false, message: "Validation failed", errors: errs });
+
+    // normalize types + trims
+    if (incoming.name != null) incoming.name = String(incoming.name).trim();
+    if (incoming.description != null) incoming.description = String(incoming.description).trim();
+    if (incoming.brand != null) incoming.brand = String(incoming.brand).trim();
+    if (incoming.quantity != null) incoming.quantity = Number(incoming.quantity);
+    if (incoming.reorderLevel != null) incoming.reorderLevel = Number(incoming.reorderLevel);
+
+    // block forbidden fields just in case
+    delete incoming.materialId;
+    delete incoming.createdBy;
+
+    const updated = await RawMaterial.findByIdAndUpdate(
+      id,
+      { $set: incoming },
+      { new: true, runValidators: true } // run schema validators too
+    );
+
+    if (!updated) return res.status(404).json({ ok: false, message: "Not found" });
+
+    return res.json({ ok: true, data: updated });
+  } catch (err) {
+    if (err.name === "ValidationError") {
+      const details = Object.values(err.errors).map(e => e.message);
+      return res.status(400).json({ ok: false, message: "Validation failed", errors: details });
+    }
+    if (err.name === "CastError") {
+      return res.status(400).json({ ok: false, message: `Invalid value for ${err.path}`, errors: [err.message] });
+    }
+    console.error("updateRawMaterial error:", err);
+    return res.status(500).json({ ok: false, message: "Update failed", error: err.message });
+  }
+};
+
+const deleteRawMaterial = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ ok: false, message: "Invalid id" });
+    }
+
+    // (Optional) If you later have references (purchase items, job usage), check here before deleting.
+
+    const result = await RawMaterial.findByIdAndDelete(id);
+    if (!result) return res.status(404).json({ ok: false, message: "Not found" });
+
+    return res.json({ ok: true, deleted: 1, id });
+  } catch (err) {
+    console.error("deleteRawMaterial error:", err);
+    return res.status(500).json({ ok: false, message: "Delete failed", error: err.message });
+  }
+};
+
+
+module.exports = {
+  createRawMaterial,
+  listRawMaterials,
+  getRawMaterial,
+  updateRawMaterial,
+  deleteRawMaterial,  
+};
