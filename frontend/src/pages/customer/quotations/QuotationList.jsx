@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import {
   fetchQuotationsByCustomer,
   getCurrentCustomerId, // async
+  deleteQuotation, // Import deleteQuotation function
 } from "../../../services/api";
 
 export default function QuotationList() {
@@ -40,6 +41,21 @@ export default function QuotationList() {
   const fmtMoney = (n) =>
     typeof n === "number" ? `Rs. ${n.toLocaleString("en-LK")}` : "—";
 
+  // Handle Delete
+  const handleDelete = async (quotationId) => {
+    const confirmDelete = window.confirm("Are you sure you want to delete this quotation?");
+    if (!confirmDelete) return;
+
+    try {
+      await deleteQuotation(quotationId);
+      setRows(rows.filter((q) => q._id !== quotationId));
+      alert("Quotation deleted successfully.");
+    } catch (error) {
+      console.error(error);
+      alert("Failed to delete quotation.");
+    }
+  };
+
   return (
     <div className="p-6">
       <div className="flex items-center justify-between mb-4">
@@ -69,7 +85,7 @@ export default function QuotationList() {
                 <th className="p-3">Status</th>
                 <th className="p-3">Final Price</th>
                 <th className="p-3">Requested</th>
-                <th className="p-3"></th>
+                <th className="p-3">Actions</th> {/* New Actions Column */}
                 <th className="p-3">Order</th> {/* NEW */}
               </tr>
             </thead>
@@ -101,12 +117,41 @@ export default function QuotationList() {
                       : "—"}
                   </td>
                   <td className="p-3">
+                    {/* View Button (Styled like Edit and Delete, with gap) */}
                     <Link
                       to={`/customer/quotations/${q._id}`}
-                      className="text-indigo-600 hover:underline"
+                      className="px-3 py-1 rounded bg-blue-500 text-white hover:bg-blue-600 mr-2"
                     >
                       View
                     </Link>
+
+                    {/* Edit and Delete buttons */}
+                    {q.status === "pending" ? (
+                      <>
+                        <Link
+                          to={`/customer/quotations/edit/${q._id}`}
+                          className="px-3 py-1 rounded bg-yellow-500 text-white hover:bg-yellow-600 mr-2"
+                        >
+                          Edit
+                        </Link>
+                        <button
+                          onClick={() => handleDelete(q._id)}
+                          className="px-3 py-1 rounded bg-red-500 text-white hover:bg-red-600"
+                        >
+                          Delete
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        {/* Edit and Delete Buttons Disabled */}
+                        <span className="px-3 py-1 rounded bg-yellow-200 text-gray-500 cursor-not-allowed mr-2">
+                          Edit
+                        </span>
+                        <span className="px-3 py-1 rounded bg-red-200 text-gray-500 cursor-not-allowed">
+                          Delete
+                        </span>
+                      </>
+                    )}
                   </td>
                   <td className="p-3">
                     {canOrder(q) ? (

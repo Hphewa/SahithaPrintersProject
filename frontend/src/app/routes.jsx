@@ -1,4 +1,3 @@
-// src/app/routes.jsx
 import { Route, Routes } from "react-router-dom";
 
 import Home from "../pages/Home";
@@ -32,6 +31,7 @@ import SupplierEdit from "../pages/inventory/SupplierEdit";
 import QuotationList from "../pages/customer/quotations/QuotationList";
 import QuotationDetail from "../pages/customer/quotations/QuotationDetail";
 import QuotationCreate from "../pages/customer/quotations/QuotationCreate";
+import QuotationEdit from "../pages/customer/quotations/QuotationEdit"; // NEW IMPORT
 
 // Order Manager quotations
 import OMQuotationList from "../pages/orderManager/quotations/OMQuotationList";
@@ -108,6 +108,7 @@ export default function AppRoutes() {
           <Route path="/customer/quotations" element={<QuotationList />} />
           <Route path="/customer/quotations/new" element={<QuotationCreate />} />
           <Route path="/customer/quotations/:id" element={<QuotationDetail />} />
+          <Route path="/customer/quotations/edit/:id" element={<QuotationEdit />} /> {/* NEW ROUTE */}
 
           {/* Orders (NEW) */}
           <Route path="/customer/orders" element={<OrderList />} />
@@ -119,17 +120,11 @@ export default function AppRoutes() {
         <Route element={<RoleRoute allow={["order_manager"]} />}>
           {/* Quotations */}
           <Route path="/order-manager/quotations" element={<OMQuotationList />} />
-          <Route
-            path="/order-manager/quotations/:id"
-            element={<OMQuotationDetail />}
-          />
+          <Route path="/order-manager/quotations/:id" element={<OMQuotationDetail />} />
 
           {/* Orders (NEW) */}
           <Route path="/order-manager/orders" element={<OMOrderList />} />
-          <Route
-            path="/order-manager/orders/:id"
-            element={<OMOrderDetail />}
-          />
+          <Route path="/order-manager/orders/:id" element={<OMOrderDetail />} />
         </Route>
       </Route>
     </Routes>
