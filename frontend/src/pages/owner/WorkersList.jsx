@@ -15,29 +15,30 @@ export default function WorkersList() {
     setBusy(true);
     setErr("");
     try {
-      const { data } = await api.get("/users/workers", {
+      // API request for workers list
+      const { data } = await api.get("/api/users/workers", {
         params: { q, limit: 50, page: 1, sort: "-createdAt" },
       });
-      setRows(data.data || []);
-      setTotal(data.meta?.total || 0);
+      setRows(data.data || []); // ensure the correct response structure
+      setTotal(data.meta?.total || 0); // update total count
     } catch (e) {
-      setErr(e?.response?.data?.message || e.message);
+      setErr(e?.response?.data?.message || e.message); // error handling
     } finally {
       setBusy(false);
     }
   }, [q]);
 
   useEffect(() => {
-    load();
+    load(); // Call the load function on mount
   }, [load]);
 
   const onDelete = async (id) => {
     if (!window.confirm("Delete this worker?")) return;
     try {
-      await api.delete(`/users/workers/${id}`);
-      await load();
+      await api.delete(`/api/users/workers/${id}`); // Delete worker
+      await load(); // Reload the list after deletion
     } catch (e) {
-      alert(e?.response?.data?.message || e.message);
+      alert(e?.response?.data?.message || e.message); // error handling
     }
   };
 
@@ -72,8 +73,8 @@ export default function WorkersList() {
                 <th>Role</th>
                 <th>Email</th>
                 <th>Phone</th>
-                <th>NIC</th>        {/* new */}
-                <th>Address</th>    {/* new */}
+                <th>NIC</th>        {/* Display NIC */}
+                <th>Address</th>    {/* Display Address */}
                 <th></th>
               </tr>
             </thead>
@@ -84,8 +85,8 @@ export default function WorkersList() {
                   <td>{w.worker_role}</td>
                   <td>{w.person_id?.usermail}</td>
                   <td>{w.phone_number || "-"}</td>
-                  <td>{w.nic || "-"}</td>          {/* new */}
-                  <td>{w.address || "-"}</td>      {/* new */}
+                  <td>{w.nic || "-"}</td>          {/* Display NIC */}
+                  <td>{w.address || "-"}</td>      {/* Display Address */}
                   <td className="flex gap-2">
                     <Link className="btn btn-sm" to={`/owner/workers/${w._id}`}>Edit</Link>
                     <button

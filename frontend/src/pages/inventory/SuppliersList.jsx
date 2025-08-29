@@ -15,7 +15,8 @@ export default function SuppliersList() {
     setBusy(true);
     setErr("");
     try {
-      const { data } = await api.get("/users/suppliers", {
+      // Update API endpoint here
+      const { data } = await api.get("/api/users/suppliers", {
         params: { q, page: 1, limit: 50, sort: "-createdAt" },
       });
       setRows(data.data || []);
@@ -34,7 +35,8 @@ export default function SuppliersList() {
   const onDelete = async (id) => {
     if (!window.confirm("Delete this supplier?")) return;
     try {
-      await api.delete(`/users/suppliers/${id}`);
+      // Update API endpoint here
+      await api.delete(`/api/users/suppliers/${id}`);
       await load();
     } catch (e) {
       alert(e?.response?.data?.message || e.message);

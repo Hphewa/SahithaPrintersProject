@@ -25,7 +25,7 @@ export default function WorkerEdit() {
       setBusy(true);
       setErr("");
       try {
-        const { data } = await api.get(`/users/workers/${id}`);
+        const { data } = await api.get(`/api/users/workers/${id}`); // Corrected endpoint
         setForm({
           name: data.name || "",
           worker_role: data.worker_role || "worker",
@@ -34,7 +34,7 @@ export default function WorkerEdit() {
           nic: data.nic || "",
           image_url: data.image_url || "",
         });
-        setEmail(data.person_id?.usermail || "");
+        setEmail(data.person_id?.usermail || ""); // Correctly accessing email
       } catch (e) {
         setErr(e?.response?.data?.message || e.message);
       } finally {
@@ -53,7 +53,7 @@ export default function WorkerEdit() {
     setSaving(true);
     setErr("");
     try {
-      await api.put(`/users/workers/${id}`, form);
+      await api.put(`/api/users/workers/${id}`, form); // Corrected endpoint
       navigate("/owner/workers", { replace: true });
     } catch (e2) {
       setErr(e2?.response?.data?.message || e2.message);

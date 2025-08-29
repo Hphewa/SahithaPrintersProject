@@ -17,7 +17,8 @@ export default function SupplierEdit() {
     (async () => {
       setBusy(true); setErr("");
       try {
-        const { data } = await api.get(`/users/suppliers/${id}`);
+        // Update API endpoint here
+        const { data } = await api.get(`/api/users/suppliers/${id}`);
         setForm({
           name: data.name || "",
           company_name: data.company_name || "",
@@ -42,7 +43,8 @@ export default function SupplierEdit() {
     e.preventDefault();
     setSaving(true); setErr("");
     try {
-      await api.put(`/users/suppliers/${id}`, form);
+      // Update API endpoint here
+      await api.put(`/api/users/suppliers/${id}`, form);
       navigate("/inventory/suppliers", { replace: true });
     } catch (e2) {
       setErr(e2?.response?.data?.message || e2.message);

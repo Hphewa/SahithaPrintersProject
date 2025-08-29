@@ -58,6 +58,26 @@ export async function getCurrentCustomerId() {
   return id;
 }
 
+
+/* =========================
+ * Workers
+ * ========================= */
+
+/**
+ * Fetch list of workers (Admin/Owner).
+ * - Expected backend shape: { page, limit, total, pages, items }
+ */
+export async function fetchWorkers(page = 1, limit = 50) {
+  const { data } = await api.get(`/api/users/workers?page=${page}&limit=${limit}`);
+  return data.items || [];
+}
+
+/** Fetch a single worker by ID */
+export async function fetchWorker(id) {
+  const { data } = await api.get(`/api/users/workers/${id}`);
+  return data.worker || data.data || data;
+}
+
 /* =========================
  * Products
  * ========================= */
