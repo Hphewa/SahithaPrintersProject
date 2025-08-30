@@ -21,6 +21,7 @@ import AccountProfile from "../pages/AccountProfile";
 import WorkersList from "../pages/owner/WorkersList";
 import WorkerCreate from "../pages/owner/WorkerCreate";
 import WorkerEdit from "../pages/owner/WorkerEdit";
+import WorkerView from "../pages/owner/WorkerView";
 
 // Inventory – suppliers
 import SuppliersList from "../pages/inventory/SuppliersList";
@@ -95,6 +96,7 @@ export default function AppRoutes() {
         <Route path="/owner/workers" element={<WorkersList />} />
         <Route path="/owner/workers/new" element={<WorkerCreate />} />
         <Route path="/owner/workers/:id" element={<WorkerEdit />} />
+        <Route path="/owner/workers/view/:id" element={<WorkerView />} />
       </Route>
       {/* Inventory – suppliers management */}
       <Route element={<RoleRoute allow={["inventory_manager"]} />}>

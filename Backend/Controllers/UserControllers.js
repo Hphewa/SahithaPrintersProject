@@ -6,6 +6,9 @@ const Admin = require("../Model/Admin");
 const Supplier = require("../Model/Supplier");
 const { getRoles } = require("./roleProbe");
 
+const fs = require("fs");
+const path = require("path");
+
 
 // ----------------- helpers -----------------
 function parseListParams(req) {
@@ -115,12 +118,20 @@ exports.listWorkers = async (req, res) => {
       filter.$or = [{ name: rx }, { phone_number: rx }, { worker_role: rx }];
     }
 
-    const [items, total] = await Promise.all([
+    // <<< CHANGED: avoid sending raw image bytes in list for performance >>>
+    const [rows, total] = await Promise.all([
       Worker.find(filter)
+        .select("-profile_image.data") // drop heavy buffer from list
         .populate("person_id", "usermail status")
         .sort(sort).skip(skip).limit(limit).lean(),
       Worker.countDocuments(filter),
     ]);
+
+    // add a convenience flag for frontend
+    const items = rows.map(w => ({
+      ...w,
+      has_profile_image: !!(w.profile_image && w.profile_image.contentType),
+    }));
 
     return okList(res, { items, total, page, limit });
   } catch (err) {
@@ -128,17 +139,41 @@ exports.listWorkers = async (req, res) => {
   }
 };
 
+
 exports.getWorker = async (req, res) => {
   try {
+    // <<< CHANGED: also avoid sending heavy buffer by default >>>
     const item = await Worker.findById(req.params.id)
+      .select("-profile_image.data")
       .populate("person_id", "usermail status")
       .lean();
+
     if (!item) return res.status(404).json({ message: "Worker not found" });
+
+    item.has_profile_image = !!(item.profile_image && item.profile_image.contentType);
     return res.json(item);
   } catch (err) {
     return handleMongooseError(res, err);
   }
 };
+
+
+
+// === NEW: stream the raw photo so <img src="/api/users/workers/:id/photo"> works ===
+exports.getWorkerPhoto = async (req, res) => {
+  try {
+    const w = await Worker.findById(req.params.id).select("profile_image").lean();
+    if (!w || !w.profile_image || !w.profile_image.data) {
+      return res.status(404).json({ message: "Photo not found" });
+    }
+    res.set("Content-Type", w.profile_image.contentType || "application/octet-stream");
+    return res.send(w.profile_image.data);
+  } catch (err) {
+    return res.status(500).json({ message: err.message });
+  }
+};
+
+
 
 // ============ ADMINS ============
 exports.listAdmins = async (req, res) => {
@@ -294,33 +329,62 @@ exports.deleteCustomer = async (req, res) => {
   }
 };
 
+// ============ UPDATE / DELETE ============
+
+// === UPDATE WORKER ===
 exports.updateWorker = async (req, res) => {
   try {
-    const allowed = ["name", "worker_role", "phone_number", "address", "nic", "image_url"]; // <-- added
+    const allowed = ["name", "worker_role", "phone_number", "address", "nic", "image_url", "task_count"];
     const payload = {};
-    for (const k of allowed) if (k in req.body) payload[k] = req.body[k];
+    for (const k of allowed) if (k in req.body) {
+      payload[k] = k === "task_count" ? Number(req.body[k]) : req.body[k];
+    }
+
+    // If a new file is uploaded, prepare new path
+    if (req.file && req.file.filename) {
+      payload.profile_image_path = `/uploads/workers/${req.file.filename}`;
+    }
+
+    // Get the old doc to be able to delete old file if we replaced it
+    const oldDoc = await Worker.findById(req.params.id).lean();
+    if (!oldDoc) return res.status(404).json({ message: "Worker not found" });
 
     const updated = await Worker.findByIdAndUpdate(
       req.params.id,
       { $set: payload },
       { new: true, runValidators: true }
-    ).populate("person_id", "usermail status").lean();
+    )
+      .populate("person_id", "usermail status")
+      .lean();
 
-    if (!updated) return res.status(404).json({ message: "Worker not found" });
+    // === OPTIONAL: delete old image file if replaced ===
+    if (payload.profile_image_path && oldDoc.profile_image_path && oldDoc.profile_image_path !== payload.profile_image_path) {
+      const abs = path.join(__dirname, "..", oldDoc.profile_image_path.replace(/^\//, "")); // strip leading slash
+      fs.promises.unlink(abs).catch(() => {}); // ignore errors if file missing
+    }
+
     res.json(updated);
   } catch (err) {
     handleMongooseError(res, err);
   }
 };
 
-
+// === DELETE WORKER ===
 exports.deleteWorker = async (req, res) => {
   try {
     const existing = await Worker.findById(req.params.id).lean();
     if (!existing) return res.status(404).json({ message: "Worker not found" });
 
+    // delete the worker doc
     await Worker.deleteOne({ _id: req.params.id });
 
+    // OPTIONAL: delete the image file from disk
+    if (existing.profile_image_path) {
+      const abs = path.join(__dirname, "..", existing.profile_image_path.replace(/^\//, ""));
+      fs.promises.unlink(abs).catch(() => {}); // ignore if not found
+    }
+
+    // Disable Person if no other roles exist (your logic unchanged)
     const pid = existing.person_id;
     const hasOther =
       (await Admin.exists({ person_id: pid })) ||

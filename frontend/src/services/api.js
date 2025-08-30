@@ -8,7 +8,7 @@ export const API_BASE =
 
 const api = axios.create({
   baseURL: API_BASE,
-  headers: { "Content-Type": "application/json" },
+  // headers: { "Content-Type": "application/json" },
 });
 // after creating the axios instance `api = axios.create(...)`
 api.interceptors.request.use((config) => {

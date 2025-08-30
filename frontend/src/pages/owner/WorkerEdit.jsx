@@ -17,24 +17,32 @@ export default function WorkerEdit() {
     address: "",
     nic: "",
     image_url: "",
+    task_count: 0,           // NEW
+    profile_image: null,     // NEW (File to upload)
   });
-  const [email, setEmail] = useState(""); // read-only display
+  const [email, setEmail] = useState("");
+  const [currentPhoto, setCurrentPhoto] = useState(""); // NEW
 
   useEffect(() => {
     (async () => {
       setBusy(true);
       setErr("");
       try {
-        const { data } = await api.get(`/api/users/workers/${id}`); // Corrected endpoint
-        setForm({
+        const { data } = await api.get(`/api/users/workers/${id}`);
+        setForm((s) => ({
+          ...s,
           name: data.name || "",
           worker_role: data.worker_role || "worker",
           phone_number: data.phone_number || "",
           address: data.address || "",
           nic: data.nic || "",
           image_url: data.image_url || "",
-        });
-        setEmail(data.person_id?.usermail || ""); // Correctly accessing email
+          task_count: data.task_count ?? 0,     // NEW
+        }));
+        setEmail(data.person_id?.usermail || "");
+        setCurrentPhoto(
+          data.profile_image_path ? `http://localhost:5000${data.profile_image_path}` : ""
+        ); // NEW
       } catch (e) {
         setErr(e?.response?.data?.message || e.message);
       } finally {
@@ -48,12 +56,27 @@ export default function WorkerEdit() {
     setForm((s) => ({ ...s, [name]: value }));
   };
 
+  const onFileChange = (e) => {               // NEW
+    const file = e.target.files?.[0] || null;
+    setForm((s) => ({ ...s, profile_image: file }));
+  };
+
   const onSave = async (e) => {
     e.preventDefault();
     setSaving(true);
     setErr("");
     try {
-      await api.put(`/api/users/workers/${id}`, form); // Corrected endpoint
+      // CHANGED: use FormData for optional file + other fields
+      const fd = new FormData();
+      Object.entries(form).forEach(([k, v]) => {
+        if (k === "profile_image") {
+          if (v) fd.append("profile_image", v);
+        } else {
+          fd.append(k, v);
+        }
+      });
+
+      await api.put(`/api/users/workers/${id}`, fd);
       navigate("/owner/workers", { replace: true });
     } catch (e2) {
       setErr(e2?.response?.data?.message || e2.message);
@@ -73,6 +96,13 @@ export default function WorkerEdit() {
         Email: <span className="font-mono">{email}</span>
       </div>
 
+      {/* NEW: show current photo if exists */}
+      {currentPhoto && (
+        <div className="mb-3">
+          <img src={currentPhoto} alt="Profile" className="h-24 w-24 rounded-full object-cover" />
+        </div>
+      )}
+
       <form onSubmit={onSave} className="grid gap-3">
         <input
           className="input input-bordered"
@@ -90,9 +120,7 @@ export default function WorkerEdit() {
           onChange={onChange}
         >
           {roleOptions.map((r) => (
-            <option key={r} value={r}>
-              {r}
-            </option>
+            <option key={r} value={r}>{r}</option>
           ))}
         </select>
 
@@ -128,13 +156,31 @@ export default function WorkerEdit() {
           onChange={onChange}
         />
 
+        {/* NEW: Task count */}
+        <input
+          className="input input-bordered"
+          type="number"
+          min={0}
+          name="task_count"
+          value={form.task_count}
+          onChange={onChange}
+          placeholder="Task count"
+        />
+
+        {/* NEW: Replace profile image (optional) */}
+        <input
+          className="file-input file-input-bordered"
+          type="file"
+          name="profile_image"
+          accept="image/*"
+          onChange={onFileChange}
+        />
+
         <div className="flex gap-2">
           <button className="btn" disabled={saving}>
             {saving ? "Saving…" : "Save changes"}
           </button>
-          <Link className="btn btn-ghost" to="/owner/workers">
-            Cancel
-          </Link>
+          <Link className="btn btn-ghost" to="/owner/workers">Cancel</Link>
         </div>
       </form>
     </div>

@@ -14,6 +14,8 @@ export default function WorkerCreate() {
     address: "",
     nic: "",
     image_url: "",
+    task_count: 0,            // NEW
+    profile_image: null,      // NEW (File)
   });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -24,12 +26,27 @@ export default function WorkerCreate() {
     setForm((s) => ({ ...s, [name]: value }));
   };
 
+  const onFileChange = (e) => {               // NEW
+    const file = e.target.files?.[0] || null;
+    setForm((s) => ({ ...s, profile_image: file }));
+  };
+
   const onSubmit = async (e) => {
     e.preventDefault();
     setBusy(true);
     setErr("");
     try {
-      await api.post("/auth/register/worker", form);
+      // CHANGED: send multipart/form-data
+      const fd = new FormData();
+      Object.entries(form).forEach(([k, v]) => {
+        if (k === "profile_image") {
+          if (v) fd.append("profile_image", v);
+        } else {
+          fd.append(k, v);
+        }
+      });
+
+      await api.post("/auth/register/worker", fd); // let axios set the header
       navigate("/owner/workers", { replace: true });
     } catch (e2) {
       setErr(e2?.response?.data?.message || e2.message);
@@ -60,9 +77,7 @@ export default function WorkerCreate() {
           onChange={onChange}
         >
           {roleOptions.map((r) => (
-            <option key={r} value={r}>
-              {r}
-            </option>
+            <option key={r} value={r}>{r}</option>
           ))}
         </select>
 
@@ -113,19 +128,37 @@ export default function WorkerCreate() {
 
         <input
           className="input input-bordered"
-          placeholder="Image URL"
+          placeholder="Image URL (optional)"
           name="image_url"
           value={form.image_url}
           onChange={onChange}
         />
 
-        <div className="flex gap-2">
+        {/* NEW: Task count */}
+        <input
+          className="input input-bordered"
+          type="number"
+          min={0}
+          name="task_count"
+          value={form.task_count}
+          onChange={onChange}
+          placeholder="Task count (default 0)"
+        />
+
+        {/* NEW: Profile image file */}
+        <input
+          className="file-input file-input-bordered"
+          type="file"
+          name="profile_image"
+          accept="image/*"
+          onChange={onFileChange}
+        />
+
+        <div className="flex gap-2 mt-2">
           <button className="btn" disabled={busy}>
             {busy ? "Creating…" : "Create"}
           </button>
-          <Link className="btn btn-ghost" to="/owner/workers">
-            Cancel
-          </Link>
+          <Link className="btn btn-ghost" to="/owner/workers">Cancel</Link>
         </div>
       </form>
     </div>

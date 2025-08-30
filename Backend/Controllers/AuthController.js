@@ -1,3 +1,4 @@
+// Backend/Controllers/AuthController.js
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const Person = require("../Model/Person");
@@ -7,7 +8,6 @@ const Admin = require("../Model/Admin");
 const Supplier = require("../Model/Supplier");
 const { getRoles } = require("./roleProbe");
 
-// Small helper to keep response shape consistent
 function toPublicUser(person, roles, primary) {
   return {
     person_id: person._id,
@@ -49,13 +49,18 @@ exports.registerCustomer = async (req, res) => {
   }
 };
 
+
+
 // -------- Workers --------
+// Backend/Controllers/AuthController.js  (only registerWorker shown part)
 exports.registerWorker = async (req, res) => {
   try {
     const {
-      email, password, name, worker_role, phone_number, address,
-      nic, image_url,                       // <-- add these
+      email, password, name, worker_role, phone_number, address, nic,
+      image_url,        // optional, kept for compatibility
+      task_count        // optional
     } = req.body || {};
+
     if (!email || !password || !name || !worker_role) {
       return res.status(400).json({ message: "email, password, name, worker_role are required" });
     }
@@ -66,14 +71,22 @@ exports.registerWorker = async (req, res) => {
     const password_hash = await bcrypt.hash(password, 12);
     const person = await Person.create({ usermail: email.toLowerCase(), password_hash, status: "active" });
 
+    // === NEW: turn uploaded file into a public path served by /uploads ===
+    let profile_image_path;
+    if (req.file && req.file.filename) {
+      profile_image_path = `/uploads/workers/${req.file.filename}`;
+    }
+
     await Worker.create({
       person_id: person._id,
       name,
       worker_role,
       phone_number,
       address,
-      nic,            // <-- save
-      image_url,      // <-- save
+      nic,
+      image_url,                           // still allowed
+      task_count: Number(task_count) || 0, // default 0
+      profile_image_path,                  // NEW
     });
 
     const { roles, primary } = await getRoles(person._id);
@@ -97,12 +110,7 @@ exports.registerAdmin = async (req, res) => {
     const password_hash = await bcrypt.hash(password, 12);
     const person = await Person.create({ usermail: email.toLowerCase(), password_hash, status: "active" });
 
-    await Admin.create({
-      person_id: person._id,
-      name,
-      admin_role,
-      phone_number,
-    });
+    await Admin.create({ person_id: person._id, name, admin_role, phone_number });
 
     const { roles, primary } = await getRoles(person._id);
     return res.status(201).json({ status: "ok", message: "Admin registered", user: toPublicUser(person, roles, primary) });
@@ -125,13 +133,7 @@ exports.registerSupplier = async (req, res) => {
     const password_hash = await bcrypt.hash(password, 12);
     const person = await Person.create({ usermail: email.toLowerCase(), password_hash, status: "active" });
 
-    await Supplier.create({
-      person_id: person._id,
-      name,
-      company_name,
-      phone_number,
-      address,
-    });
+    await Supplier.create({ person_id: person._id, name, company_name, phone_number, address });
 
     const { roles, primary } = await getRoles(person._id);
     return res.status(201).json({ status: "ok", message: "Supplier registered", user: toPublicUser(person, roles, primary) });
@@ -140,7 +142,6 @@ exports.registerSupplier = async (req, res) => {
   }
 };
 
-// -------- Login (anyone) --------
 exports.login = async (req, res) => {
   try {
     const { email, password } = req.body || {};
@@ -154,21 +155,10 @@ exports.login = async (req, res) => {
     if (!ok) return res.status(401).json({ message: "Invalid credentials" });
 
     const { roles, primary } = await getRoles(person._id);
-
-    // optional: track last login (kept from your version)
-    await Person.updateOne(
-      { _id: person._id },
-      { $set: { lastLoginAt: new Date() }, $inc: { loginCount: 1 } }
-    );
+    await Person.updateOne({ _id: person._id }, { $set: { lastLoginAt: new Date() }, $inc: { loginCount: 1 } });
 
     const token = signAuthToken(person._id, { roles, primary });
-
-    return res.json({
-      status: "ok",
-      message: "Login successful",
-       token,
-      user: toPublicUser(person, roles, primary),
-    });
+    return res.json({ status: "ok", message: "Login successful", token, user: toPublicUser(person, roles, primary) });
   } catch (err) {
     return res.status(500).json({ status: "error", message: err.message });
   }

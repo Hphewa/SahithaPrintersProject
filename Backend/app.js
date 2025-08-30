@@ -23,6 +23,8 @@ const DB_PASSWORD = "UNsCECZPII5SQ4St";
 /* ------------------------- MIDDLEWARE ------------------------- */
 app.use(cors());
 app.use(express.json());
+// ✅ ADD THIS LINE HERE
+app.use(express.urlencoded({ extended: true }));
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
 /* --------------------------- ROUTES --------------------------- */
