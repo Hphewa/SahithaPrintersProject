@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import {
   fetchQuotationsByCustomer,
   getCurrentCustomerId, // async
+  deleteQuotation, // Import deleteQuotation function
 } from "../../../services/api";
 
 export default function QuotationList() {
@@ -34,6 +35,27 @@ export default function QuotationList() {
     })();
   }, []);
 
+  // Enable "Order now" only when quotation is accepted and has a final price
+  const canOrder = (q) => q?.status === "accepted" && q?.finalPrice != null;
+
+  const fmtMoney = (n) =>
+    typeof n === "number" ? `Rs. ${n.toLocaleString("en-LK")}` : "—";
+
+  // Handle Delete
+  const handleDelete = async (quotationId) => {
+    const confirmDelete = window.confirm("Are you sure you want to delete this quotation?");
+    if (!confirmDelete) return;
+
+    try {
+      await deleteQuotation(quotationId);
+      setRows(rows.filter((q) => q._id !== quotationId));
+      alert("Quotation deleted successfully.");
+    } catch (error) {
+      console.error(error);
+      alert("Failed to delete quotation.");
+    }
+  };
+
   return (
     <div className="p-6">
       <div className="flex items-center justify-between mb-4">
@@ -63,7 +85,8 @@ export default function QuotationList() {
                 <th className="p-3">Status</th>
                 <th className="p-3">Final Price</th>
                 <th className="p-3">Requested</th>
-                <th className="p-3"></th>
+                <th className="p-3">Actions</th> {/* New Actions Column */}
+                <th className="p-3">Order</th> {/* NEW */}
               </tr>
             </thead>
             <tbody>
@@ -75,23 +98,72 @@ export default function QuotationList() {
                   </td>
                   <td className="p-3">{q.quantity}</td>
                   <td className="p-3">
-                    <span className="px-2 py-1 rounded bg-gray-100">
+                    <span
+                      className={`px-2 py-1 rounded ${
+                        q.status === "accepted"
+                          ? "bg-emerald-100 text-emerald-700"
+                          : q.status === "rejected"
+                          ? "bg-red-100 text-red-700"
+                          : "bg-gray-100 text-gray-700"
+                      }`}
+                    >
                       {q.status}
                     </span>
                   </td>
+                  <td className="p-3">{fmtMoney(q.finalPrice)}</td>
                   <td className="p-3">
-                    {q.finalPrice != null ? `Rs. ${q.finalPrice}` : "—"}
+                    {q.createdAt
+                      ? new Date(q.createdAt).toLocaleDateString()
+                      : "—"}
                   </td>
                   <td className="p-3">
-                    {q.createdAt ? new Date(q.createdAt).toLocaleDateString() : "—"}
-                  </td>
-                  <td className="p-3">
+                    {/* View Button (Styled like Edit and Delete, with gap) */}
                     <Link
                       to={`/customer/quotations/${q._id}`}
-                      className="text-indigo-600 hover:underline"
+                      className="px-3 py-1 rounded bg-blue-500 text-white hover:bg-blue-600 mr-2"
                     >
                       View
                     </Link>
+
+                    {/* Edit and Delete buttons */}
+                    {q.status === "pending" ? (
+                      <>
+                        <Link
+                          to={`/customer/quotations/edit/${q._id}`}
+                          className="px-3 py-1 rounded bg-yellow-500 text-white hover:bg-yellow-600 mr-2"
+                        >
+                          Edit
+                        </Link>
+                        <button
+                          onClick={() => handleDelete(q._id)}
+                          className="px-3 py-1 rounded bg-red-500 text-white hover:bg-red-600"
+                        >
+                          Delete
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        {/* Edit and Delete Buttons Disabled */}
+                        <span className="px-3 py-1 rounded bg-yellow-200 text-gray-500 cursor-not-allowed mr-2">
+                          Edit
+                        </span>
+                        <span className="px-3 py-1 rounded bg-red-200 text-gray-500 cursor-not-allowed">
+                          Delete
+                        </span>
+                      </>
+                    )}
+                  </td>
+                  <td className="p-3">
+                    {canOrder(q) ? (
+                      <Link
+                        to={`/customer/orders/new?quotationId=${q._id}`}
+                        className="px-3 py-1 rounded bg-emerald-600 text-white hover:bg-emerald-700"
+                      >
+                        Order now
+                      </Link>
+                    ) : (
+                      <span className="text-gray-400">—</span>
+                    )}
                   </td>
                 </tr>
               ))}

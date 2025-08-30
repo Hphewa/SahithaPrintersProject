@@ -1,0 +1,229 @@
+// Backend/Controllers/OrderController.js
+const Order = require("../Model/Order");
+const Quotation = require("../Model/Quotation");
+const Customer = require("../Model/Customer");
+const Product = require("../Model/Product");
+
+/* ---------- helpers ---------- */
+function assert(cond, msg = "Bad request") {
+  if (!cond) {
+    const e = new Error(msg);
+    e.status = 400;
+    throw e;
+  }
+}
+const ALLOWED = {
+  submitted: ["confirmed", "cancelled"],
+  confirmed: ["designing", "cancelled"],
+  designing: ["printing", "cancelled"],
+  printing:  ["ready", "cancelled"],
+  ready:     ["completed", "cancelled"], // final payment -> completed
+  completed: [],
+  cancelled: [],
+};
+
+/* ---------- POST /api/orders  (customer places order) ---------- */
+// multipart: field name 'advanceReceipt'
+async function create(req, res) {
+  try {
+    const {
+      quotationId,
+      deliveryMode,
+      deliveryAddress,
+      advanceAmount,   // optional number shown by UI
+    } = req.body;
+
+    assert(quotationId, "quotationId is required");
+    assert(["pickup", "delivery"].includes(deliveryMode), "Invalid deliveryMode");
+    if (deliveryMode === "delivery") assert(deliveryAddress, "deliveryAddress is required");
+
+    const q = await Quotation.findById(quotationId)
+      .populate("customerId", "_id")
+      .populate("productId", "_id");
+    assert(q, "Quotation not found");
+    assert(q.status === "accepted", "Only accepted quotations can be ordered");
+    assert(q.finalPrice != null, "Quotation does not have a final price");
+
+    // Optional: prevent duplicate orders for same quotation
+    const existing = await Order.findOne({ quotationId: q._id });
+    assert(!existing, "An order already exists for this quotation");
+
+    const advanceReceiptUrl = req.file ? `/uploads/receipts/${req.file.filename}` : undefined;
+
+    const row = await Order.create({
+      quotationId: q._id,
+      customerId: q.customerId?._id || q.customerId,
+      productId:  q.productId?._id  || q.productId,
+      totalPrice: Number(q.finalPrice || 0),
+      deliveryMode,
+      deliveryAddress: deliveryMode === "delivery" ? deliveryAddress : undefined,
+      status: "submitted",
+      payments: {
+        advance: {
+          amount: advanceAmount != null ? Number(advanceAmount) : undefined,
+          receiptUrl: advanceReceiptUrl,
+          verified: false,
+        },
+      },
+    });
+
+    res.status(201).json({ message: "Order created", data: row });
+  } catch (e) {
+    console.error(e);
+    res.status(e.status || 500).json({ message: e.message || "Server error" });
+  }
+}
+
+/* ---------- GET /api/orders (list) ---------- */
+// query: page, limit, status, customerId
+async function getAll(req, res) {
+  try {
+    const page  = Number(req.query.page || 1);
+    const limit = Number(req.query.limit || 50);
+    const { status, customerId } = req.query;
+
+    const where = {};
+    if (status) where.status = status;
+    if (customerId) where.customerId = customerId;
+
+    const rows = await Order.find(where)
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .populate("quotationId", "quotationNo")
+      .populate("productId", "productName")
+      .populate("customerId", "first_name last_name name");
+
+    res.json({ data: rows });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ message: e.message });
+  }
+}
+
+/* ---------- GET /api/orders/:id ---------- */
+async function getOne(req, res) {
+  try {
+    const row = await Order.findById(req.params.id)
+      .populate("quotationId", "quotationNo finalPrice")
+      .populate("productId", "productName")
+      .populate("customerId", "first_name last_name name email phone_number");
+    if (!row) return res.status(404).json({ message: "Not found" });
+    res.json({ data: row });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ message: e.message });
+  }
+}
+
+/* ---------- PUT /api/orders/:id/status  (manager) ---------- */
+async function updateStatus(req, res) {
+  try {
+    const { id } = req.params;
+    const { nextStatus, etaDate, managerNote } = req.body;
+
+    const o = await Order.findById(id);
+    if (!o) return res.status(404).json({ message: "Order not found" });
+    assert(ALLOWED[o.status]?.includes(nextStatus), `Invalid transition ${o.status} → ${nextStatus}`);
+
+    o.status = nextStatus;
+    if (etaDate) o.etaDate = new Date(etaDate);
+    if (managerNote !== undefined) o.managerNote = managerNote;
+
+    await o.save();
+    res.json({ message: "Status updated", data: o });
+  } catch (e) {
+    console.error(e);
+    res.status(e.status || 500).json({ message: e.message });
+  }
+}
+
+/* ---------- PUT /api/orders/:id/final-payment  ---------- */
+// multipart: field name 'finalReceipt'
+// Allowed when status is "ready"
+async function uploadFinalPayment(req, res) {
+  try {
+    const { id } = req.params;
+    const { amount } = req.body;
+
+    const o = await Order.findById(id);
+    if (!o) return res.status(404).json({ message: "Order not found" });
+    assert(o.status === "ready", "Final payment can be uploaded only when order is ready");
+
+    const finalReceiptUrl = req.file ? `/uploads/receipts/${req.file.filename}` : undefined;
+    assert(finalReceiptUrl, "finalReceipt file is required");
+
+    o.payments.final = {
+      amount: amount != null ? Number(amount) : undefined,
+      receiptUrl: finalReceiptUrl,
+      verified: false,
+    };
+    await o.save();
+
+    res.json({ message: "Final payment uploaded", data: o });
+  } catch (e) {
+    console.error(e);
+    res.status(e.status || 500).json({ message: e.message });
+  }
+}
+
+/* ---------- PUT /api/orders/:id/verify-payment  (manager) ---------- */
+// body: { kind: 'advance'|'final', verified: true/false }
+async function verifyPayment(req, res) {
+  try {
+    const { id } = req.params;
+    const { kind, verified } = req.body;
+
+    assert(["advance", "final"].includes(kind), "Invalid kind");
+    const o = await Order.findById(id);
+    if (!o) return res.status(404).json({ message: "Order not found" });
+
+    const slot = o.payments[kind] || {};
+    slot.verified = !!verified;
+    slot.verifiedAt = verified ? new Date() : undefined;
+
+    // Example business rule: when final verified → completed
+    if (kind === "final" && verified) {
+      o.status = "completed";
+    }
+
+    o.payments[kind] = slot;
+    await o.save();
+    res.json({ message: "Payment verification updated", data: o });
+  } catch (e) {
+    console.error(e);
+    res.status(e.status || 500).json({ message: e.message });
+  }
+}
+
+/* ---------- DELETE /api/orders/:id ---------- */
+async function remove(req, res) {
+  try {
+    const out = await Order.deleteOne({ _id: req.params.id });
+    res.json({ message: "Deleted", deleted: out.deletedCount || 0 });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ message: e.message });
+  }
+}
+
+/* ---------- GET /api/orders/bank-accounts (for customer form) ---------- */
+async function getBankAccounts(_req, res) {
+  res.json({
+    data: [
+      { bank: "Commercial Bank", accountName: "Sahitha Printers", accountNumber: "1234567890", branch: "Colombo" },
+      { bank: "People's Bank",   accountName: "Sahitha Printers", accountNumber: "9876543210", branch: "Maharagama" },
+    ],
+  });
+}
+
+module.exports = {
+  create,
+  getAll,
+  getOne,
+  updateStatus,
+  uploadFinalPayment,
+  verifyPayment,
+  remove,
+  getBankAccounts,
+};

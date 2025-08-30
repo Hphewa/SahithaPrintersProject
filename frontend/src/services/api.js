@@ -58,6 +58,26 @@ export async function getCurrentCustomerId() {
   return id;
 }
 
+
+/* =========================
+ * Workers
+ * ========================= */
+
+/**
+ * Fetch list of workers (Admin/Owner).
+ * - Expected backend shape: { page, limit, total, pages, items }
+ */
+export async function fetchWorkers(page = 1, limit = 50) {
+  const { data } = await api.get(`/api/users/workers?page=${page}&limit=${limit}`);
+  return data.items || [];
+}
+
+/** Fetch a single worker by ID */
+export async function fetchWorker(id) {
+  const { data } = await api.get(`/api/users/workers/${id}`);
+  return data.worker || data.data || data;
+}
+
 /* =========================
  * Products
  * ========================= */
@@ -155,6 +175,26 @@ export async function deleteQuotation(id) {
 }
 
 
+/**  customer updater */
+export async function updateCustomerQuotation(id, payload, designFile) {
+  if (designFile) {
+    const form = new FormData();
+    Object.entries(payload).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== "") form.append(k, v);
+    });
+    form.append("designFile", designFile);
+    const { data } = await api.put(`/api/quotations/${id}`, form, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+    return data.data || data;
+  } else {
+    const { data } = await api.put(`/api/quotations/${id}`, payload);
+    return data.data || data;
+  }
+}
+
+
+
 // ---- Order manager quotation helpers ----
 export async function listQuotations({ page = 1, limit = 100, status = "" } = {}) {
   const { data } = await api.get("/api/quotations", { params: { page, limit, status } });
@@ -191,4 +231,72 @@ export async function updateQuotation(id, payload) {
   }
 
   return last;
+}
+
+
+/* =========================
+ * Orders
+ * ========================= */
+
+export async function getBankAccounts() {
+  const { data } = await api.get("/api/orders/bank-accounts");
+  return data.data || [];
+}
+
+/** Create order from accepted quotation (multipart) */
+export async function createOrder({
+  quotationId,
+  deliveryMode,
+  deliveryAddress,
+  advanceAmount,
+  advanceReceipt,   // File
+}) {
+  const form = new FormData();
+  form.append("quotationId", quotationId);
+  form.append("deliveryMode", deliveryMode);
+  if (deliveryMode === "delivery") form.append("deliveryAddress", deliveryAddress || "");
+  if (advanceAmount != null) form.append("advanceAmount", advanceAmount);
+  if (advanceReceipt) form.append("advanceReceipt", advanceReceipt);
+
+  const { data } = await api.post("/api/orders", form, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+  return data.data || data;
+}
+
+/** List orders (manager or by-customer if you pass customerId) */
+export async function listOrders({ page = 1, limit = 50, status = "", customerId = "" } = {}) {
+  const { data } = await api.get("/api/orders", {
+    params: { page, limit, status, customerId }
+  });
+  return data.data || [];
+}
+
+/** Get single order */
+export async function getOrder(id) {
+  const { data } = await api.get(`/api/orders/${id}`);
+  return data.data || data;
+}
+
+/** Manager: change status / set ETA / note */
+export async function updateOrderStatus(id, { nextStatus, etaDate, managerNote }) {
+  const { data } = await api.put(`/api/orders/${id}/status`, { nextStatus, etaDate, managerNote });
+  return data.data || data;
+}
+
+/** Customer: upload final receipt when ready (multipart) */
+export async function uploadFinalReceipt(id, { amount, file }) {
+  const form = new FormData();
+  if (amount != null) form.append("amount", amount);
+  if (file) form.append("finalReceipt", file);
+  const { data } = await api.put(`/api/orders/${id}/final-payment`, form, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+  return data.data || data;
+}
+
+/** Manager: verify advance/final payment */
+export async function verifyOrderPayment(id, { kind, verified }) {
+  const { data } = await api.put(`/api/orders/${id}/verify-payment`, { kind, verified });
+  return data.data || data;
 }

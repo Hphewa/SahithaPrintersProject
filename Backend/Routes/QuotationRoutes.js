@@ -13,6 +13,9 @@ router.get("/:id", ctrl.getOne);
 router.put("/:id/price",  ctrl.setPrice);
 router.put("/:id/status", ctrl.updateStatus);
 
+// ⬇️ customer edit (multipart supported)
+router.put("/:id", upload.single("designFile"), ctrl.updateCustomer);
+
 router.delete("/:id", ctrl.remove);
 
 module.exports = router;

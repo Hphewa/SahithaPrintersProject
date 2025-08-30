@@ -7,8 +7,11 @@ const path = require("path");
 // Routes
 const productRoutes   = require("./Routes/ProductRoutes");
 const quotationRoutes = require("./Routes/QuotationRoutes");
+const orderRoutes = require("./Routes/OrderRoutes");
+
 const authRoutes      = require("./Routes/AuthRoutes");
 const userRoutes      = require("./Routes/UserRoutes");
+
 
 const app = express();
 
@@ -29,6 +32,8 @@ app.use("/api/users", userRoutes);        // ✅ persons/customers/... endpoints
 
 app.use("/api/products", productRoutes);
 app.use("/api/quotations", quotationRoutes);
+app.use("/api/orders", orderRoutes);
+
 
 /* ---------------------- DB CONNECTION ------------------------- */
 const MONGO_URI =
