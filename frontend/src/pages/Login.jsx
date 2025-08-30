@@ -20,6 +20,11 @@ export default function Login() {
     try {
       const { data } = await api.post("/auth/login", { email, password });
       if (data?.user) {
+
+        //  store token for axios interceptor
+        if (data.token) localStorage.setItem("sp_token", data.token);
+        //  (optional) keep user cached for helpers
+        localStorage.setItem("sp_user", JSON.stringify(data.user));
         login(data.user);
         // use robust path resolver (handles 'OrderManager', 'order manager', etc.)
         navigate(pathForRole(data.user.primary, data.user.roles), { replace: true });

@@ -11,6 +11,7 @@ const orderRoutes = require("./Routes/OrderRoutes");
 
 const authRoutes      = require("./Routes/AuthRoutes");
 const userRoutes      = require("./Routes/UserRoutes");
+const rawMaterialRoutes = require("./Routes/RawMaterialRoutes");
 
 
 const app = express();
@@ -32,7 +33,9 @@ app.use("/api/users", userRoutes);        // ✅ persons/customers/... endpoints
 
 app.use("/api/products", productRoutes);
 app.use("/api/quotations", quotationRoutes);
+
 app.use("/api/orders", orderRoutes);
+app.use("/api/rawmaterials", rawMaterialRoutes);
 
 
 /* ---------------------- DB CONNECTION ------------------------- */

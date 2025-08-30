@@ -47,6 +47,14 @@ import OrderDetail from "../pages/customer/orders/OrderDetail";
 import OMOrderList from "../pages/orderManager/orders/OMOrderList";
 import OMOrderDetail from "../pages/orderManager/orders/OMOrderDetail";
 
+/** Raw Materials */
+import ProductCreate from "../pages/inventory/ProductCreate";
+
+import RawMaterialCreate from "../pages/inventory/RawMaterialCreate";
+import RawMaterialsList from "../pages/inventory/RawMaterialsList";
+import RawMaterialEdit from "../pages/inventory/RawMaterialEdit";
+
+
 export default function AppRoutes() {
   return (
     <Routes>
@@ -54,45 +62,40 @@ export default function AppRoutes() {
       <Route path="/" element={<Home />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register/customer" element={<RegisterCustomer />} />
-
       {/* Generic protected routes */}
       <Route element={<ProtectedRoute />}>
         <Route path="/customer" element={<CustomerDashboard />} />
         <Route path="/account/profile" element={<AccountProfile />} />
       </Route>
-
       {/* Role-specific dashboards */}
       <Route element={<RoleRoute allow={["owner"]} />}>
         <Route path="/owner" element={<OwnerDashboard />} />
       </Route>
-
       <Route element={<RoleRoute allow={["order_manager"]} />}>
         <Route path="/order-manager" element={<OrderManagerDashboard />} />
       </Route>
-
       <Route element={<RoleRoute allow={["inventory_manager"]} />}>
         <Route path="/inventory" element={<InventoryDashboard />} />
+        <Route
+          path="/inventory/products/new"
+          element={<ProductCreate />}
+        />{" "}
       </Route>
-
       <Route element={<RoleRoute allow={["supplier"]} />}>
         <Route path="/supplier" element={<SupplierDashboard />} />
       </Route>
-
       <Route element={<RoleRoute allow={["worker", "designer"]} />}>
         <Route path="/work" element={<WorkerDashboard />} />
       </Route>
-
       <Route element={<RoleRoute allow={["delivery"]} />}>
         <Route path="/delivery" element={<DeliveryDashboard />} />
       </Route>
-
       {/* Owner – workers management */}
       <Route element={<RoleRoute allow={["owner"]} />}>
         <Route path="/owner/workers" element={<WorkersList />} />
         <Route path="/owner/workers/new" element={<WorkerCreate />} />
         <Route path="/owner/workers/:id" element={<WorkerEdit />} />
       </Route>
-
       {/* Inventory – suppliers management */}
       <Route element={<RoleRoute allow={["inventory_manager"]} />}>
         <Route path="/inventory/suppliers" element={<SuppliersList />} />
@@ -100,12 +103,17 @@ export default function AppRoutes() {
         <Route path="/inventory/suppliers/:id" element={<SupplierEdit />} />
       </Route>
 
+
       {/* Protected area for role-specific modules */}
+
+      {/* Customer quotations (nested under both guards) */}
+
       <Route element={<ProtectedRoute />}>
         {/* Customer: quotations + orders */}
         <Route element={<RoleRoute allow={["customer"]} />}>
           {/* Quotations */}
           <Route path="/customer/quotations" element={<QuotationList />} />
+
           <Route path="/customer/quotations/new" element={<QuotationCreate />} />
           <Route path="/customer/quotations/:id" element={<QuotationDetail />} />
           <Route path="/customer/quotations/edit/:id" element={<QuotationEdit />} /> {/* NEW ROUTE */}
@@ -114,10 +122,21 @@ export default function AppRoutes() {
           <Route path="/customer/orders" element={<OrderList />} />
           <Route path="/customer/orders/new" element={<OrderCreate />} />
           <Route path="/customer/orders/:id" element={<OrderDetail />} />
+
+          <Route
+            path="/customer/quotations/new"
+            element={<QuotationCreate />}
+          />
+          <Route
+            path="/customer/quotations/:id"
+            element={<QuotationDetail />}
+          />
+
         </Route>
 
         {/* Order Manager: customer quotations + orders */}
         <Route element={<RoleRoute allow={["order_manager"]} />}>
+
           {/* Quotations */}
           <Route path="/order-manager/quotations" element={<OMQuotationList />} />
           <Route path="/order-manager/quotations/:id" element={<OMQuotationDetail />} />
@@ -125,8 +144,27 @@ export default function AppRoutes() {
           {/* Orders (NEW) */}
           <Route path="/order-manager/orders" element={<OMOrderList />} />
           <Route path="/order-manager/orders/:id" element={<OMOrderDetail />} />
+
+          <Route
+            path="/order-manager/quotations"
+            element={<OMQuotationList />}
+          />
+          <Route
+            path="/order-manager/quotations/:id"
+            element={<OMQuotationDetail />}
+          />
+
         </Route>
       </Route>
+     
+<Route element={<RoleRoute allow={["inventory_manager"]} />}>
+  <Route path="/inventory" element={<InventoryDashboard />} />
+  <Route path="/inventory/products/new" element={<ProductCreate />} />
+  <Route path="/inventory/raw-materials" element={<RawMaterialsList />} />
+  <Route path="/inventory/raw-materials/new" element={<RawMaterialCreate />} />
+   <Route path="/inventory/raw-materials/:id" element={<RawMaterialEdit />} />
+</Route>
+
     </Routes>
   );
 }
