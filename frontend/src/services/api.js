@@ -1,4 +1,3 @@
-// frontend/src/services/api.js
 import axios from "axios";
 
 /* =========================
@@ -11,6 +10,14 @@ const api = axios.create({
   baseURL: API_BASE,
   headers: { "Content-Type": "application/json" },
 });
+// after creating the axios instance `api = axios.create(...)`
+api.interceptors.request.use((config) => {
+  // adjust key to whatever you store – token, sp_token, etc.
+  const token = localStorage.getItem("token") || localStorage.getItem("sp_token");
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
+});
+
 
 export default api;
 
@@ -79,8 +86,70 @@ export async function fetchWorker(id) {
 }
 
 /* =========================
+ * RAW MATERIALS (NEW)
+ * ========================= */
+
+/**
+ * Create a raw material.
+ * payload: {
+ *   name, category, description, uom,
+ *   quantity, reorderLevel, brand, createdBy
+ * }
+ * Backend: POST /api/rawmaterials
+ */
+export async function createRawMaterial(payload) {
+  const { data } = await api.post(`/api/rawmaterials`, payload);
+  // backend returns { ok, data } – pass through
+  return data;
+}
+
+/**
+ * List raw materials.
+ * Backend: GET /api/rawmaterials
+ */
+export async function listRawMaterials() {
+  const { data } = await api.get(`/api/rawmaterials`);
+  // backend returns { ok, data: [] }
+  return data;
+}
+export async function getRawMaterial(id) {
+  const { data } = await api.get(`/api/rawmaterials/${id}`);
+  return data; // { ok, data }
+}
+
+export async function updateRawMaterial(id, payload) {
+  const { data } = await api.put(`/api/rawmaterials/${id}`, payload);
+  return data; // { ok, data } or { ok:false, errors }
+}
+export async function deleteRawMaterial(id) {
+  const { data } = await api.delete(`/api/rawmaterials/${id}`);
+  return data; // { ok: true, deleted: 1, id }
+}
+
+
+/* =========================
  * Products
  * ========================= */
+export async function createProduct(payload) {
+  // payload should already have numbers (not strings) where needed
+  const { data } = await api.post(`/api/products`, payload);
+  // backend returns { message, productId }; return it for UI messages / navigation
+  return data;
+}
+
+
+
+// add below your other exports
+export async function uploadProductImage(productId, file, alt = "") {
+  const form = new FormData();
+  form.append("image", file);
+  if (alt) form.append("alt", alt);
+
+  const { data } = await api.post(`/api/products/${productId}/images`, form, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+  return data.image; // { _id, product, url, alt, ... }
+}
 
 /**
  * Admin list.
@@ -234,6 +303,7 @@ export async function updateQuotation(id, payload) {
 }
 
 
+
 /* =========================
  * Orders
  * ========================= */
@@ -300,3 +370,4 @@ export async function verifyOrderPayment(id, { kind, verified }) {
   const { data } = await api.put(`/api/orders/${id}/verify-payment`, { kind, verified });
   return data.data || data;
 }
+

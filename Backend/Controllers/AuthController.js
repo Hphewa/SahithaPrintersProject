@@ -1,4 +1,5 @@
 const bcrypt = require("bcryptjs");
+const jwt = require("jsonwebtoken");
 const Person = require("../Model/Person");
 const Customer = require("../Model/Customer");
 const Worker = require("../Model/Worker");
@@ -15,6 +16,14 @@ function toPublicUser(person, roles, primary) {
     primary,
     status: person.status,
   };
+}
+
+function signAuthToken(personId, { roles, primary }) {
+  return jwt.sign(
+    { _id: personId.toString(), roles, role: primary },
+    process.env.JWT_SECRET || "dev_secret",
+    { expiresIn: process.env.JWT_EXPIRES || "7d" }
+  );
 }
 
 // -------- Customers self-register --------
@@ -152,9 +161,12 @@ exports.login = async (req, res) => {
       { $set: { lastLoginAt: new Date() }, $inc: { loginCount: 1 } }
     );
 
+    const token = signAuthToken(person._id, { roles, primary });
+
     return res.json({
       status: "ok",
       message: "Login successful",
+       token,
       user: toPublicUser(person, roles, primary),
     });
   } catch (err) {
