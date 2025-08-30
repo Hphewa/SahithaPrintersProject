@@ -371,3 +371,34 @@ export async function verifyOrderPayment(id, { kind, verified }) {
   return data.data || data;
 }
 
+/* =========================
+ * PRODUCTS (AXIOS ONLY)
+ * ========================= */
+
+
+// List products (paged)
+export async function getProducts({ page = 1, limit = 20 } = {}) {
+  const { data } = await api.get(`/api/products`, { params: { page, limit } });
+  return data; // { page, limit, total, pages, items }
+}
+
+// Get single product (with papers/sizes/images)
+export async function getProduct(id) {
+  const { data } = await api.get(`/api/products/${id}`);
+  return data; // { product, papers, sizes, images }
+}
+
+// Update product (and optionally replace child arrays)
+export async function updateProduct(id, body) {
+  const { data } = await api.put(`/api/products/${id}`, body);
+  return data;
+}
+
+// Delete product (and children)
+export async function deleteProduct(id) {
+  const { data } = await api.delete(`/api/products/${id}`);
+  return data;
+}
+
+
+

@@ -1,4 +1,3 @@
-// src/pages/dashboards/InventoryDashboard.jsx
 import { Link } from "react-router-dom";
 
 export default function InventoryDashboard() {
@@ -10,7 +9,7 @@ export default function InventoryDashboard() {
       </p>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-        {/* ─── Raw materials ─────────────────────────────────────────── */}
+        {/* Raw materials */}
         <Link className="btn btn-primary" to="/inventory/raw-materials/new">
           + Add Raw Material
         </Link>
@@ -18,17 +17,17 @@ export default function InventoryDashboard() {
           View Raw Materials
         </Link>
 
-        {/* ─── Suppliers ─────────────────────────────────────────────── */}
+        {/* Suppliers */}
         <Link className="btn" to="/inventory/suppliers">
           Manage Suppliers
         </Link>
 
-        {/* ─── Products ──────────────────────────────────────────────── */}
+        {/* Products */}
         <Link className="btn btn-primary" to="/inventory/products/new">
           + Add Product
         </Link>
         <Link className="btn" to="/inventory/products">
-          View Products
+          Manage Products
         </Link>
       </div>
     </div>
