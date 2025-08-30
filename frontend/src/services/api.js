@@ -175,6 +175,26 @@ export async function deleteQuotation(id) {
 }
 
 
+/**  customer updater */
+export async function updateCustomerQuotation(id, payload, designFile) {
+  if (designFile) {
+    const form = new FormData();
+    Object.entries(payload).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== "") form.append(k, v);
+    });
+    form.append("designFile", designFile);
+    const { data } = await api.put(`/api/quotations/${id}`, form, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+    return data.data || data;
+  } else {
+    const { data } = await api.put(`/api/quotations/${id}`, payload);
+    return data.data || data;
+  }
+}
+
+
+
 // ---- Order manager quotation helpers ----
 export async function listQuotations({ page = 1, limit = 100, status = "" } = {}) {
   const { data } = await api.get("/api/quotations", { params: { page, limit, status } });

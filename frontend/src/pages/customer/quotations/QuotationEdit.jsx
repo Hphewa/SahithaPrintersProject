@@ -1,16 +1,15 @@
-// frontend/src/pages/customer/quotations/QuotationEdit.jsx
 import { useEffect, useState } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import {
+  API_BASE,
   fetchQuotation,
-  updateQuotation,
   getCurrentCustomerId,
+  updateCustomerQuotation, // ✅
 } from "../../../services/api";
 
 export default function QuotationEdit() {
   const { id } = useParams();
   const nav = useNavigate();
-
   const [quotation, setQuotation] = useState(null);
   const [loading, setLoading] = useState(true);
   const [customerId, setCustomerId] = useState(null);
@@ -25,20 +24,17 @@ export default function QuotationEdit() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    // Fetch customer info
     (async () => {
       try {
-        const id = await getCurrentCustomerId();
-        setCustomerId(id);
-      } catch (e) {
-        console.error(e);
+        const cid = await getCurrentCustomerId();
+        setCustomerId(cid);
+      } catch {
         alert("Failed to load customer info");
       }
     })();
   }, []);
 
   useEffect(() => {
-    // Fetch the quotation data
     (async () => {
       try {
         setLoading(true);
@@ -51,8 +47,7 @@ export default function QuotationEdit() {
           needDate: data.needDate ? new Date(data.needDate).toISOString().split("T")[0] : "",
           comments: data.comments || "",
         });
-      } catch (e) {
-        console.error(e);
+      } catch {
         alert("Failed to load quotation");
       } finally {
         setLoading(false);
@@ -60,16 +55,14 @@ export default function QuotationEdit() {
     })();
   }, [id]);
 
-  // Handle form submission
   const handleSubmit = async (e) => {
     e.preventDefault();
-
     if (!customerId) return alert("Cannot determine your customer account.");
     if (form.quantity <= 0) return alert("Quantity must be greater than 0.");
 
     const payload = {
       customerId,
-      productId: quotation.productId._id, // Keep the product fixed
+      productId: quotation.productId?._id, // not changed but fine to send
       quantity: form.quantity,
       colorMode: form.colorMode,
       sides: form.sides,
@@ -79,8 +72,9 @@ export default function QuotationEdit() {
 
     try {
       setSubmitting(true);
-      const updatedQuotation = await updateQuotation(id, payload, file);
-      nav(`/customer/quotations/${updatedQuotation._id}`);
+      const updated = await updateCustomerQuotation(id, payload, file);
+      // go back to detail or list; both are safe:
+      nav(`/customer/quotations/${updated?._id || id}`);
     } catch (err) {
       console.error(err);
       alert(err?.response?.data?.message || "Failed to update quotation");
@@ -96,19 +90,17 @@ export default function QuotationEdit() {
     <div className="p-6 max-w-3xl">
       <div className="flex items-center justify-between mb-4">
         <h1 className="text-2xl font-semibold">Edit Quotation {quotation.quotationNo}</h1>
-        <Link to="/customer/quotations" className="text-indigo-600 hover:underline">
-          ← Back to list
-        </Link>
+        <Link to="/customer/quotations" className="text-indigo-600 hover:underline">← Back to list</Link>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
-        {/* Product Name */}
         <div>
           <label className="block text-sm font-medium mb-1">Product</label>
-          <div className="w-full border rounded p-2 bg-gray-100">{quotation.productId.productName}</div>
+          <div className="w-full border rounded p-2 bg-gray-100">
+            {quotation.productId?.productName || "—"}
+          </div>
         </div>
 
-        {/* Quantity */}
         <div>
           <label className="block text-sm font-medium mb-1">Quantity</label>
           <input
@@ -116,19 +108,16 @@ export default function QuotationEdit() {
             min={1}
             className="w-full border rounded p-2"
             value={form.quantity}
-            onChange={(e) =>
-              setForm((f) => ({ ...f, quantity: Number(e.target.value) }))
-            }
+            onChange={(e) => setForm(f => ({ ...f, quantity: Number(e.target.value) }))}
           />
         </div>
 
-        {/* Color Mode */}
         <div>
           <label className="block text-sm font-medium mb-1">Color Mode</label>
           <select
             className="w-full border rounded p-2"
             value={form.colorMode}
-            onChange={(e) => setForm((f) => ({ ...f, colorMode: e.target.value }))}
+            onChange={(e) => setForm(f => ({ ...f, colorMode: e.target.value }))}
           >
             <option>OneColor</option>
             <option>TwoColor</option>
@@ -136,44 +125,54 @@ export default function QuotationEdit() {
           </select>
         </div>
 
-        {/* Sides */}
         <div>
           <label className="block text-sm font-medium mb-1">Sides</label>
           <select
             className="w-full border rounded p-2"
             value={form.sides}
-            onChange={(e) => setForm((f) => ({ ...f, sides: e.target.value }))}
+            onChange={(e) => setForm(f => ({ ...f, sides: e.target.value }))}
           >
             <option>single</option>
             <option>double</option>
           </select>
         </div>
 
-        {/* Need Date */}
         <div>
           <label className="block text-sm font-medium mb-1">Need Date</label>
           <input
             type="date"
             className="w-full border rounded p-2"
             value={form.needDate}
-            onChange={(e) => setForm((f) => ({ ...f, needDate: e.target.value }))}
+            onChange={(e) => setForm(f => ({ ...f, needDate: e.target.value }))}
           />
         </div>
 
-        {/* Comments */}
         <div>
           <label className="block text-sm font-medium mb-1">Comments</label>
           <textarea
             rows={4}
             className="w-full border rounded p-2"
             value={form.comments}
-            onChange={(e) => setForm((f) => ({ ...f, comments: e.target.value }))}
+            onChange={(e) => setForm(f => ({ ...f, comments: e.target.value }))}
           />
         </div>
 
-        {/* Design File */}
+        {/* Design file: show current + allow replace */}
         <div>
           <label className="block text-sm font-medium mb-1">Design File (optional)</label>
+          {quotation.designFileUrl && (
+            <div className="mb-2 text-sm">
+              Current:&nbsp;
+              <a
+                className="text-indigo-600 underline"
+                href={`${API_BASE}${quotation.designFileUrl}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                View / download
+              </a>
+            </div>
+          )}
           <input
             type="file"
             accept=".pdf,.ai,.eps,.psd,.png,.jpg,.jpeg,.tif,.tiff,.svg,.zip"

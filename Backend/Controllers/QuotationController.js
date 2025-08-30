@@ -6,6 +6,10 @@ const ProductPaper= require("../Model/ProductPaper");
 const ProductSize = require("../Model/ProductSize");
 const Customer    = require("../Model/Customer");
 
+// at top
+const path = require("path");
+const fs = require("fs");
+
 // POST /api/quotations
 async function create(req, res) {
   try {
@@ -155,6 +159,59 @@ async function updateStatus(req, res) {
   }
 }
 
+
+// PUT /api/quotations/:id   (customer edits)
+async function updateCustomer(req, res) {
+  try {
+    const { id } = req.params;
+    const q = await Quotation.findById(id);
+    if (!q) return res.status(404).json({ message: "Quotation not found." });
+    if (q.status !== "pending") {
+      return res.status(400).json({ message: "Only pending quotations can be edited." });
+    }
+
+    // (optional) basic ownership guard if client sends their customerId
+    const requesterCustomerId = req.body.customerId;
+    if (requesterCustomerId && String(q.customerId) !== String(requesterCustomerId)) {
+      return res.status(403).json({ message: "You cannot edit this quotation." });
+    }
+
+    const { quantity, colorMode, sides, needDate, comments, paperTypeId, sizeId } = req.body;
+
+    if (quantity != null) q.quantity = Number(quantity);
+    if (colorMode) q.colorMode = colorMode;
+    if (sides) q.sides = sides;
+    if (needDate != null) q.needDate = needDate ? new Date(needDate) : undefined;
+    if (comments != null) q.comments = comments;
+    if (paperTypeId) q.paperTypeId = paperTypeId;
+    if (sizeId) q.sizeId = sizeId;
+
+    // handle optional file replacement
+    if (req.file) {
+      const newUrl = `/uploads/designs/${req.file.filename}`;
+      if (q.designFileUrl) {
+        try {
+          const oldFsPath = path.join(__dirname, "..", q.designFileUrl.replace(/^\//, ""));
+          fs.unlinkSync(oldFsPath);
+        } catch (_) {} // ignore if already missing
+      }
+      q.designFileUrl = newUrl;
+    }
+
+    await q.save();
+    await q.populate([
+      { path: "productId", select: "productName" },
+      { path: "paperTypeId", select: "paperType paperPrice" },
+      { path: "sizeId", select: "size" },
+    ]);
+
+    res.json({ message: "Quotation updated", data: q });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ message: e.message });
+  }
+}
+
 // DELETE /api/quotations/:id
 async function remove(req, res) {
   try {
@@ -174,4 +231,5 @@ module.exports = {
   setPrice,
   updateStatus,
   remove,
+   updateCustomer,
 };
