@@ -8,6 +8,20 @@ function pick(obj, keys) {
   return o;
 }
 
+// helper: match the many shapes you use in the project for "final payment verified"
+function isFinalPaid(order) {
+  return (
+    order?.finalVerified === true ||
+    order?.final_payment_verified === true ||
+    order?.finalReceiptVerified === true ||
+    order?.final_receipt_verified === true ||
+    order?.finalPayment?.verified === true ||
+    order?.payments?.final?.verified === true ||
+    order?.final?.verified === true
+  );
+}
+
+// POST /api/deliveries/by-order/:orderId
 // POST /api/deliveries/by-order/:orderId
 exports.createForOrder = async (req, res) => {
   try {
@@ -16,10 +30,22 @@ exports.createForOrder = async (req, res) => {
 
     const order = await Order.findById(orderId).populate("customerId");
     if (!order) return res.status(404).json({ message: "Order not found" });
-    if ((order.status || "").toLowerCase() !== "ready") {
-      return res.status(400).json({ message: "Order must be READY to assign delivery" });
+
+    const status = String(order.status || "").toLowerCase();
+    const deliveryMode = order.deliveryMode || order.delivery_mode || "pickup";
+
+    // ✅ NEW RULES: must be COMPLETED, delivery mode must be 'delivery', and final payment must be verified
+    if (status !== "completed") {
+      return res.status(400).json({ message: "Order must be COMPLETED to assign delivery" });
+    }
+    if (deliveryMode !== "delivery") {
+      return res.status(400).json({ message: "Order delivery mode is 'pickup' – cannot assign delivery" });
+    }
+    if (!isFinalPaid(order)) {
+      return res.status(400).json({ message: "Final payment must be verified before assigning delivery" });
     }
 
+    // One active delivery per order (allow reusing a previously-cancelled record)
     const existing = await Delivery.findOne({ orderId });
     if (existing && existing.status !== "cancelled") {
       return res.status(409).json({ message: "Delivery already assigned for this order" });
@@ -33,12 +59,16 @@ exports.createForOrder = async (req, res) => {
       note: note || ""
     };
 
-    const created = existing && existing.status === "cancelled"
-      ? await Delivery.findByIdAndUpdate(existing._id, { ...payload, status: "assigned", dispatchDate: null, completedAt: null }, { new: true })
-      : await Delivery.create(payload);
+    const created =
+      existing && existing.status === "cancelled"
+        ? await Delivery.findByIdAndUpdate(
+            existing._id,
+            { ...payload, status: "assigned", dispatchDate: null, completedAt: null },
+            { new: true }
+          )
+        : await Delivery.create(payload);
 
-    // optional: bump order status to track
-    // await Order.findByIdAndUpdate(orderId, { deliveryAssigned: true });
+    // (optional) keep: // await Order.findByIdAndUpdate(orderId, { deliveryAssigned: true });
 
     res.json({ data: created });
   } catch (e) {

@@ -487,3 +487,21 @@ export async function cancelDelivery(id) {
   const { data } = await api.delete(`/api/deliveries/${id}`);
   return data?.data || data;
 }
+
+
+// ----------------------------------------------------------------------------
+// keep your existing exports... plus add only these if they don't already exist
+export async function listMyTasks(params = {}) {
+  const { data } = await api.get("/api/tasks/for-me", { params });
+  return data?.data || [];
+}
+
+export async function submitTaskUsage(taskId, payload) {
+  const { data } = await api.post(`/api/tasks/${taskId}/usage`, payload);
+  return data?.data || data;
+}
+
+export async function getTaskUsage(taskId) {
+  const { data } = await api.get(`/api/tasks/${taskId}/usage`);
+  return data?.data || null;
+}

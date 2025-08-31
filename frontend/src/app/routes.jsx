@@ -23,10 +23,12 @@ import WorkerCreate from "../pages/owner/WorkerCreate";
 import WorkerEdit from "../pages/owner/WorkerEdit";
 import WorkerView from "../pages/owner/WorkerView";
 import OwnerOrderDetail from "../pages/owner/OwnerOrderDetail";
-
 import ConfirmOrders from "../pages/owner/ConfirmOrders";
 
-// src/app/routes.jsx (or wherever you define routes)
+// workers - tasks
+import MyTasks from "../pages/worker/MyTasks";
+
+// Owner – deliveries
 import DeliveryOrders from "../pages/owner/DeliveryOrders";
 
 // Inventory – suppliers & materials
@@ -87,10 +89,13 @@ export default function AppRoutes() {
         <Route path="/supplier" element={<SupplierDashboard />} />
       </Route>
 
+      {/* Workers / Designers */}
       <Route element={<RoleRoute allow={["worker", "designer"]} />}>
         <Route path="/work" element={<WorkerDashboard />} />
+        <Route path="/work/tasks" element={<MyTasks />} />
       </Route>
 
+      {/* Delivery */}
       <Route element={<RoleRoute allow={["delivery"]} />}>
         <Route path="/delivery" element={<DeliveryDashboard />} />
       </Route>
@@ -106,7 +111,7 @@ export default function AppRoutes() {
         <Route path="/owner/deliveries" element={<DeliveryOrders />} />
       </Route>
 
-      {/* Inventory – suppliers & raw materials (single block, no duplicates) */}
+      {/* Inventory – suppliers & raw materials */}
       <Route element={<RoleRoute allow={["inventory_manager"]} />}>
         <Route path="/inventory/suppliers" element={<SuppliersList />} />
         <Route path="/inventory/suppliers/new" element={<SupplierCreate />} />
