@@ -440,3 +440,50 @@ export async function markOrderReady(orderId) {
   const { data } = await api.put(`/api/orders/${orderId}/mark-ready`);
   return data?.data || data;
 }
+
+
+
+/* =========================
+ * Deliveries (owner + delivery person)
+ * ========================= */
+
+// create/update (assign) a delivery for an order
+export async function createDeliveryForOrder(orderId, payload) {
+  const { data } = await api.post(`/api/deliveries/by-order/${orderId}`, payload);
+  return data?.data || data;
+}
+
+// list all (owner view)
+export async function listDeliveries() {
+  const { data } = await api.get(`/api/deliveries`);
+  return data?.data || [];
+}
+
+// get single
+export async function getDelivery(id) {
+  const { data } = await api.get(`/api/deliveries/${id}`);
+  return data?.data || data;
+}
+
+// by order (used to freeze the button)
+export async function getDeliveryByOrder(orderId) {
+  const { data } = await api.get(`/api/deliveries/by-order/${orderId}`);
+  return data?.data || null;
+}
+
+// update editable fields (while assigned)
+export async function updateDelivery(id, payload) {
+  const { data } = await api.put(`/api/deliveries/${id}`, payload);
+  return data?.data || data;
+}
+
+// change status
+export async function updateDeliveryStatus(id, status) {
+  const { data } = await api.put(`/api/deliveries/${id}/status`, { status });
+  return data?.data || data;
+}
+
+export async function cancelDelivery(id) {
+  const { data } = await api.delete(`/api/deliveries/${id}`);
+  return data?.data || data;
+}

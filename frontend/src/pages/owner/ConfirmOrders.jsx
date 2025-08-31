@@ -6,12 +6,15 @@ import {
   listTasksByOrder,
   updateTask,
   deleteTask,
-  getQuotation,   // hydrate need date & product
-  fetchProduct,   // fallback when we only have a productId
-  markOrderReady, // owner marks order READY
+  getQuotation,
+  fetchProduct,
+  markOrderReady,
+  getDeliveryByOrder,
 } from "../../services/api";
 import AssignTaskModal from "./AssignTaskModal";
+import AssignDeliveryModal from "./AssignDeliveryModal";
 
+/* ------------------ helpers / constants ------------------ */
 const STATUSES = ["assigned", "in_progress", "blocked", "done", "cancelled"];
 
 function fmtDate(d) {
@@ -19,14 +22,11 @@ function fmtDate(d) {
   const dt = new Date(d);
   return Number.isNaN(dt.getTime()) ? "-" : dt.toLocaleDateString();
 }
-
 function bothProdTasksDone(tasks = []) {
   const d = tasks.find((t) => t.type === "designing");
   const p = tasks.find((t) => t.type === "printing");
   return !!(d && p && d.status === "done" && p.status === "done");
 }
-
-// small helpers for drawer row colours
 function startOfToday() { const d = new Date(); d.setHours(0,0,0,0); return d; }
 function daysLeft(due) {
   if (!due) return null;
@@ -42,8 +42,6 @@ function taskRowClass(t) {
   if (dl <= 1) return "bg-orange-50 border-orange-300";
   return "";
 }
-
-// Need date resolver
 function pickNeedDate(o) {
   return (
     o?.needDate ||
@@ -55,13 +53,14 @@ function pickNeedDate(o) {
     null
   );
 }
-
-// Product name resolver (covers populated productId too)
 function pickProductName(o) {
   return (
     o?.product?.name ||
     o?.productName ||
     o?.productId?.name ||
+    o?.productId?.productName ||
+    o?.quotationId?.productId?.productName ||
+    o?.quotation?.productId?.productName ||
     o?.quotationId?.product?.name ||
     o?.quotationId?.productName ||
     o?.quotationId?.productId?.name ||
@@ -69,6 +68,20 @@ function pickProductName(o) {
     o?.quotation?.productName ||
     o?.quotation?.productId?.name ||
     null
+  );
+}
+
+/** Robust final-payment verified detector (covers multiple backend shapes) */
+function isFinalPaid(o) {
+  return (
+    o?.finalVerified === true ||
+    o?.final_payment_verified === true ||
+    o?.finalReceiptVerified === true ||
+    o?.final_receipt_verified === true ||
+    o?.finalPayment?.verified === true ||
+    o?.payments?.final?.verified === true ||
+    o?.final?.verified === true ||
+    false
   );
 }
 
@@ -81,30 +94,29 @@ function TasksDrawer({ open, onClose, order, refreshOrders }) {
   const [banner, setBanner] = useState("");
   const prevStatusRef = useRef({});
 
-  function notify(title, body) {
+  function notify(t, b) {
     try {
       if ("Notification" in window) {
         if (Notification.permission === "granted") {
-          new Notification(title, { body });
+          new Notification(t, { body: b });
         } else if (Notification.permission !== "denied") {
           Notification.requestPermission().then((p) => {
-            if (p === "granted") new Notification(title, { body });
+            if (p === "granted") new Notification(t, { body: b });
           });
         }
       }
     } catch {}
-    setBanner(`${title}: ${body}`);
+    setBanner(`${t}: ${b}`);
     setTimeout(() => setBanner(""), 4000);
   }
-
   function diffAndNotify(oldMap, items) {
-    const nextMap = {};
+    const next = {};
     for (const t of items) {
-      nextMap[t._id] = t.status;
+      next[t._id] = t.status;
       const prev = oldMap[t._id];
       if (prev && prev !== t.status) notify("Task status changed", `${t.title} → ${t.status}`);
     }
-    return nextMap;
+    return next;
   }
 
   const load = async (withNotify = false) => {
@@ -119,7 +131,7 @@ function TasksDrawer({ open, onClose, order, refreshOrders }) {
         prevStatusRef.current = diffAndNotify(prevStatusRef.current || {}, items || []);
       } else {
         const base = {};
-        (items || []).forEach(t => { base[t._id] = t.status; });
+        (items || []).forEach((t) => { base[t._id] = t.status; });
         prevStatusRef.current = base;
       }
     } catch (e) {
@@ -162,7 +174,7 @@ function TasksDrawer({ open, onClose, order, refreshOrders }) {
       onClose();
       alert("Order marked as READY.");
     } catch (e) {
-    alert(e?.response?.data?.message || e.message);
+      alert(e?.response?.data?.message || e.message);
     }
   };
 
@@ -239,11 +251,48 @@ function TasksDrawer({ open, onClose, order, refreshOrders }) {
   );
 }
 
+/* ------------------ Pill helpers for the table ------------------ */
+function niceTypeLabel(t) {
+  if (t === "designing") return "Designer";
+  if (t === "printing") return "Worker";
+  return t;
+}
+function typeIcon(t) {
+  if (t === "designing") return "🎨";
+  if (t === "printing") return "🖨️";
+  return "🧩";
+}
+function statusLook(status) {
+  const s = String(status || "").toLowerCase();
+  if (s === "done")        return { cls: "bg-green-100 text-green-800 ring-1 ring-green-200", label: "Done" };
+  if (s === "in_progress") return { cls: "bg-amber-100 text-amber-800 ring-1 ring-amber-200", label: "In progress" };
+  if (s === "assigned")    return { cls: "bg-amber-100 text-amber-800 ring-1 ring-amber-200", label: "Assigned" };
+  if (s === "blocked")     return { cls: "bg-rose-100 text-rose-800 ring-1 ring-rose-200", label: "Blocked" };
+  if (s === "cancelled")   return { cls: "bg-gray-200 text-gray-700 ring-1 ring-gray-300", label: "Cancelled" };
+  return { cls: "bg-slate-100 text-slate-700 ring-1 ring-slate-200", label: "Not assigned" };
+}
+function taskPill(type, status) {
+  const role = niceTypeLabel(type);
+  const { cls, label } = statusLook(status);
+  return (
+    <span
+      className={`inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap ${cls} shadow-sm`}
+      title={`${role} — ${label}`}
+    >
+      <span className="leading-none">{typeIcon(type)}</span>
+      <span>{role}</span>
+      <span className="opacity-70">• {label}</span>
+    </span>
+  );
+}
+
 /* ------------------ Main page ------------------ */
 export default function ConfirmOrders() {
   const navigate = useNavigate();
 
-  // default to "all"
+  const [deliveryOpen, setDeliveryOpen] = useState(false);
+  const [deliveryOrder, setDeliveryOrder] = useState(null);
+
   const [filter, setFilter] = useState("all");
   const [rows, setRows] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -256,12 +305,14 @@ export default function ConfirmOrders() {
   const [assignOrder, setAssignOrder] = useState(null);
   const [assignPresetType, setAssignPresetType] = useState(undefined);
 
-  // caches hydrated from quotation/product
   const [needDates, setNeedDates] = useState({});
   const [productNames, setProductNames] = useState({});
 
-  // per-order task summaries for table colouring + status badges
+  // Only designer/worker task states + green row
   const [taskSummaries, setTaskSummaries] = useState({});
+
+  // Delivery records (to freeze "Assign Delivery")
+  const [deliveryByOrder, setDeliveryByOrder] = useState({}); // { orderId: delivery or null }
 
   const load = async () => {
     setBusy(true);
@@ -271,6 +322,7 @@ export default function ConfirmOrders() {
       if (filter === "confirmed") statusParam = "confirmed";
       if (filter === "ready") statusParam = "ready";
       if (filter === "submitted") statusParam = "submitted";
+      if (filter === "completed") statusParam = "completed";
 
       const data = await listOrdersOwner({ status: statusParam });
 
@@ -285,7 +337,10 @@ export default function ConfirmOrders() {
           ? data.filter((o) => (o.status || "").toLowerCase() === "confirmed")
           : filter === "ready"
           ? data.filter((o) => (o.status || "").toLowerCase() === "ready")
-          : data; // all
+          : filter === "completed"
+          ? data.filter((o) => (o.status || "").toLowerCase() === "completed")
+          : data;
+
       setRows(filtered);
     } catch (e) {
       setErr(e?.response?.data?.message || e.message);
@@ -293,10 +348,9 @@ export default function ConfirmOrders() {
       setBusy(false);
     }
   };
-
   useEffect(() => { load(); }, [filter]); // eslint-disable-line
 
-  // Hydrate missing need dates & product names
+  // Hydrate needDate & productName
   useEffect(() => {
     if (!rows?.length) return;
     (async () => {
@@ -308,9 +362,21 @@ export default function ConfirmOrders() {
           const hasNd = pickNeedDate(o) || needDates[o._id];
           const hasPn = pickProductName(o) || productNames[o._id];
 
-          if (hasNd && hasPn) return;
+          if (!hasNd) {
+            const qid =
+              (typeof o?.quotationId === "string" && o.quotationId) ||
+              o?.quotationId?._id ||
+              o?.quotation?._id ||
+              null;
+            if (qid) {
+              try {
+                const q = await getQuotation(qid);
+                const nd = q?.needDate || q?.need_date || null;
+                if (nd) ndUpdates[o._id] = nd;
+              } catch {}
+            }
+          }
 
-          // prefer product from order.productId if it exists
           if (!hasPn) {
             const orderPid =
               (typeof o?.productId === "string" && o.productId) || o?.productId?._id || null;
@@ -320,32 +386,16 @@ export default function ConfirmOrders() {
                 const name = prod?.product?.name || prod?.name || null;
                 if (name) pnUpdates[o._id] = name;
               } catch {}
-            }
-          }
-
-          // fall back to quotation lookup if needed
-          if (!hasNd || !pnUpdates[o._id]) {
-            const qid =
-              (typeof o?.quotationId === "string" && o.quotationId) ||
-              o?.quotationId?._id ||
-              o?.quotation?._id ||
-              null;
-            if (qid) {
-              try {
-                const q = await getQuotation(qid);
-
-                if (!hasNd) {
-                  const nd = q?.needDate || q?.need_date || null;
-                  if (nd) ndUpdates[o._id] = nd;
-                }
-
-                if (!pnUpdates[o._id] && !hasPn) {
-                  let name =
-                    q?.product?.name ||
-                    q?.productName ||
-                    q?.productId?.name ||
-                    null;
-
+            } else {
+              const qid =
+                (typeof o?.quotationId === "string" && o.quotationId) ||
+                o?.quotationId?._id ||
+                o?.quotation?._id ||
+                null;
+              if (qid) {
+                try {
+                  const q = await getQuotation(qid);
+                  let name = q?.product?.name || q?.productName || q?.productId?.name || null;
                   if (!name) {
                     const pid =
                       (typeof q?.productId === "string" && q.productId) ||
@@ -360,8 +410,8 @@ export default function ConfirmOrders() {
                     }
                   }
                   if (name) pnUpdates[o._id] = name;
-                }
-              } catch {}
+                } catch {}
+              }
             }
           }
         })
@@ -372,7 +422,7 @@ export default function ConfirmOrders() {
     })();
   }, [rows]); // eslint-disable-line
 
-  // Per-order task summaries (for status badges + green row)
+  // Per-order tasks (designer/worker only) for badges + green row
   useEffect(() => {
     if (!rows?.length) { setTaskSummaries({}); return; }
     (async () => {
@@ -381,9 +431,11 @@ export default function ConfirmOrders() {
           try {
             const list = await listTasksByOrder(o._id);
             const byType = {};
-            (list || []).forEach(t => { byType[t.type] = t.status; });
-            const prod = (list || []).filter(t => t.type === "designing" || t.type === "printing");
-            const prodAllDone = prod.length > 0 && prod.every(t => t.status === "done");
+            (list || []).forEach((t) => {
+              if (t.type === "designing" || t.type === "printing") byType[t.type] = t.status;
+            });
+            const prod = (list || []).filter((t) => t.type === "designing" || t.type === "printing");
+            const prodAllDone = prod.length > 0 && prod.every((t) => t.status === "done");
             return [o._id, { list: list || [], byType, prodAllDone }];
           } catch {
             return [o._id, { list: [], byType: {}, prodAllDone: false }];
@@ -396,28 +448,24 @@ export default function ConfirmOrders() {
     })();
   }, [rows]);
 
-  const openTasks = (o) => { setDrawerOrder(o); setDrawerOpen(true); };
-  const openAssign = (o, presetType) => {
-    setAssignOrder(o);
-    setAssignPresetType(presetType);
-    setAssignOpen(true);
-  };
+  // Delivery records (to freeze the button)
+  useEffect(() => {
+    if (!rows?.length) { setDeliveryByOrder({}); return; }
+    (async () => {
+      const pairs = await Promise.all(
+        rows.map(async (o) => {
+          try { const d = await getDeliveryByOrder(o._id); return [o._id, d]; }
+          catch { return [o._id, null]; }
+        })
+      );
+      const m = {};
+      pairs.forEach(([k, v]) => { m[k] = v; });
+      setDeliveryByOrder(m);
+    })();
+  }, [rows]);
 
-  function niceTypeLabel(t) {
-    if (t === "designing") return "Designer";
-    if (t === "printing") return "Worker";
-    if (t === "delivery") return "Delivery";
-    return t;
-  }
-  function badgeFor(type, status) {
-    if (!status) return null;
-    let cls = "badge-ghost", txt = status;
-    if (status === "done") { cls = "badge-success"; txt = "✓ Done"; }
-    else if (status === "in_progress" || status === "assigned") { cls = "badge-warning"; txt = "⏳ In progress"; }
-    else if (status === "blocked") { cls = "badge-error"; txt = "⛔ Blocked"; }
-    else if (status === "cancelled") { cls = "badge-neutral"; txt = "✖ Cancelled"; }
-    return <span className={`badge ${cls}`}>{niceTypeLabel(type)} – {txt}</span>;
-  }
+  const openTasks = (o) => { setFilter("all"); setDrawerOrder(o); setDrawerOpen(true); };
+  const openAssign = (o, presetType) => { setAssignOrder(o); setAssignPresetType(presetType); setAssignOpen(true); };
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
@@ -435,6 +483,7 @@ export default function ConfirmOrders() {
             <option value="confirmed">confirmed only</option>
             <option value="in-progress">in-progress</option>
             <option value="ready">ready for pickup/delivery</option>
+            <option value="completed">completed (handover/delivery stage)</option>
           </select>
           <button className="btn" onClick={load}>Refresh</button>
         </div>
@@ -445,8 +494,8 @@ export default function ConfirmOrders() {
       {!busy && rows.length === 0 && <div>No orders found.</div>}
 
       {!busy && rows.length > 0 && (
-        <div className="overflow-x-auto">
-          <table className="table">
+        <div>
+          <table className="table w-full">
             <thead>
               <tr>
                 <th>Order</th>
@@ -455,7 +504,7 @@ export default function ConfirmOrders() {
                 <th>Need date</th>
                 <th>Status</th>
                 <th>Task status</th>
-                <th></th>{/* actions */}
+                <th></th>
               </tr>
             </thead>
             <tbody>
@@ -463,12 +512,17 @@ export default function ConfirmOrders() {
                 const nd = pickNeedDate(o) || needDates[o._id] || null;
                 const pn = pickProductName(o) || productNames[o._id] || "-";
                 const isSubmitted = (o.status || "").toLowerCase() === "submitted";
-                const isReady = (o.status || "").toLowerCase() === "ready";
-                const deliveryMode = o?.deliveryMode || o?.delivery_mode || "pickup";
-                const canAssignDelivery = isReady && deliveryMode === "delivery";
 
-                const ts = taskSummaries[o._id] || { list: [], byType: {}, prodAllDone: false };
+                // delivery only after completed + final paid
+                const isCompleted = (o.status || "").toLowerCase() === "completed";
+                const deliveryMode = o?.deliveryMode || o?.delivery_mode || "pickup";
+                const canAssignDelivery = isCompleted && isFinalPaid(o) && (deliveryMode === "delivery");
+
+                const ts = taskSummaries[o._id] || { byType: {}, prodAllDone: false };
                 const trClass = ts.prodAllDone ? "bg-green-50" : "";
+
+                const delivery = deliveryByOrder[o._id] || null;
+                const deliveryAssigned = !!delivery && delivery.status !== "cancelled";
 
                 return (
                   <tr key={o._id} className={trClass}>
@@ -480,20 +534,19 @@ export default function ConfirmOrders() {
                     <td className="max-w-xs truncate">{pn}</td>
                     <td>{fmtDate(nd)}</td>
                     <td><span className="badge">{o.status}</span></td>
+
+                    {/* NEW: prettier two-pill layout (now wraps nicely, no fixed width) */}
                     <td>
-                      <div className="flex flex-wrap gap-1">
-                        {badgeFor("designing", ts.byType.designing)}
-                        {badgeFor("printing", ts.byType.printing)}
-                        {badgeFor("delivery", ts.byType.delivery)}
-                        {!ts.byType.designing && !ts.byType.printing && !ts.byType.delivery && (
-                          <span className="badge badge-ghost">No tasks</span>
-                        )}
+                      <div className="flex flex-wrap gap-2">
+                        {taskPill("designing", ts.byType.designing)}
+                        {taskPill("printing", ts.byType.printing)}
                       </div>
                     </td>
-                    <td className="flex gap-2">
+
+                    <td className="flex flex-wrap gap-2">
                       <button
                         className="btn btn-sm"
-                        onClick={() => { setFilter("all"); setDrawerOrder(o); setDrawerOpen(true); }}
+                        onClick={() => openTasks(o)}
                         disabled={isSubmitted}
                       >
                         👁 View Tasks
@@ -505,25 +558,42 @@ export default function ConfirmOrders() {
                         View details
                       </button>
 
-                      {!isReady && (
+                      {/* Assign Task: before delivery stage */}
+                      {(o.status || "").toLowerCase() !== "ready" &&
+                        (o.status || "").toLowerCase() !== "completed" && (
                         <button
                           className="btn btn-sm bg-blue-600 hover:bg-blue-700 text-white border-blue-600 disabled:opacity-50 disabled:cursor-not-allowed"
-                          onClick={() => setAssignOpen(true) || setAssignOrder(o)}
+                          onClick={() => openAssign(o)}
                           disabled={isSubmitted}
                         >
                           Assign Task
                         </button>
                       )}
 
-                      {isReady && (
-                        <button
-                          className="btn btn-sm bg-purple-600 hover:bg-purple-700 text-white border-purple-600 disabled:opacity-50 disabled:cursor-not-allowed"
-                          onClick={() => { setAssignOrder(o); setAssignPresetType("delivery"); setAssignOpen(true); }}
-                          disabled={!canAssignDelivery}
-                          title={canAssignDelivery ? "" : "Delivery not applicable (pickup order)."}
-                        >
-                          Assign Delivery
-                        </button>
+                      {/* Delivery: completed + final paid */}
+                      {isCompleted && (
+                        deliveryAssigned ? (
+                          <button
+                            className="btn btn-sm bg-purple-300 text-white border-purple-300"
+                            title="Delivery already assigned"
+                            onClick={() => navigate("/owner/deliveries")}
+                          >
+                            Assigned Delivery
+                          </button>
+                        ) : (
+                          <button
+                            className="btn btn-sm bg-purple-600 hover:bg-purple-700 text-white border-purple-600 disabled:opacity-50 disabled:cursor-not-allowed"
+                            onClick={() => { setDeliveryOrder(o); setDeliveryOpen(true); }}
+                            disabled={!canAssignDelivery}
+                            title={
+                              canAssignDelivery
+                                ? ""
+                                : "Enable after final payment is verified and status is Completed (delivery orders only)."
+                            }
+                          >
+                            Assign Delivery
+                          </button>
+                        )
                       )}
                     </td>
                   </tr>
@@ -540,6 +610,7 @@ export default function ConfirmOrders() {
         order={drawerOrder}
         refreshOrders={load}
       />
+
       <AssignTaskModal
         open={assignOpen}
         onClose={() => setAssignOpen(false)}
@@ -551,6 +622,18 @@ export default function ConfirmOrders() {
             : null
         }
         presetType={assignPresetType}
+      />
+
+      <AssignDeliveryModal
+        open={deliveryOpen}
+        onClose={() => setDeliveryOpen(false)}
+        order={deliveryOrder}
+        needDate={
+          deliveryOrder
+            ? (pickNeedDate(deliveryOrder) || needDates[deliveryOrder?._id] || null)
+            : null
+        }
+        onCreated={() => navigate("/owner/deliveries")}
       />
     </div>
   );

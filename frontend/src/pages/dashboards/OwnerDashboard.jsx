@@ -6,9 +6,21 @@ export default function OwnerHome() {
       <h2 className="text-xl font-semibold mb-4">Owner Dashboard</h2>
 
       <div className="grid gap-4">
-        <Link to="/owner/workers" className="btn btn-block">Manage Workers</Link>
+        <Link to="/owner/workers" className="btn btn-block">
+          Manage Workers
+        </Link>
         <Link to="/owner/confirm-orders" className="btn btn-block btn-primary">
           Confirm Orders
+        </Link>
+       
+        <Link
+          to="/owner/deliveries"
+          className="card bg-base-200 hover:bg-base-300"
+        >
+          <div className="card-body">
+            <div className="text-lg font-medium">Delivery Orders</div>
+            <div className="text-sm opacity-70">Manage assigned deliveries</div>
+          </div>
         </Link>
       </div>
     </div>

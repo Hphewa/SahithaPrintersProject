@@ -24,8 +24,10 @@ import WorkerEdit from "../pages/owner/WorkerEdit";
 import WorkerView from "../pages/owner/WorkerView";
 import OwnerOrderDetail from "../pages/owner/OwnerOrderDetail";
 
-
 import ConfirmOrders from "../pages/owner/ConfirmOrders";
+
+// src/app/routes.jsx (or wherever you define routes)
+import DeliveryOrders from "../pages/owner/DeliveryOrders";
 
 // Inventory – suppliers & materials
 import SuppliersList from "../pages/inventory/SuppliersList";
@@ -101,6 +103,7 @@ export default function AppRoutes() {
         <Route path="/owner/workers/view/:id" element={<WorkerView />} />
         <Route path="/owner/confirm-orders" element={<ConfirmOrders />} />
         <Route path="/owner/orders/:id" element={<OwnerOrderDetail />} />
+        <Route path="/owner/deliveries" element={<DeliveryOrders />} />
       </Route>
 
       {/* Inventory – suppliers & raw materials (single block, no duplicates) */}

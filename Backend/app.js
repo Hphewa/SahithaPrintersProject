@@ -13,7 +13,7 @@ const authRoutes      = require("./Routes/AuthRoutes");
 const userRoutes      = require("./Routes/UserRoutes");
 const rawMaterialRoutes = require("./Routes/RawMaterialRoutes");
 const taskRoutes = require("./Routes/TaskRoutes"); // <-- ADD
-
+const DeliveryRoutes = require("./Routes/DeliveryRoutes");
 
 const app = express();
 
@@ -41,6 +41,7 @@ app.use("/api/orders", orderRoutes);
 app.use("/api/rawmaterials", rawMaterialRoutes);
 app.use("/api/tasks", taskRoutes); // <-- ADD
 
+app.use("/api/deliveries", DeliveryRoutes);
 
 
 
