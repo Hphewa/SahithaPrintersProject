@@ -3,6 +3,8 @@ const Order = require("../Model/Order");
 const Quotation = require("../Model/Quotation");
 const Customer = require("../Model/Customer");
 const Product = require("../Model/Product");
+const Task = require("../Model/Task"); // <-- add
+
 
 /* ---------- helpers ---------- */
 function assert(cond, msg = "Bad request") {
@@ -216,6 +218,64 @@ async function getBankAccounts(_req, res) {
     ],
   });
 }
+/* ---------- GET /api/orders/confirmables  (Owner dashboard) ---------- */
+// query: page, limit, statuses="submitted,confirmed"
+async function listConfirmables(req, res) {
+  try {
+    const page  = Math.max(1, parseInt(req.query.page || "1", 10));
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit || "50", 10)));
+    const statuses = (req.query.statuses || "submitted,confirmed")
+      .split(",")
+      .map(s => s.trim())
+      .filter(Boolean);
+
+    const where = { status: { $in: statuses } };
+
+    const [rows, total] = await Promise.all([
+      Order.find(where)
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .populate("customerId", "first_name last_name name phone_number")
+        .lean(),
+      Order.countDocuments(where),
+    ]);
+
+    const data = await Promise.all(
+      rows.map(async (o) => {
+        const activeTasks = await Task.countDocuments({
+          orderId: o._id,
+          status: { $nin: ["done", "cancelled"] },
+        });
+
+        const customerName =
+          o.customerId?.first_name
+            ? `${o.customerId.first_name} ${o.customerId.last_name || ""}`.trim()
+            : o.customerId?.name || "";
+
+        return {
+          orderId: o._id,
+          orderNo: o.orderNo,
+          customerName,
+          phone: o.customerId?.phone_number || "",
+          address: o.deliveryMode === "delivery" ? (o.deliveryAddress || "") : "Pickup",
+          dueDate: o.etaDate || null,
+          status: o.status,
+          taskCount: activeTasks,
+        };
+      })
+    );
+
+    res.json({
+      meta: { page, limit, total, pages: Math.ceil(total / limit) },
+      data,
+    });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ message: e.message });
+  }
+}
+
 
 module.exports = {
   create,
@@ -226,4 +286,6 @@ module.exports = {
   verifyPayment,
   remove,
   getBankAccounts,
+
+  listConfirmables, // <-- add
 };

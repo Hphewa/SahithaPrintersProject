@@ -5,6 +5,8 @@ const ctrl = require("../Controllers/OrderController");
 
 // For customer order form
 router.get("/bank-accounts", ctrl.getBankAccounts);
+router.get("/confirmables", ctrl.listConfirmables); // Owner dashboard list
+
 
 // Customer creates order from accepted quotation
 router.post("/", uploadReceipts.single("advanceReceipt"), ctrl.create);

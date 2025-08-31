@@ -18,7 +18,9 @@ const WorkerSchema = new Schema(
     profile_image_path: String, // e.g. "/uploads/workers/1693389012345-12345.jpg"
   },
   { timestamps: true }
+  
 );
+
 
 WorkerSchema.index({ worker_role: 1 });
 module.exports = model("Worker", WorkerSchema);

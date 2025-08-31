@@ -371,3 +371,66 @@ export async function verifyOrderPayment(id, { kind, verified }) {
   return data.data || data;
 }
 
+/* =========================
+ * Owner: Confirm Orders + Tasks
+ * ========================= */
+
+/** List confirmable orders (submitted + confirmed by default). */
+export async function fetchConfirmableOrders({
+  page = 1,
+  limit = 50,
+  statuses = "submitted,confirmed",
+} = {}) {
+  const { data } = await api.get("/api/orders/confirmables", {
+    params: { page, limit, statuses },
+  });
+  return data; // { meta, data: [ { orderId, orderNo, customerName, phone, address, dueDate, status, taskCount } ] }
+}
+/* =============== Orders (owner view) =============== */
+export async function listOrdersOwner({ status = "", page = 1, limit = 50 } = {}) {
+  const { data } = await api.get("/api/orders", { params: { status, page, limit } });
+  return data?.data || [];
+}
+
+/* =============== Tasks =============== */
+export async function listTasksByOrder(orderId) {
+  const { data } = await api.get(`/api/tasks/by-order/${orderId}`);
+  return data?.data || [];
+}
+export async function createTaskForOrder(orderId, payload) {
+  const { data } = await api.post(`/api/tasks/by-order/${orderId}`, payload);
+  return data?.data || data;
+}
+export async function updateTask(taskId, payload) {
+  const { data } = await api.put(`/api/tasks/${taskId}`, payload);
+  return data?.data || data;
+}
+export async function deleteTask(taskId) {
+  const { data } = await api.delete(`/api/tasks/${taskId}`);
+  return data;
+}
+export async function createNextPhase(taskId) {
+  const { data } = await api.post(`/api/tasks/${taskId}/next-phase`);
+  return data?.data || data;
+}
+
+/* =============== Workers (for Assign form) =============== */
+export async function listWorkersAll() {
+  const { data } = await api.get("/api/users/workers", { params: { page: 1, limit: 200 } });
+  // backend returns { data: [] } — normalize
+  return data?.data || data?.items || [];
+}
+
+/** Minimal worker list for assignment dropdown */
+export async function listWorkersLite() {
+  // reuse users endpoint; take first page with big limit
+  const { data } = await api.get("/api/users/workers", {
+    params: { page: 1, limit: 500, sort: "name" },
+  });
+  return (data?.data || []).map(w => ({ _id: w._id, name: w.name }));
+}
+/* =============== Assignees (role-filtered) =============== */
+export async function fetchAssigneesByType(type) {
+  const { data } = await api.get(`/api/tasks/assignees`, { params: { type } });
+  return data?.data || [];
+}

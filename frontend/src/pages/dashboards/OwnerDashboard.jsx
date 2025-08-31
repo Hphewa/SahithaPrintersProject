@@ -1,12 +1,15 @@
 import { Link } from "react-router-dom";
 
-export default function OwnerDashboard() {
- return (
-    <div className="max-w-6xl mx-auto px-4 py-8">
-      <h1 className="text-2xl font-bold mb-4">Owner Dashboard</h1>
-      <div className="grid gap-3">
-        <Link className="btn" to="/owner/workers">Manage Workers</Link>
-        {/* add other owner links later */}
+export default function OwnerHome() {
+  return (
+    <div className="max-w-4xl mx-auto px-4 py-8">
+      <h2 className="text-xl font-semibold mb-4">Owner Dashboard</h2>
+
+      <div className="grid gap-4">
+        <Link to="/owner/workers" className="btn btn-block">Manage Workers</Link>
+        <Link to="/owner/confirm-orders" className="btn btn-block btn-primary">
+          Confirm Orders
+        </Link>
       </div>
     </div>
   );
