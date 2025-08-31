@@ -26,6 +26,7 @@ import WorkerEdit from "../pages/owner/WorkerEdit";
 import SuppliersList from "../pages/inventory/SuppliersList";
 import SupplierCreate from "../pages/inventory/SupplierCreate";
 import SupplierEdit from "../pages/inventory/SupplierEdit";
+import SupplierView from "../pages/inventory/SupplierView"; 
 
 // Customer quotations
 import QuotationList from "../pages/customer/quotations/QuotationList";
@@ -53,6 +54,10 @@ import ProductCreate from "../pages/inventory/ProductCreate";
 import RawMaterialCreate from "../pages/inventory/RawMaterialCreate";
 import RawMaterialsList from "../pages/inventory/RawMaterialsList";
 import RawMaterialEdit from "../pages/inventory/RawMaterialEdit";
+
+import SupplyOrderCreate from "../pages/inventory/SupplyOrderCreate";
+import SupplyOrdersList from "../pages/inventory/SupplyOrdersList";
+
 
 
 export default function AppRoutes() {
@@ -100,7 +105,8 @@ export default function AppRoutes() {
       <Route element={<RoleRoute allow={["inventory_manager"]} />}>
         <Route path="/inventory/suppliers" element={<SuppliersList />} />
         <Route path="/inventory/suppliers/new" element={<SupplierCreate />} />
-        <Route path="/inventory/suppliers/:id" element={<SupplierEdit />} />
+     <Route path="/inventory/suppliers/:id" element={<SupplierEdit />} />
++    <Route path="/inventory/suppliers/:id/view" element={<SupplierView />} />
       </Route>
 
 
@@ -163,6 +169,8 @@ export default function AppRoutes() {
   <Route path="/inventory/raw-materials" element={<RawMaterialsList />} />
   <Route path="/inventory/raw-materials/new" element={<RawMaterialCreate />} />
    <Route path="/inventory/raw-materials/:id" element={<RawMaterialEdit />} />
+    <Route path="/inventory/supply-orders" element={<SupplyOrdersList />} />
+   <Route path="/inventory/supply-orders/new" element={<SupplyOrderCreate />} />
 </Route>
 
     </Routes>

@@ -2,6 +2,7 @@
 const express = require("express");
 const router = express.Router();
 const U = require("../Controllers/UserControllers");
+const upload = require("../middleware/upload");
 
 // ===== READ =====
 router.get("/persons", U.listPersons);
@@ -24,7 +25,7 @@ router.put("/persons/:personId", U.updatePerson);
 router.put("/customers/:id", U.updateCustomer);
 router.put("/workers/:id", U.updateWorker);
 router.put("/admins/:id", U.updateAdmin);
-router.put("/suppliers/:id", U.updateSupplier);
+router.put("/suppliers/:id", upload.single("document"), U.updateSupplier);
 
 // ===== DELETE =====
 router.delete("/persons/:personId", U.softDeletePerson); // soft delete
