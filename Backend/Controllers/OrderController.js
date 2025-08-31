@@ -276,6 +276,33 @@ async function listConfirmables(req, res) {
   }
 }
 
+async function prodTasksDone(orderId) {
+  const t = await Task.find({ orderId, type: { $in: ["designing","printing"] } })
+                      .select("type status").lean();
+  const d = t.find(x => x.type === "designing");
+  const p = t.find(x => x.type === "printing");
+  return !!(d && p && d.status === "done" && p.status === "done");
+}
+
+// ---------- PUT /api/orders/:id/mark-ready (owner) ----------
+async function markReady(req, res) {
+  try {
+    const { id } = req.params;
+    const o = await Order.findById(id);
+    if (!o) return res.status(404).json({ message: "Order not found" });
+
+    const ok = await prodTasksDone(id);
+    if (!ok) return res.status(409).json({ message: "Both Designing and Working tasks must be DONE first." });
+
+    o.status = "ready";
+    await o.save();
+    res.json({ message: "Order marked as READY", data: o });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ message: e.message });
+  }
+}
+
 
 module.exports = {
   create,
@@ -288,4 +315,5 @@ module.exports = {
   getBankAccounts,
 
   listConfirmables, // <-- add
+   markReady,          // <-- add this
 };

@@ -5,8 +5,7 @@ const ctrl = require("../Controllers/OrderController");
 
 // For customer order form
 router.get("/bank-accounts", ctrl.getBankAccounts);
-router.get("/confirmables", ctrl.listConfirmables); // Owner dashboard list
-
+router.get("/confirmables", ctrl.listConfirmables);
 
 // Customer creates order from accepted quotation
 router.post("/", uploadReceipts.single("advanceReceipt"), ctrl.create);
@@ -17,6 +16,7 @@ router.get("/:id", ctrl.getOne);
 
 // Manager updates workflow status
 router.put("/:id/status", ctrl.updateStatus);
++router.put("/:id/mark-ready", ctrl.markReady);   // <-- FIX
 
 // Customer uploads final payment when order is ready
 router.put("/:id/final-payment", uploadReceipts.single("finalReceipt"), ctrl.uploadFinalPayment);

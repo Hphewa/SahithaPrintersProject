@@ -1,6 +1,5 @@
-// src/pages/owner/AssignTaskModal.jsx
 import { useEffect, useMemo, useState } from "react";
-import { fetchAssigneesByType, createTaskForOrder } from "../../services/api";
+import { fetchAssigneesByType, createTaskForOrder, listTasksByOrder } from "../../services/api";
 
 const STATUSES = ["assigned", "in_progress", "blocked", "done", "cancelled"];
 const TYPE_LABEL = { designing: "Designers", printing: "Workers", delivery: "Delivery" };
@@ -11,10 +10,18 @@ function wlClass(pct) {
   return "badge-success";
 }
 
-export default function AssignTaskModal({ open, onClose, order, onCreated }) {
+function startOfToday() { const d = new Date(); d.setHours(0,0,0,0); return d; }
+function normDate(d) { const x = new Date(d); x.setHours(0,0,0,0); return x; }
+
+export default function AssignTaskModal({ open, onClose, order, onCreated, needDate, presetType }) {
   const [assignees, setAssignees] = useState([]);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [hasDesigning, setHasDesigning] = useState(false);
+  const [designDone, setDesignDone] = useState(false);
+
+  const allowDelivery = (order?.status || "").toLowerCase() === "ready" &&
+                        ((order?.deliveryMode || order?.delivery_mode) === "delivery");
 
   const [form, setForm] = useState({
     title: "",
@@ -27,7 +34,15 @@ export default function AssignTaskModal({ open, onClose, order, onCreated }) {
     dueDate: "",
   });
 
-  // load assignees for the selected type
+  // Load existing tasks for gating (only 2 prod tasks allowed)
+  async function loadGates() {
+    if (!order?._id) return;
+    const items = await listTasksByOrder(order._id);
+    const d = items.find(t => t.type === "designing");
+    setHasDesigning(!!d);
+    setDesignDone(!!d && d.status === "done");
+  }
+
   async function loadAssignees(t) {
     const rows = await fetchAssigneesByType(t);
     setAssignees(rows);
@@ -36,17 +51,24 @@ export default function AssignTaskModal({ open, onClose, order, onCreated }) {
   useEffect(() => {
     if (!open) return;
     setErr("");
-    setForm(s => ({ ...s, title: s.title || `Task for ${order?.orderNo || ""}`.trim() }));
-    loadAssignees("designing");
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    const initialType = presetType || "designing";
+    setForm(s => ({
+      ...s,
+      title: s.title || `Task for ${order?.orderNo || ""}`.trim(),
+      type: initialType,
+      assignedTo: "",
+      dueDate: "",
+    }));
+    loadGates();
+    loadAssignees(initialType);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  // reload when type changes
   useEffect(() => {
     if (!open) return;
     loadAssignees(form.type);
-    setForm(s => ({ ...s, assignedTo: "" })); // reset selection when switching type
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    setForm(s => ({ ...s, assignedTo: "" }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form.type]);
 
   const chosen = useMemo(
@@ -59,12 +81,40 @@ export default function AssignTaskModal({ open, onClose, order, onCreated }) {
     setForm(s => ({ ...s, [name]: value }));
   };
 
+  function validateDateWindow() {
+    const due = normDate(form.dueDate);
+    const today = startOfToday();
+    if (Number.isNaN(due.getTime())) return "Please pick a valid due date.";
+    if (due < today) return "Due date cannot be in the past.";
+
+    if (form.type === "designing" || form.type === "printing") {
+      if (needDate) {
+        const nd = normDate(needDate);
+        if (due > nd) return "Due date must be on or before the quotation need date.";
+      }
+    }
+    return "";
+  }
+
   async function onSubmit(e) {
     e.preventDefault();
     if (!order?._id) return;
 
+    // gating rules
+    if (form.type === "designing" && hasDesigning) {
+      return setErr("This order already has a Designing task.");
+    }
+    if (form.type === "printing" && !designDone) {
+      return setErr("Designing task must be DONE before assigning the worker task.");
+    }
+    if (form.type === "delivery" && !allowDelivery) {
+      return setErr("You can assign Delivery only after the order is READY and delivery mode is 'delivery'.");
+    }
+
+    const dateErr = validateDateWindow();
+    if (dateErr) return setErr(dateErr);
+
     if (!form.assignedTo) return setErr("Please choose an assignee.");
-    if (!form.dueDate)   return setErr("Please choose a due date.");
 
     if (chosen?.workloadPct >= 80) {
       const ok = window.confirm(`Warning: ${chosen.name} is at ${chosen.workloadPct}% workload. Continue?`);
@@ -74,7 +124,7 @@ export default function AssignTaskModal({ open, onClose, order, onCreated }) {
     try {
       setBusy(true);
       setErr("");
-      const payload = { ...form, dueDate: form.dueDate ? new Date(form.dueDate).toISOString() : undefined };
+      const payload = { ...form, dueDate: new Date(form.dueDate).toISOString() };
       await createTaskForOrder(order._id, payload);
       onCreated?.();
       onClose();
@@ -87,6 +137,15 @@ export default function AssignTaskModal({ open, onClose, order, onCreated }) {
   }
 
   if (!open) return null;
+
+  // Type options:
+  // - Before READY: only designing + printing (printing disabled until designDone)
+  // - At READY + delivery mode: allow delivery
+  const typeOptions = [
+    { value: "designing", label: "designing", disabled: hasDesigning },
+    { value: "printing",  label: "printing",  disabled: !designDone },
+    ...(allowDelivery ? [{ value: "delivery", label: "delivery", disabled: false }] : []),
+  ];
 
   return (
     <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center">
@@ -108,13 +167,19 @@ export default function AssignTaskModal({ open, onClose, order, onCreated }) {
             required
           />
 
-          <select className="select select-bordered" name="type" value={form.type} onChange={onChange}>
-            <option value="designing">designing</option>
-            <option value="printing">printing</option>
-            <option value="delivery">delivery</option>
+          <select
+            className="select select-bordered"
+            name="type"
+            value={form.type}
+            onChange={onChange}
+          >
+            {typeOptions.map(opt => (
+              <option key={opt.value} value={opt.value} disabled={opt.disabled}>
+                {opt.label}{opt.disabled ? " (not allowed)" : ""}
+              </option>
+            ))}
           </select>
 
-          {/* Grouped dropdown (single group visible for the chosen type) */}
           <select
             className="select select-bordered"
             name="assignedTo"

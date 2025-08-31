@@ -434,3 +434,9 @@ export async function fetchAssigneesByType(type) {
   const { data } = await api.get(`/api/tasks/assignees`, { params: { type } });
   return data?.data || [];
 }
+
+
+export async function markOrderReady(orderId) {
+  const { data } = await api.put(`/api/orders/${orderId}/mark-ready`);
+  return data?.data || data;
+}

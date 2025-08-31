@@ -2,16 +2,28 @@
 const Task   = require("../Model/Task");
 const Worker = require("../Model/Worker");
 const Order  = require("../Model/Order");
+const Quotation = require("../Model/Quotation");
+
+const ACTIVE = new Set(["assigned", "in_progress", "blocked"]);
+const ROLE_BY_PHASE = { designing: "designer", printing: "worker", delivery: "delivery" };
 
 // ---------- helpers ----------
-const ACTIVE = new Set(["assigned", "in_progress", "blocked"]);
-const NEXT_PHASE = { designing: "printing", printing: "delivery" };
-const ROLE_BY_PHASE = { designing: "designer", printing: "worker", delivery: "delivery" };
-const ORDER_STATUS_FOR_PHASE = { designing: "designing", printing: "printing", delivery: "ready" };
-
 const isActive = s => ACTIVE.has(s);
 
-// atomic clamp (MongoDB 4.2+ pipeline update)
+function startOfToday() {
+  const d = new Date();
+  d.setHours(0,0,0,0);
+  return d;
+}
+
+async function readNeedDate(orderId) {
+  const o = await Order.findById(orderId)
+    .populate("quotationId", "needDate need_date")
+    .lean();
+  if (!o) return null;
+  return o.needDate || o.need_date || o.quotationId?.needDate || o.quotationId?.need_date || null;
+}
+
 async function incWorker(workerId, { active = 0, completed = 0, total = 0 } = {}) {
   if (!workerId) return;
   await Worker.updateOne(
@@ -28,7 +40,7 @@ async function incWorker(workerId, { active = 0, completed = 0, total = 0 } = {}
   );
 }
 
-function pctFromActive(active) {  // 1 active task = 10%
+function pctFromActive(active) {
   const p = Math.min((Number(active)||0) * 10, 100);
   return Math.round(p);
 }
@@ -59,7 +71,7 @@ exports.assignees = async (req, res) => {
   } catch (e) { res.status(500).json({ message: e.message }); }
 };
 
-// ---------- CRUD ----------
+// ---------- list ----------
 exports.listByOrder = async (req, res) => {
   try {
     const items = await Task.find({ orderId: req.params.orderId })
@@ -70,14 +82,28 @@ exports.listByOrder = async (req, res) => {
   } catch (e) { res.status(500).json({ message: e.message }); }
 };
 
+// ---------- create with business rules ----------
 exports.createForOrder = async (req, res) => {
   try {
     const { orderId } = req.params;
-    const { title, description = "", remarks = "", type, assignedTo, priority = "medium", status = "assigned", dueDate } = req.body;
+    const {
+      title,
+      description = "",
+      remarks = "",
+      type,
+      assignedTo,
+      priority = "medium",
+      status = "assigned",
+      dueDate
+    } = req.body;
 
     if (!title)      return res.status(400).json({ message: "title is required" });
     if (!type)       return res.status(400).json({ message: "type is required" });
     if (!assignedTo) return res.status(400).json({ message: "assignedTo is required" });
+    if (!dueDate)    return res.status(400).json({ message: "dueDate is required" });
+
+    const order = await Order.findById(orderId).lean();
+    if (!order) return res.status(404).json({ message: "Order not found" });
 
     // role guard
     const needRole = ROLE_BY_PHASE[type];
@@ -87,10 +113,47 @@ exports.createForOrder = async (req, res) => {
       return res.status(400).json({ message: `Assignee must be a ${needRole}` });
     }
 
+    // uniqueness + gate rules
+    if (type === "designing" || type === "printing") {
+      const exists = await Task.findOne({ orderId, type }).lean();
+      if (exists) return res.status(409).json({ message: `This order already has a '${type}' task.` });
+    }
+
+    if (type === "printing") {
+      const designing = await Task.findOne({ orderId, type: "designing" }).lean();
+      if (!designing || designing.status !== "done") {
+        return res.status(400).json({ message: "Designing task must be DONE before creating the worker/printing task." });
+      }
+    }
+
+    if (type === "delivery") {
+      if (order.status !== "ready") {
+        return res.status(400).json({ message: "You can assign Delivery only after the order is READY." });
+      }
+      const existsDelivery = await Task.findOne({ orderId, type: "delivery" }).lean();
+      if (existsDelivery) return res.status(409).json({ message: "Delivery task already exists for this order." });
+    }
+
+    // due date validation: today .. needDate (for designing/printing)
+    const due = new Date(dueDate);
+    due.setHours(0,0,0,0);
+    const today = startOfToday();
+
+    if (due < today) return res.status(400).json({ message: "Due date cannot be in the past." });
+
+    if (type === "designing" || type === "printing") {
+      const need = await readNeedDate(orderId);
+      if (need) {
+        const needD = new Date(need);
+        needD.setHours(0,0,0,0);
+        if (due > needD) return res.status(400).json({ message: "Due date must be on or before the quotation need date." });
+      }
+    }
+
     const row = await Task.create({
       orderId, title, description, remarks, type,
       assignedTo, priority, status,
-      dueDate: dueDate ? new Date(dueDate) : undefined,
+      dueDate: due,
       completedAt: status === "done" ? new Date() : undefined,
     });
 
@@ -99,14 +162,15 @@ exports.createForOrder = async (req, res) => {
     else if (row.status === "done") await incWorker(row.assignedTo, { completed: +1, total: +1 });
     else                            await incWorker(row.assignedTo, { total: +1 });
 
-    // nudge order status
-    const nudged = ORDER_STATUS_FOR_PHASE[row.type];
-    if (nudged) await Order.updateOne({ _id: orderId }, { $set: { status: nudged } });
+    // nudge order status for production phases
+    if (row.type === "designing")  await Order.updateOne({ _id: orderId }, { $set: { status: "designing" } });
+    if (row.type === "printing")   await Order.updateOne({ _id: orderId }, { $set: { status: "printing" } });
 
     res.status(201).json({ message: "Task created", data: row });
   } catch (e) { res.status(500).json({ message: e.message }); }
 };
 
+// ---------- update (keeps counters consistent) ----------
 exports.update = async (req, res) => {
   try {
     const { id } = req.params;
@@ -116,6 +180,28 @@ exports.update = async (req, res) => {
     const set = {};
     const allowed = ["title","description","remarks","type","assignedTo","priority","status","dueDate"];
     for (const k of allowed) if (k in req.body) set[k] = req.body[k];
+
+    // if dueDate provided, re-validate window for prod phases
+    if ("dueDate" in set && (before.type === "designing" || before.type === "printing")) {
+      const due = new Date(set.dueDate);
+      due.setHours(0,0,0,0);
+      const today = startOfToday();
+      if (due < today) return res.status(400).json({ message: "Due date cannot be in the past." });
+      const need = await readNeedDate(before.orderId);
+      if (need) {
+        const needD = new Date(need); needD.setHours(0,0,0,0);
+        if (due > needD) return res.status(400).json({ message: "Due date must be on or before the quotation need date." });
+      }
+      set.dueDate = due;
+    }
+
+    // forbid changing type to break uniqueness rules for designing/printing
+    if ("type" in set && set.type !== before.type) {
+      if (set.type === "designing" || set.type === "printing") {
+        const exists = await Task.findOne({ orderId: before.orderId, type: set.type, _id: { $ne: id } }).lean();
+        if (exists) return res.status(409).json({ message: `This order already has a '${set.type}' task.` });
+      }
+    }
 
     // role guard if type/assignee changes
     const newType = set.type || before.type;
@@ -165,6 +251,7 @@ exports.update = async (req, res) => {
   } catch (e) { res.status(500).json({ message: e.message }); }
 };
 
+// ---------- delete ----------
 exports.remove = async (req, res) => {
   try {
     const { id } = req.params;
@@ -177,43 +264,5 @@ exports.remove = async (req, res) => {
     else if (before.status === "done") await incWorker(before.assignedTo, { completed: -1 });
 
     res.json({ message: "Task deleted" });
-  } catch (e) { res.status(500).json({ message: e.message }); }
-};
-
-exports.nextPhase = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const current = await Task.findById(id).lean();
-    if (!current) return res.status(404).json({ message: "Task not found" });
-    if (current.status !== "done") return res.status(400).json({ message: "Current task must be 'done' first." });
-
-    const nextType = NEXT_PHASE[current.type];
-    if (!nextType) return res.status(400).json({ message: "No next phase for this task type." });
-
-    const needRole = ROLE_BY_PHASE[nextType];
-    const assignee = await Worker
-      .findOne({ worker_role: needRole })
-      .sort({ task_count_active: 1, createdAt: 1 })
-      .select("_id name")
-      .lean();
-    if (!assignee) return res.status(409).json({ message: `No available ${needRole}.` });
-
-    const next = await Task.create({
-      orderId:   current.orderId,
-      title:     `${nextType[0].toUpperCase()+nextType.slice(1)} task`,
-      description: current.description || "",
-      remarks:     "",
-      type:      nextType,
-      assignedTo: assignee._id,
-      priority:   "medium",
-      status:     "assigned",
-    });
-
-    await incWorker(assignee._id, { active: +1, total: +1 });
-
-    const newOrderStatus = ORDER_STATUS_FOR_PHASE[nextType];
-    if (newOrderStatus) await Order.updateOne({ _id: current.orderId }, { $set: { status: newOrderStatus } });
-
-    res.status(201).json({ message: `Next phase '${nextType}' created.`, data: next });
   } catch (e) { res.status(500).json({ message: e.message }); }
 };
