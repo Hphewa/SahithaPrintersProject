@@ -1,7 +1,35 @@
-// Routes/UserRoutes.js
+// Backend/Routes/UserRoutes.js
 const express = require("express");
 const router = express.Router();
 const U = require("../Controllers/UserControllers");
+const auth = require("../middleware/auth");
+const requireRole = require("../middleware/requireRole"); // <-- default export
+// Shared multer from middleware (you already use this for supplier docs)
+const upload = require("../middleware/upload");
+
+// === Worker-specific multer (save under /uploads/workers) ===
+const multer = require("multer");
+const fs = require("fs");
+const path = require("path");
+
+const workerStorage = multer.diskStorage({
+  destination: (_req, _file, cb) => {
+    const dir = path.join(__dirname, "..", "uploads", "workers");
+    fs.mkdirSync(dir, { recursive: true });
+    cb(null, dir);
+  },
+  filename: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || "");
+    const name = `${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`;
+    cb(null, name);
+  },
+});
+
+// IMPORTANT: different variable name to avoid redeclaration
+const workerUpload = multer({
+  storage: workerStorage,
+  limits: { fileSize: 5 * 1024 * 1024 },
+});
 
 // ===== READ =====
 router.get("/persons", U.listPersons);
@@ -22,9 +50,14 @@ router.get("/suppliers/:id", U.getSupplier);
 // ===== UPDATE =====
 router.put("/persons/:personId", U.updatePerson);
 router.put("/customers/:id", U.updateCustomer);
-router.put("/workers/:id", U.updateWorker);
+
+// accept optional new profile image for worker
+router.put("/workers/:id", workerUpload.single("profile_image"), U.updateWorker);
+
 router.put("/admins/:id", U.updateAdmin);
-router.put("/suppliers/:id", U.updateSupplier);
+
+// supplier update with optional new document (uses shared `upload`)
+router.put("/suppliers/:id", upload.single("document"), U.updateSupplier);
 
 // ===== DELETE =====
 router.delete("/persons/:personId", U.softDeletePerson); // soft delete
@@ -33,19 +66,21 @@ router.delete("/workers/:id", U.deleteWorker);
 router.delete("/admins/:id", U.deleteAdmin);
 router.delete("/suppliers/:id", U.deleteSupplier);
 
-// By-person helpers for Customer profile
-router.get("/customers/by-person/:personId", U.getCustomerByPerson);
-router.put("/customers/by-person/:personId", U.updateCustomerByPerson);
+// ===== By-person helpers (secured) =====
+// Customer profile (must be logged in as customer)
+router.get("/customers/by-person/:personId", auth, requireRole("customer"), U.getCustomerByPerson);
+router.put("/customers/by-person/:personId", auth, requireRole("customer"), U.updateCustomerByPerson);
 
-// profile by logged-in person's id
-router.get("/workers/by-person/:personId", U.getWorkerByPerson);
-router.put("/workers/by-person/:personId", U.updateWorkerByPerson);
+// Worker profile (must be logged in as worker)
+router.get("/workers/by-person/:personId", auth, requireRole("worker"), U.getWorkerByPerson);
+router.put("/workers/by-person/:personId", auth, requireRole("worker"), U.updateWorkerByPerson);
 
-router.get("/suppliers/by-person/:personId", U.getSupplierByPerson);
-router.put("/suppliers/by-person/:personId", U.updateSupplierByPerson);
+// Supplier profile (must be logged in as supplier)
+router.get("/suppliers/by-person/:personId", auth, requireRole("supplier"), U.getSupplierByPerson);
+router.put("/suppliers/by-person/:personId", auth, requireRole("supplier"), U.updateSupplierByPerson);
 
-router.get("/admins/by-person/:personId", U.getAdminByPerson);
-router.put("/admins/by-person/:personId", U.updateAdminByPerson);
-
+// Admin profile (must be logged in as admin)
+router.get("/admins/by-person/:personId", auth, requireRole("admin"), U.getAdminByPerson);
+router.put("/admins/by-person/:personId", auth, requireRole("admin"), U.updateAdminByPerson);
 
 module.exports = router;

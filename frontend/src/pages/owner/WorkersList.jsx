@@ -15,30 +15,27 @@ export default function WorkersList() {
     setBusy(true);
     setErr("");
     try {
-      // API request for workers list
       const { data } = await api.get("/api/users/workers", {
         params: { q, limit: 50, page: 1, sort: "-createdAt" },
       });
-      setRows(data.data || []); // ensure the correct response structure
-      setTotal(data.meta?.total || 0); // update total count
+      setRows(data.data || []);
+      setTotal(data.meta?.total || 0);
     } catch (e) {
-      setErr(e?.response?.data?.message || e.message); // error handling
+      setErr(e?.response?.data?.message || e.message);
     } finally {
       setBusy(false);
     }
   }, [q]);
 
-  useEffect(() => {
-    load(); // Call the load function on mount
-  }, [load]);
+  useEffect(() => { load(); }, [load]);
 
   const onDelete = async (id) => {
     if (!window.confirm("Delete this worker?")) return;
     try {
-      await api.delete(`/api/users/workers/${id}`); // Delete worker
-      await load(); // Reload the list after deletion
+      await api.delete(`/api/users/workers/${id}`);
+      await load();
     } catch (e) {
-      alert(e?.response?.data?.message || e.message); // error handling
+      alert(e?.response?.data?.message || e.message);
     }
   };
 
@@ -69,30 +66,46 @@ export default function WorkersList() {
           <table className="table">
             <thead>
               <tr>
+                <th>Photo</th>   {/* NEW */}
                 <th>Name</th>
                 <th>Role</th>
                 <th>Email</th>
                 <th>Phone</th>
-                <th>NIC</th>        {/* Display NIC */}
-                <th>Address</th>    {/* Display Address */}
+                <th>NIC</th>
+                <th>Address</th>
+                <th>Tasks</th>   {/* NEW */}
                 <th></th>
               </tr>
             </thead>
             <tbody>
               {rows.map((w) => (
                 <tr key={w._id}>
+                  <td>
+                    {w.profile_image_path ? (
+                      <img
+                        src={`http://localhost:5000${w.profile_image_path}`}
+                        alt=""
+                        className="h-10 w-10 rounded-full object-cover"
+                      />
+                    ) : (
+                      <div className="h-10 w-10 rounded-full bg-base-200" />
+                    )}
+                  </td>
                   <td>{w.name}</td>
                   <td>{w.worker_role}</td>
                   <td>{w.person_id?.usermail}</td>
                   <td>{w.phone_number || "-"}</td>
-                  <td>{w.nic || "-"}</td>          {/* Display NIC */}
-                  <td>{w.address || "-"}</td>      {/* Display Address */}
+                  <td>{w.nic || "-"}</td>
+                  <td>{w.address || "-"}</td>
+                  <td>{w.task_count ?? 0}</td>
                   <td className="flex gap-2">
-                    <Link className="btn btn-sm" to={`/owner/workers/${w._id}`}>Edit</Link>
-                    <button
-                      className="btn btn-sm btn-error"
-                      onClick={() => onDelete(w._id)}
-                    >
+                    <Link className="btn btn-sm" to={`/owner/workers/view/${w._id}`}>
+                      View
+                    </Link>
+                    <Link className="btn btn-sm" to={`/owner/workers/${w._id}`}>
+                      Edit
+                    </Link>
+                    <button className="btn btn-sm btn-error" onClick={() => onDelete(w._id)}>
                       Delete
                     </button>
                   </td>

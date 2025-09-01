@@ -3,8 +3,8 @@ import { useParams, useNavigate, Link } from "react-router-dom";
 import {
   API_BASE,
   fetchQuotation,
-  getCurrentCustomerId,
-  updateCustomerQuotation, // ✅
+  getCurrentCustomerIdStrict,   // ⬅️ use strict resolver
+  updateCustomerQuotation,
 } from "../../../services/api";
 
 export default function QuotationEdit() {
@@ -23,32 +23,47 @@ export default function QuotationEdit() {
   const [file, setFile] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
+  // resolve logged-in customer id (or null)
   useEffect(() => {
     (async () => {
       try {
-        const cid = await getCurrentCustomerId();
+        const cid = await getCurrentCustomerIdStrict();
         setCustomerId(cid);
       } catch {
-        alert("Failed to load customer info");
+        setCustomerId(null);
       }
     })();
   }, []);
 
+  // load quotation + ensure it belongs to this customer
   useEffect(() => {
     (async () => {
       try {
         setLoading(true);
         const data = await fetchQuotation(id);
+
+        // ownership check
+        const cid = await getCurrentCustomerIdStrict().catch(() => null);
+        const ownerId =
+          data?.customerId?._id || data?.customer?._id || data?.customerId || null;
+
+        if (cid && ownerId && String(ownerId) !== String(cid)) {
+          setQuotation(null); // pretend not found
+          return;
+        }
+
         setQuotation(data);
         setForm({
           quantity: data.quantity || 0,
           colorMode: data.colorMode || "OneColor",
           sides: data.sides || "single",
-          needDate: data.needDate ? new Date(data.needDate).toISOString().split("T")[0] : "",
+          needDate: data.needDate
+            ? new Date(data.needDate).toISOString().split("T")[0]
+            : "",
           comments: data.comments || "",
         });
       } catch {
-        alert("Failed to load quotation");
+        setQuotation(null);
       } finally {
         setLoading(false);
       }
@@ -62,7 +77,7 @@ export default function QuotationEdit() {
 
     const payload = {
       customerId,
-      productId: quotation.productId?._id, // not changed but fine to send
+      productId: quotation?.productId?._id, // not changed but fine to send
       quantity: form.quantity,
       colorMode: form.colorMode,
       sides: form.sides,
@@ -73,7 +88,6 @@ export default function QuotationEdit() {
     try {
       setSubmitting(true);
       const updated = await updateCustomerQuotation(id, payload, file);
-      // go back to detail or list; both are safe:
       nav(`/customer/quotations/${updated?._id || id}`);
     } catch (err) {
       console.error(err);
@@ -90,7 +104,9 @@ export default function QuotationEdit() {
     <div className="p-6 max-w-3xl">
       <div className="flex items-center justify-between mb-4">
         <h1 className="text-2xl font-semibold">Edit Quotation {quotation.quotationNo}</h1>
-        <Link to="/customer/quotations" className="text-indigo-600 hover:underline">← Back to list</Link>
+        <Link to="/customer/quotations" className="text-indigo-600 hover:underline">
+          ← Back to list
+        </Link>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -108,7 +124,9 @@ export default function QuotationEdit() {
             min={1}
             className="w-full border rounded p-2"
             value={form.quantity}
-            onChange={(e) => setForm(f => ({ ...f, quantity: Number(e.target.value) }))}
+            onChange={(e) =>
+              setForm((f) => ({ ...f, quantity: Number(e.target.value) }))
+            }
           />
         </div>
 
@@ -117,7 +135,7 @@ export default function QuotationEdit() {
           <select
             className="w-full border rounded p-2"
             value={form.colorMode}
-            onChange={(e) => setForm(f => ({ ...f, colorMode: e.target.value }))}
+            onChange={(e) => setForm((f) => ({ ...f, colorMode: e.target.value }))}
           >
             <option>OneColor</option>
             <option>TwoColor</option>
@@ -130,7 +148,7 @@ export default function QuotationEdit() {
           <select
             className="w-full border rounded p-2"
             value={form.sides}
-            onChange={(e) => setForm(f => ({ ...f, sides: e.target.value }))}
+            onChange={(e) => setForm((f) => ({ ...f, sides: e.target.value }))}
           >
             <option>single</option>
             <option>double</option>
@@ -143,7 +161,7 @@ export default function QuotationEdit() {
             type="date"
             className="w-full border rounded p-2"
             value={form.needDate}
-            onChange={(e) => setForm(f => ({ ...f, needDate: e.target.value }))}
+            onChange={(e) => setForm((f) => ({ ...f, needDate: e.target.value }))}
           />
         </div>
 
@@ -153,7 +171,7 @@ export default function QuotationEdit() {
             rows={4}
             className="w-full border rounded p-2"
             value={form.comments}
-            onChange={(e) => setForm(f => ({ ...f, comments: e.target.value }))}
+            onChange={(e) => setForm((f) => ({ ...f, comments: e.target.value }))}
           />
         </div>
 
@@ -178,7 +196,11 @@ export default function QuotationEdit() {
             accept=".pdf,.ai,.eps,.psd,.png,.jpg,.jpeg,.tif,.tiff,.svg,.zip"
             onChange={(e) => setFile(e.target.files?.[0] || null)}
           />
-          {file && <div className="mt-2 text-sm text-gray-700">Selected file: {file.name}</div>}
+          {file && (
+            <div className="mt-2 text-sm text-gray-700">
+              Selected file: {file.name}
+            </div>
+          )}
         </div>
 
         <button

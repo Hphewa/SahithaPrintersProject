@@ -1,21 +1,23 @@
-// Backend/Routes/QuotationRoutes.js
 const router = require("express").Router();
 const upload = require("../middleware/upload");
-const ctrl   = require("../Controllers/QuotationController");
+const auth = require("../middleware/auth");
+const requireRole = require("../middleware/requireRole");
+const ctrl = require("../Controllers/QuotationController");
 
-// NOTE: specific before '/:id'
-router.get("/by-customer/:customerId", ctrl.byCustomer);
+// NOTE: keep specific routes before '/:id'
+router.get("/by-customer/:customerId", auth, requireRole("customer"), ctrl.byCustomer);
 
-router.post("/", upload.single("designFile"), ctrl.create);
-router.get("/",  ctrl.getAll);
-router.get("/:id", ctrl.getOne);
+router.post("/", auth, requireRole("customer"), upload.single("designFile"), ctrl.create);
+router.get("/", auth, ctrl.getAll);
+router.get("/:id", auth, ctrl.getOne);
 
-router.put("/:id/price",  ctrl.setPrice);
-router.put("/:id/status", ctrl.updateStatus);
+// Price & status can be done by owner OR order_manager
+router.put("/:id/price", auth, requireRole(["owner", "order_manager"]), ctrl.setPrice);
+router.put("/:id/status", auth, requireRole(["owner", "order_manager"]), ctrl.updateStatus);
 
-// ⬇️ customer edit (multipart supported)
-router.put("/:id", upload.single("designFile"), ctrl.updateCustomer);
+// customer edit (multipart supported)
+router.put("/:id", auth, requireRole("customer"), upload.single("designFile"), ctrl.updateCustomer);
 
-router.delete("/:id", ctrl.remove);
+router.delete("/:id", auth, requireRole("customer"), ctrl.remove);
 
 module.exports = router;

@@ -1,12 +1,29 @@
 import { Link } from "react-router-dom";
+// at the top
+import CompletedOrdersCard from "../owner/widgets/CompletedOrdersCard";
+export default function OwnerHome() {
+  return (
+    <div className="max-w-4xl mx-auto px-4 py-8">
+      <h2 className="text-xl font-semibold mb-4">Owner Dashboard</h2>
 
-export default function OwnerDashboard() {
- return (
-    <div className="max-w-6xl mx-auto px-4 py-8">
-      <h1 className="text-2xl font-bold mb-4">Owner Dashboard</h1>
-      <div className="grid gap-3">
-        <Link className="btn" to="/owner/workers">Manage Workers</Link>
-        {/* add other owner links later */}
+      <div className="grid gap-4">
+        <Link to="/owner/workers" className="btn btn-block">
+          Manage Workers
+        </Link>
+        <Link to="/owner/confirm-orders" className="btn btn-block btn-primary">
+          Confirm Orders
+        </Link>
+       
+        <Link
+          to="/owner/deliveries"
+          className="card bg-base-200 hover:bg-base-300"
+        >
+          <div className="card-body">
+            <div className="text-lg font-medium">Delivery Orders</div>
+            <div className="text-sm opacity-70">Manage assigned deliveries</div>
+          </div>
+        </Link>
+         <CompletedOrdersCard />   {/* <= new card */}
       </div>
     </div>
   );

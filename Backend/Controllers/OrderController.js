@@ -1,8 +1,10 @@
 // Backend/Controllers/OrderController.js
-const Order = require("../Model/Order");
+
+const Order     = require("../Model/Order");
 const Quotation = require("../Model/Quotation");
-const Customer = require("../Model/Customer");
-const Product = require("../Model/Product");
+const Customer  = require("../Model/Customer");
+const Product   = require("../Model/Product");
+const Task      = require("../Model/Task");
 
 /* ---------- helpers ---------- */
 function assert(cond, msg = "Bad request") {
@@ -17,20 +19,32 @@ const ALLOWED = {
   confirmed: ["designing", "cancelled"],
   designing: ["printing", "cancelled"],
   printing:  ["ready", "cancelled"],
-  ready:     ["completed", "cancelled"], // final payment -> completed
+  ready:     ["completed", "cancelled"],
   completed: [],
   cancelled: [],
 };
 
-/* ---------- POST /api/orders  (customer places order) ---------- */
-// multipart: field name 'advanceReceipt'
+function isCustomer(req) {
+  const role = req.user?.role;
+  const roles = req.user?.roles || [];
+  return role === "customer" || roles.includes("customer");
+}
+async function customerIdFromToken(req) {
+  const personId = req.user?._id;
+  if (!personId) return null;
+  const c = await Customer.findOne({ person_id: personId }).select("_id").lean();
+  return c?._id || null;
+}
+
+/* ---------- POST /api/orders (customer places order) ---------- */
+// multipart field name: 'advanceReceipt'
 async function create(req, res) {
   try {
     const {
       quotationId,
       deliveryMode,
       deliveryAddress,
-      advanceAmount,   // optional number shown by UI
+      advanceAmount,
     } = req.body;
 
     assert(quotationId, "quotationId is required");
@@ -44,7 +58,15 @@ async function create(req, res) {
     assert(q.status === "accepted", "Only accepted quotations can be ordered");
     assert(q.finalPrice != null, "Quotation does not have a final price");
 
-    // Optional: prevent duplicate orders for same quotation
+    // Ownership: a customer can only order their own quotation
+    if (isCustomer(req)) {
+      const tokCid = await customerIdFromToken(req);
+      if (!tokCid || String(q.customerId?._id || q.customerId) !== String(tokCid)) {
+        return res.status(403).json({ message: "You cannot place an order for this quotation." });
+      }
+    }
+
+    // Prevent duplicate
     const existing = await Order.findOne({ quotationId: q._id });
     assert(!existing, "An order already exists for this quotation");
 
@@ -80,11 +102,19 @@ async function getAll(req, res) {
   try {
     const page  = Number(req.query.page || 1);
     const limit = Number(req.query.limit || 50);
-    const { status, customerId } = req.query;
+    const { status } = req.query;
 
     const where = {};
     if (status) where.status = status;
-    if (customerId) where.customerId = customerId;
+
+    // Customers always see only their own orders (ignore query customerId)
+    if (isCustomer(req)) {
+      const tokCid = await customerIdFromToken(req);
+      if (!tokCid) return res.status(403).json({ message: "No customer profile for this account." });
+      where.customerId = tokCid;
+    } else if (req.query.customerId) {
+      where.customerId = req.query.customerId;
+    }
 
     const rows = await Order.find(where)
       .sort({ createdAt: -1 })
@@ -109,6 +139,15 @@ async function getOne(req, res) {
       .populate("productId", "productName")
       .populate("customerId", "first_name last_name name email phone_number");
     if (!row) return res.status(404).json({ message: "Not found" });
+
+    // Ownership guard for customers
+    if (isCustomer(req)) {
+      const tokCid = await customerIdFromToken(req);
+      if (!tokCid || String(row.customerId?._id || row.customerId) !== String(tokCid)) {
+        return res.status(403).json({ message: "Forbidden" });
+      }
+    }
+
     res.json({ data: row });
   } catch (e) {
     console.error(e);
@@ -116,7 +155,7 @@ async function getOne(req, res) {
   }
 }
 
-/* ---------- PUT /api/orders/:id/status  (manager) ---------- */
+/* ---------- PUT /api/orders/:id/status (manager) ---------- */
 async function updateStatus(req, res) {
   try {
     const { id } = req.params;
@@ -138,9 +177,8 @@ async function updateStatus(req, res) {
   }
 }
 
-/* ---------- PUT /api/orders/:id/final-payment  ---------- */
-// multipart: field name 'finalReceipt'
-// Allowed when status is "ready"
+/* ---------- PUT /api/orders/:id/final-payment (customer) ---------- */
+// multipart field name: 'finalReceipt' — allowed when status is "ready"
 async function uploadFinalPayment(req, res) {
   try {
     const { id } = req.params;
@@ -149,6 +187,14 @@ async function uploadFinalPayment(req, res) {
     const o = await Order.findById(id);
     if (!o) return res.status(404).json({ message: "Order not found" });
     assert(o.status === "ready", "Final payment can be uploaded only when order is ready");
+
+    // Ownership: customers upload only for their order
+    if (isCustomer(req)) {
+      const tokCid = await customerIdFromToken(req);
+      if (!tokCid || String(o.customerId) !== String(tokCid)) {
+        return res.status(403).json({ message: "Forbidden" });
+      }
+    }
 
     const finalReceiptUrl = req.file ? `/uploads/receipts/${req.file.filename}` : undefined;
     assert(finalReceiptUrl, "finalReceipt file is required");
@@ -167,8 +213,7 @@ async function uploadFinalPayment(req, res) {
   }
 }
 
-/* ---------- PUT /api/orders/:id/verify-payment  (manager) ---------- */
-// body: { kind: 'advance'|'final', verified: true/false }
+/* ---------- PUT /api/orders/:id/verify-payment (manager) ---------- */
 async function verifyPayment(req, res) {
   try {
     const { id } = req.params;
@@ -182,7 +227,6 @@ async function verifyPayment(req, res) {
     slot.verified = !!verified;
     slot.verifiedAt = verified ? new Date() : undefined;
 
-    // Example business rule: when final verified → completed
     if (kind === "final" && verified) {
       o.status = "completed";
     }
@@ -207,7 +251,7 @@ async function remove(req, res) {
   }
 }
 
-/* ---------- GET /api/orders/bank-accounts (for customer form) ---------- */
+/* ---------- GET /api/orders/bank-accounts ---------- */
 async function getBankAccounts(_req, res) {
   res.json({
     data: [
@@ -215,6 +259,88 @@ async function getBankAccounts(_req, res) {
       { bank: "People's Bank",   accountName: "Sahitha Printers", accountNumber: "9876543210", branch: "Maharagama" },
     ],
   });
+}
+
+/* ---------- GET /api/orders/confirmables (Owner dashboard) ---------- */
+async function listConfirmables(req, res) {
+  try {
+    const page  = Math.max(1, parseInt(req.query.page || "1", 10));
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit || "50", 10)));
+    const statuses = (req.query.statuses || "submitted,confirmed")
+      .split(",").map(s => s.trim()).filter(Boolean);
+
+    const where = { status: { $in: statuses } };
+
+    const [rows, total] = await Promise.all([
+      Order.find(where)
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .populate("customerId", "first_name last_name name phone_number")
+        .lean(),
+      Order.countDocuments(where),
+    ]);
+
+    const data = await Promise.all(
+      rows.map(async (o) => {
+        const activeTasks = await Task.countDocuments({
+          orderId: o._id,
+          status: { $nin: ["done", "cancelled"] },
+        });
+
+        const customerName =
+          o.customerId?.first_name
+            ? `${o.customerId.first_name} ${o.customerId.last_name || ""}`.trim()
+            : o.customerId?.name || "";
+
+        return {
+          orderId: o._id,
+          orderNo: o.orderNo,
+          customerName,
+          phone: o.customerId?.phone_number || "",
+          address: o.deliveryMode === "delivery" ? (o.deliveryAddress || "") : "Pickup",
+          dueDate: o.etaDate || null,
+          status: o.status,
+          taskCount: activeTasks,
+        };
+      })
+    );
+
+    res.json({
+      meta: { page, limit, total, pages: Math.ceil(total / limit) },
+      data,
+    });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ message: e.message });
+  }
+}
+
+async function prodTasksDone(orderId) {
+  const t = await Task.find({ orderId, type: { $in: ["designing","printing"] } })
+                      .select("type status").lean();
+  const d = t.find(x => x.type === "designing");
+  const p = t.find(x => x.type === "printing");
+  return !!(d && p && d.status === "done" && p.status === "done");
+}
+
+/* ---------- PUT /api/orders/:id/mark-ready (owner) ---------- */
+async function markReady(req, res) {
+  try {
+    const { id } = req.params;
+    const o = await Order.findById(id);
+    if (!o) return res.status(404).json({ message: "Order not found" });
+
+    const ok = await prodTasksDone(id);
+    if (!ok) return res.status(409).json({ message: "Both Designing and Working tasks must be DONE first." });
+
+    o.status = "ready";
+    await o.save();
+    res.json({ message: "Order marked as READY", data: o });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ message: e.message });
+  }
 }
 
 module.exports = {
@@ -226,4 +352,6 @@ module.exports = {
   verifyPayment,
   remove,
   getBankAccounts,
+  listConfirmables,
+  markReady,
 };

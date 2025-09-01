@@ -1,3 +1,4 @@
+// Backend/Model/Worker.js
 const { Schema, model, Types } = require("mongoose");
 
 const WorkerSchema = new Schema(
@@ -8,12 +9,18 @@ const WorkerSchema = new Schema(
     phone_number: String,
     address:      String,
     nic:          String,
-    image_url:    String
+
+    image_url:    String,
+
+    // ✅ counters used by TaskController.incWorker()
+    task_count:            { type: Number, default: 0, min: 0 },
+    task_count_active:     { type: Number, default: 0, min: 0 },
+    task_count_completed:  { type: Number, default: 0, min: 0 },
+
+    profile_image_path: String,
   },
   { timestamps: true }
 );
 
 WorkerSchema.index({ worker_role: 1 });
 module.exports = model("Worker", WorkerSchema);
-
-

@@ -8,8 +8,9 @@ export const API_BASE =
 
 const api = axios.create({
   baseURL: API_BASE,
-  headers: { "Content-Type": "application/json" },
+  // headers: { "Content-Type": "application/json" },
 });
+
 // after creating the axios instance `api = axios.create(...)`
 api.interceptors.request.use((config) => {
   // adjust key to whatever you store – token, sp_token, etc.
@@ -18,6 +19,25 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+/* NEW: auto-logout on 401 (expired/invalid token) */
+api.interceptors.response.use(
+  (resp) => resp,
+  (error) => {
+    const status = error?.response?.status;
+    if (status === 401) {
+      try {
+        localStorage.removeItem("sp_token");
+        localStorage.removeItem("token");
+        localStorage.removeItem("sp_user");
+        localStorage.removeItem("customerId");
+      } catch {}
+      if (window.location.pathname !== "/login") {
+        window.location.assign("/login");
+      }
+    }
+    return Promise.reject(error);
+  }
+);
 
 export default api;
 
@@ -62,6 +82,33 @@ export async function getCurrentCustomerId() {
     null;
 
   if (id) localStorage.setItem("customerId", id);
+  return id;
+}
+
+/* NEW: clear all session keys (use from a Logout button/menu) */
+export function logout() {
+  try {
+    localStorage.removeItem("sp_token");
+    localStorage.removeItem("token");
+    localStorage.removeItem("sp_user");
+    localStorage.removeItem("customerId");
+  } catch {}
+}
+
+/* NEW: strict resolver for pages that REQUIRE a customer id */
+export async function getCurrentCustomerIdStrict() {
+  const id = await getCurrentCustomerId();
+  if (!id) {
+    const u = getCurrentUser();
+    const msg = !u
+      ? "Please sign in."
+      : (u.primary || "").toLowerCase() !== "customer"
+      ? "Please sign in with a customer account."
+      : "We couldn’t find your customer profile.";
+    const err = new Error(msg);
+    err.code = "NO_CUSTOMER_ID";
+    throw err;
+  }
   return id;
 }
 
@@ -370,4 +417,271 @@ export async function verifyOrderPayment(id, { kind, verified }) {
   const { data } = await api.put(`/api/orders/${id}/verify-payment`, { kind, verified });
   return data.data || data;
 }
+
+
+/* =========================
+ * Owner: Confirm Orders + Tasks
+ * ========================= */
+
+/** List confirmable orders (submitted + confirmed by default). */
+export async function fetchConfirmableOrders({
+  page = 1,
+  limit = 50,
+  statuses = "submitted,confirmed",
+} = {}) {
+  const { data } = await api.get("/api/orders/confirmables", {
+    params: { page, limit, statuses },
+  });
+  return data; // { meta, data: [ { orderId, orderNo, customerName, phone, address, dueDate, status, taskCount } ] }
+}
+/* =============== Orders (owner view) =============== */
+export async function listOrdersOwner({ status = "", page = 1, limit = 50 } = {}) {
+  const { data } = await api.get("/api/orders", { params: { status, page, limit } });
+  return data?.data || [];
+}
+
+/* =============== Tasks =============== */
+export async function listTasksByOrder(orderId) {
+  const { data } = await api.get(`/api/tasks/by-order/${orderId}`);
+  return data?.data || [];
+}
+export async function createTaskForOrder(orderId, payload) {
+  const { data } = await api.post(`/api/tasks/by-order/${orderId}`, payload);
+  return data?.data || data;
+}
+export async function updateTask(taskId, payload) {
+  const { data } = await api.put(`/api/tasks/${taskId}`, payload);
+  return data?.data || data;
+}
+export async function deleteTask(taskId) {
+  const { data } = await api.delete(`/api/tasks/${taskId}`);
+  return data;
+}
+export async function createNextPhase(taskId) {
+  const { data } = await api.post(`/api/tasks/${taskId}/next-phase`);
+  return data?.data || data;
+}
+
+/* =============== Workers (for Assign form) =============== */
+export async function listWorkersAll() {
+  const { data } = await api.get("/api/users/workers", { params: { page: 1, limit: 200 } });
+  // backend returns { data: [] } — normalize
+  return data?.data || data?.items || [];
+}
+
+/** Minimal worker list for assignment dropdown */
+export async function listWorkersLite() {
+  // reuse users endpoint; take first page with big limit
+  const { data } = await api.get("/api/users/workers", {
+    params: { page: 1, limit: 500, sort: "name" },
+  });
+  return (data?.data || []).map(w => ({ _id: w._id, name: w.name }));
+}
+/* =============== Assignees (role-filtered) =============== */
+export async function fetchAssigneesByType(type) {
+  const { data } = await api.get(`/api/tasks/assignees`, { params: { type } });
+  return data?.data || [];
+}
+
+
+export async function markOrderReady(orderId) {
+  const { data } = await api.put(`/api/orders/${orderId}/mark-ready`);
+  return data?.data || data;
+}
+
+/* =========================
+ * PRODUCTS (AXIOS ONLY)
+ * ========================= */
+
+
+// List products (paged)
+export async function getProducts({ page = 1, limit = 20 } = {}) {
+  const { data } = await api.get(`/api/products`, { params: { page, limit } });
+  return data; // { page, limit, total, pages, items }
+}
+
+// Get single product (with papers/sizes/images)
+export async function getProduct(id) {
+  const { data } = await api.get(`/api/products/${id}`);
+  return data; // { product, papers, sizes, images }
+}
+
+// Update product (and optionally replace child arrays)
+export async function updateProduct(id, body) {
+  const { data } = await api.put(`/api/products/${id}`, body);
+  return data;
+}
+
+// Delete product (and children)
+export async function deleteProduct(id) {
+  const { data } = await api.delete(`/api/products/${id}`);
+  return data;
+
+}
+
+
+
+
+/* =========================
+ * Deliveries (owner + delivery person)
+ * ========================= */
+
+// create/update (assign) a delivery for an order
+export async function createDeliveryForOrder(orderId, payload) {
+  const { data } = await api.post(`/api/deliveries/by-order/${orderId}`, payload);
+  return data?.data || data;
+}
+
+// list all (owner view)
+export async function listDeliveries() {
+  const { data } = await api.get(`/api/deliveries`);
+  return data?.data || [];
+}
+
+// list mine (delivery person’s dashboard)
+export async function listMyDeliveries() {
+  const { data } = await api.get(`/api/deliveries/for-me`);
+  return data?.data || [];
+}
+
+// get single
+export async function getDelivery(id) {
+  const { data } = await api.get(`/api/deliveries/${id}`);
+  return data?.data || data;
+}
+
+// by order (used to freeze the button)
+export async function getDeliveryByOrder(orderId) {
+  const { data } = await api.get(`/api/deliveries/by-order/${orderId}`);
+  return data?.data || null;
+}
+
+// update editable fields (while assigned/pending)
+export async function updateDelivery(id, payload) {
+  const { data } = await api.put(`/api/deliveries/${id}`, payload);
+  return data?.data || data;
+}
+
+// change status (rich)
+export async function updateDeliveryStatus(id, status) {
+  const { data } = await api.put(`/api/deliveries/${id}/status`, { status });
+  return data?.data || data;
+}
+
+// success form — delivered
+export async function completeDelivery(id, payload) {
+  const { data } = await api.put(`/api/deliveries/${id}/complete`, payload);
+  return data?.data || data;
+}
+
+// cancel with reason
+export async function cancelDeliveryWithReason(id, { reason, note }) {
+  const { data } = await api.put(`/api/deliveries/${id}/cancel`, { reason, note });
+  return data?.data || data;
+}
+
+// legacy cancel (kept for owner page)
+export async function cancelDelivery(id) {
+  const { data } = await api.delete(`/api/deliveries/${id}`);
+  return data?.data || data;
+}
+
+
+
+// ----------------------------------------------------------------------------
+// keep your existing exports... plus add only these if they don't already exist
+export async function listMyTasks(params = {}) {
+  const { data } = await api.get("/api/tasks/for-me", { params });
+  return data?.data || [];
+}
+
+export async function submitTaskUsage(taskId, payload) {
+  const { data } = await api.post(`/api/tasks/${taskId}/usage`, payload);
+  return data?.data || data;
+}
+
+export async function getTaskUsage(taskId) {
+  const { data } = await api.get(`/api/tasks/${taskId}/usage`);
+  return data?.data || null;
+}
+
+
+// Supplier parts----------------------------------------------------------
+
+export async function suppliersForMaterial(materialId) {
+  const { data } = await api.get(`/api/supply-orders/suppliers-for/${materialId}`);
+  return data.data || [];
+}
+
+// Create a supply order
+export async function createSupplyOrder({ materialId, supplierId, quantity, needDate, note }) {
+  const payload = { materialId, supplierId, quantity, note };
+  if (needDate) payload.needDate = needDate; // expects ISO (yyyy-mm-dd is fine)
+  const { data } = await api.post(`/api/supply-orders`, payload);
+  return data.data || data;
+}
+
+// (optional) list orders
+export async function listSupplyOrders({ page = 1, limit = 50 } = {}) {
+  const { data } = await api.get(`/api/supply-orders`, { params: { page, limit } });
+  return data.data || [];
+}
+
+// --- Supply Orders (inventory) ---
+export async function getSupplyOrder(id) {
+  const { data } = await api.get(`/api/supply-orders/${id}`);
+  return data.data || data;
+}
+
+export async function updateSupplyOrder(id, payload) {
+  const { data } = await api.put(`/api/supply-orders/${id}`, payload);
+  return data.data || data;
+}
+
+export async function updateSupplyOrderStatus(id, status) {
+  const { data } = await api.put(`/api/supply-orders/${id}/status`, { status });
+  return data.data || data;
+}
+
+export async function deleteSupplyOrder(id) {
+  const { data } = await api.delete(`/api/supply-orders/${id}`);
+  return data.ok ? 1 : 0;
+}
+
+
+// Supplier — list MY linked materials (supplier role)
+export async function listMySupplierMaterials() {
+  const { data } = await api.get(`/api/supplier-materials/my`);
+  return data.data || [];
+}
+
+// Supplier: list only my supply orders
+export async function listMySupplyOrders({ page = 1, limit = 50, status = "" } = {}) {
+  const { data } = await api.get(`/api/supply-orders/mine`, {
+    params: { page, limit, status }
+  });
+  return data.data || [];
+}
+
+// Supplier: update my order status (and/or ETA)
+// - Accepts either a string status or an object { status?, etaDate? }
+export async function supplierUpdateSupplyOrderStatus(id, statusOrPayload) {
+  const payload =
+    typeof statusOrPayload === "string"
+      ? { status: statusOrPayload }
+      : statusOrPayload || {};
+  const { data } = await api.put(`/api/supply-orders/${id}/supplier-status`, payload);
+  return data.data || data;
+}
+
+export async function receiveSupplyOrder(id, { qty, receiptId, note, uom, factor } = {}) {
+  const body = { qty: Number(qty) };
+  if (receiptId) body.receiptId = receiptId;
+  if (note) body.note = note;
+  if (uom) body.uom = uom;
+  if (factor != null) body.factor = factor;
+  const { data } = await api.post(`/api/supply-orders/${id}/receive`, body);
+  return data.data || data;
+}
+
 

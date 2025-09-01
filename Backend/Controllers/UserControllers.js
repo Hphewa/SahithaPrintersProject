@@ -5,6 +5,13 @@ const Worker = require("../Model/Worker");
 const Admin = require("../Model/Admin");
 const Supplier = require("../Model/Supplier");
 const { getRoles } = require("./roleProbe");
+const SupplierMaterial = require("../Model/SupplierMaterial");
+const RawMaterial = require("../Model/RawMaterial");
+const bcrypt = require("bcryptjs");
+const mongoose = require("mongoose");
+
+const fs = require("fs");
+const path = require("path");
 
 
 // ----------------- helpers -----------------
@@ -115,12 +122,20 @@ exports.listWorkers = async (req, res) => {
       filter.$or = [{ name: rx }, { phone_number: rx }, { worker_role: rx }];
     }
 
-    const [items, total] = await Promise.all([
+    // <<< CHANGED: avoid sending raw image bytes in list for performance >>>
+    const [rows, total] = await Promise.all([
       Worker.find(filter)
+        .select("-profile_image.data") // drop heavy buffer from list
         .populate("person_id", "usermail status")
         .sort(sort).skip(skip).limit(limit).lean(),
       Worker.countDocuments(filter),
     ]);
+
+    // add a convenience flag for frontend
+    const items = rows.map(w => ({
+      ...w,
+      has_profile_image: !!(w.profile_image && w.profile_image.contentType),
+    }));
 
     return okList(res, { items, total, page, limit });
   } catch (err) {
@@ -128,17 +143,41 @@ exports.listWorkers = async (req, res) => {
   }
 };
 
+
 exports.getWorker = async (req, res) => {
   try {
+    // <<< CHANGED: also avoid sending heavy buffer by default >>>
     const item = await Worker.findById(req.params.id)
+      .select("-profile_image.data")
       .populate("person_id", "usermail status")
       .lean();
+
     if (!item) return res.status(404).json({ message: "Worker not found" });
+
+    item.has_profile_image = !!(item.profile_image && item.profile_image.contentType);
     return res.json(item);
   } catch (err) {
     return handleMongooseError(res, err);
   }
 };
+
+
+
+// === NEW: stream the raw photo so <img src="/api/users/workers/:id/photo"> works ===
+exports.getWorkerPhoto = async (req, res) => {
+  try {
+    const w = await Worker.findById(req.params.id).select("profile_image").lean();
+    if (!w || !w.profile_image || !w.profile_image.data) {
+      return res.status(404).json({ message: "Photo not found" });
+    }
+    res.set("Content-Type", w.profile_image.contentType || "application/octet-stream");
+    return res.send(w.profile_image.data);
+  } catch (err) {
+    return res.status(500).json({ message: err.message });
+  }
+};
+
+
 
 // ============ ADMINS ============
 exports.listAdmins = async (req, res) => {
@@ -200,13 +239,19 @@ exports.listSuppliers = async (req, res) => {
 
 exports.getSupplier = async (req, res) => {
   try {
-    const item = await Supplier.findById(req.params.id)
+    const supplier = await Supplier.findById(req.params.id)
       .populate("person_id", "usermail status")
       .lean();
-    if (!item) return res.status(404).json({ message: "Supplier not found" });
-    return res.json(item);
+    if (!supplier) return res.status(404).json({ message: "Supplier not found" });
+
+    // ⬇️ NEW: include linked items (with material info)
+    const items = await SupplierMaterial.find({ supplier: supplier._id })
+      .populate("material", "name category description")
+      .lean();
+
+    return res.json({ ...supplier, items });
   } catch (err) {
-    return handleMongooseError(res, err);
+    return res.status(500).json({ message: err.message });
   }
 };
 
@@ -294,33 +339,62 @@ exports.deleteCustomer = async (req, res) => {
   }
 };
 
+// ============ UPDATE / DELETE ============
+
+// === UPDATE WORKER ===
 exports.updateWorker = async (req, res) => {
   try {
-    const allowed = ["name", "worker_role", "phone_number", "address", "nic", "image_url"]; // <-- added
+    const allowed = ["name", "worker_role", "phone_number", "address", "nic", "image_url", "task_count"];
     const payload = {};
-    for (const k of allowed) if (k in req.body) payload[k] = req.body[k];
+    for (const k of allowed) if (k in req.body) {
+      payload[k] = k === "task_count" ? Number(req.body[k]) : req.body[k];
+    }
+
+    // If a new file is uploaded, prepare new path
+    if (req.file && req.file.filename) {
+      payload.profile_image_path = `/uploads/workers/${req.file.filename}`;
+    }
+
+    // Get the old doc to be able to delete old file if we replaced it
+    const oldDoc = await Worker.findById(req.params.id).lean();
+    if (!oldDoc) return res.status(404).json({ message: "Worker not found" });
 
     const updated = await Worker.findByIdAndUpdate(
       req.params.id,
       { $set: payload },
       { new: true, runValidators: true }
-    ).populate("person_id", "usermail status").lean();
+    )
+      .populate("person_id", "usermail status")
+      .lean();
 
-    if (!updated) return res.status(404).json({ message: "Worker not found" });
+    // === OPTIONAL: delete old image file if replaced ===
+    if (payload.profile_image_path && oldDoc.profile_image_path && oldDoc.profile_image_path !== payload.profile_image_path) {
+      const abs = path.join(__dirname, "..", oldDoc.profile_image_path.replace(/^\//, "")); // strip leading slash
+      fs.promises.unlink(abs).catch(() => {}); // ignore errors if file missing
+    }
+
     res.json(updated);
   } catch (err) {
     handleMongooseError(res, err);
   }
 };
 
-
+// === DELETE WORKER ===
 exports.deleteWorker = async (req, res) => {
   try {
     const existing = await Worker.findById(req.params.id).lean();
     if (!existing) return res.status(404).json({ message: "Worker not found" });
 
+    // delete the worker doc
     await Worker.deleteOne({ _id: req.params.id });
 
+    // OPTIONAL: delete the image file from disk
+    if (existing.profile_image_path) {
+      const abs = path.join(__dirname, "..", existing.profile_image_path.replace(/^\//, ""));
+      fs.promises.unlink(abs).catch(() => {}); // ignore if not found
+    }
+
+    // Disable Person if no other roles exist (your logic unchanged)
     const pid = existing.person_id;
     const hasOther =
       (await Admin.exists({ person_id: pid })) ||
@@ -380,24 +454,144 @@ exports.deleteAdmin = async (req, res) => {
 
 // SUPPLIERS
 exports.updateSupplier = async (req, res) => {
+  const session = await mongoose.startSession();
+  await session.startTransaction();
+
+  const fail = async (code, message, extra = {}) => {
+    try { await session.abortTransaction(); } catch {}
+    session.endSession();
+    return res.status(code).json({ message, ...extra });
+  };
+
   try {
-    const allowed = ["name", "company_name", "phone_number", "address"];
-    const payload = {};
-    for (const k of allowed) if (k in req.body) payload[k] = req.body[k];
+    const supplierId = req.params.id;
+    const supplier = await Supplier.findById(supplierId).session(session);
+    if (!supplier) return fail(404, "Supplier not found");
 
-    const updated = await Supplier.findByIdAndUpdate(
-      req.params.id,
-      { $set: payload },
-      { new: true, runValidators: true }
-    ).populate("person_id", "usermail status").lean();
+    // Parse items (array or JSON string when using multipart)
+    let items = undefined; // undefined means "don’t touch items"
+    if (req.body.items !== undefined) {
+      if (Array.isArray(req.body.items)) {
+        items = req.body.items;
+      } else if (typeof req.body.items === "string" && req.body.items.trim()) {
+        try { items = JSON.parse(req.body.items); } catch { items = []; }
+      } else {
+        items = []; // explicitly empty means "clear all"
+      }
+    }
 
-    if (!updated) return res.status(404).json({ message: "Supplier not found" });
-    res.json(updated);
+    // Fields editable on Supplier
+    const set = {};
+    const fields = ["name", "company_name", "phone_number", "address", "nic", "supply_category"];
+    fields.forEach((f) => {
+      if (req.body[f] !== undefined) set[f] = req.body[f];
+    });
+
+    // Email change (update both Supplier.email & Person.usermail)
+    if (typeof req.body.email === "string" && req.body.email.trim()) {
+      set.email = req.body.email.trim().toLowerCase();
+      await Person.updateOne(
+        { _id: supplier.person_id },
+        { $set: { usermail: set.email } },
+        { session }
+      );
+    }
+
+    // Optional password change
+    if (typeof req.body.new_password === "string" && req.body.new_password.length >= 6) {
+      const hash = await bcrypt.hash(req.body.new_password, 12);
+      await Person.updateOne(
+        { _id: supplier.person_id },
+        { $set: { password_hash: hash } },
+        { session }
+      );
+    }
+
+    // New uploaded document (req.file set by upload.single("document"))
+    if (req.file) {
+      const doc = {
+        url: `/uploads/supplierDoc/${req.file.filename}`, // this must match your static path
+        filename: req.file.filename,
+        mimetype: req.file.mimetype,
+        size: req.file.size,
+        originalname: req.file.originalname,
+      };
+      set.document = doc;
+      set.document_url = doc.url; // keep convenience URL too
+    }
+
+    // Save Supplier fields
+    await Supplier.updateOne({ _id: supplierId }, { $set: set }, { session });
+
+    // If items were provided, validate + replace set
+    if (items) {
+      // Validate materials exist
+      const matIds = [...new Set(items.map((i) => String(i.material)))];
+      if (matIds.length) {
+        const mats = await RawMaterial.find({ _id: { $in: matIds } })
+          .select("_id name category")
+          .lean()
+          .session(session);
+
+        if (mats.length !== matIds.length) {
+          return fail(400, "One or more provided material IDs are invalid");
+        }
+
+        // Ensure categories match chosen supply_category
+        const sc = (set.supply_category || supplier.supply_category || "").trim();
+        if (sc) {
+          const mismatched = mats.filter((m) => (m.category || "").trim() !== sc);
+          if (mismatched.length) {
+            return fail(400, "Selected raw items must match the supplier's supply_category", {
+              details: mismatched.map((m) => ({ id: m._id, name: m.name, category: m.category })),
+            });
+          }
+        }
+      }
+
+      // Upsert provided items
+      const ops = items.map((i) => ({
+        updateOne: {
+          filter: { supplier: supplierId, material: i.material },
+          update: {
+            $setOnInsert: { supplier: supplierId, material: i.material },
+            $set: {
+              price: i.price ?? undefined,
+              leadTimeDays: i.leadTimeDays ?? undefined,
+              minOrderQty: i.minOrderQty ?? undefined,
+              active: true,
+            },
+          },
+          upsert: true,
+        },
+      }));
+      if (ops.length) await SupplierMaterial.bulkWrite(ops, { session });
+
+      // Remove links that are no longer present (replace semantics)
+      await SupplierMaterial.deleteMany({
+        supplier: supplierId,
+        material: { $nin: matIds },
+      }).session(session);
+    }
+
+    await session.commitTransaction();
+    session.endSession();
+
+    // Return updated view incl. items
+    const updated = await Supplier.findById(supplierId)
+      .populate("person_id", "usermail status")
+      .lean();
+    const updatedItems = await SupplierMaterial.find({ supplier: supplierId })
+      .populate("material", "name category description")
+      .lean();
+
+    return res.json({ message: "Supplier updated", data: { ...updated, items: updatedItems } });
   } catch (err) {
-    handleMongooseError(res, err);
+    try { await session.abortTransaction(); } catch {}
+    session.endSession();
+    return res.status(500).json({ message: err.message });
   }
 };
-
 exports.deleteSupplier = async (req, res) => {
   try {
     const existing = await Supplier.findById(req.params.id).lean();
@@ -491,20 +685,27 @@ exports.updateWorkerByPerson = async (req, res) => {
 // ===== SUPPLIER (by person) =====
 exports.getSupplierByPerson = async (req, res) => {
   try {
-    const item = await Supplier.findOne({ person_id: req.params.personId })
+    const sup = await Supplier.findOne({ person_id: req.params.personId })
       .populate("person_id", "usermail status")
       .lean();
-    if (!item) return res.status(404).json({ message: "Supplier not found" });
-    res.json(item);
+
+    if (!sup) return res.status(404).json({ message: "Supplier not found" });
+
+    // also include the materials this supplier supplies
+    const items = await SupplierMaterial.find({ supplier: sup._id, active: true })
+      .populate("material", "_id materialId name category uom")
+      .lean();
+
+    return res.json({ ...sup, items });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    return res.status(500).json({ message: err.message });
   }
 };
 
 // Suppliers may edit only name & phone_number
 exports.updateSupplierByPerson = async (req, res) => {
   try {
-    const allowed = ["name", "phone_number"];
+    const allowed = ["name", "phone_number", "supply_category"];
     const payload = {};
     for (const k of allowed) if (k in req.body) payload[k] = req.body[k];
 
@@ -553,3 +754,40 @@ exports.updateAdminByPerson = async (req, res) => {
     res.status(500).json({ message: err.message });
   }
 };
+
+exports.listSupplierMaterials = async (req, res) => {
+
+  try {
+    const { supplierId } = req.params;
+    const links = await SupplierMaterial.find({ supplier: supplierId, active: true })
+      .populate("material", "_id materialId name category uom")
+      .lean();
+    res.json({ items: links });
+  } catch (err) { res.status(500).json({ message: err.message }); }
+};
+
+
+// Get single customer profile by person_id
+exports.getCustomerByPerson = async (req, res) => {
+  try {
+    // customers can only read their own personId
+    const me = req.user?._id;
+    if (me && (req.user?.role === "customer" || (req.user?.roles||[]).includes("customer"))) {
+      if (String(me) !== String(req.params.personId)) {
+        return res.status(403).json({ message: "Forbidden" });
+      }
+    }
+
+    const item = await Customer.findOne({ person_id: req.params.personId })
+      .populate("person_id", "usermail status")
+      .lean();
+    if (!item) return res.status(404).json({ message: "Customer not found" });
+    res.json(item);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+
+
+
