@@ -15,6 +15,7 @@ import InventoryDashboard from "../pages/dashboards/InventoryDashboard";
 import SupplierDashboard from "../pages/dashboards/SupplierDashboard";
 import WorkerDashboard from "../pages/dashboards/WorkerDashboard";
 import DeliveryDashboard from "../pages/dashboards/DeliveryDashboard";
+import SupplierSupplyOrdersList from "../pages/supplier/SupplierSupplyOrdersList";
 
 import AccountProfile from "../pages/AccountProfile";
 
@@ -28,10 +29,8 @@ import ConfirmOrders from "../pages/owner/ConfirmOrders";
 import DeliveryOrders from "../pages/owner/DeliveryOrders";
 
 /** Workers */
-
 import MyTasks from "../pages/worker/MyTasks";
-import MyDeliveries from "../pages/worker/MyDeliveries";  // <-- add this
-
+import MyDeliveries from "../pages/worker/MyDeliveries";
 
 /** Inventory – suppliers & materials & products */
 import SuppliersList from "../pages/inventory/SuppliersList";
@@ -47,8 +46,10 @@ import ProductCreate from "../pages/inventory/ProductCreate";
 import ProductsList from "../pages/inventory/ProductsList";
 import ProductEdit from "../pages/inventory/ProductEdit";
 
+/** Inventory – supply orders */
 import SupplyOrderCreate from "../pages/inventory/SupplyOrderCreate";
 import SupplyOrdersList from "../pages/inventory/SupplyOrdersList";
+import SupplyOrderDetail from "../pages/inventory/SupplyOrderDetail";
 
 /** Customer quotations */
 import QuotationList from "../pages/customer/quotations/QuotationList";
@@ -107,6 +108,10 @@ export default function AppRoutes() {
       <Route element={<ProtectedRoute />}>
         <Route element={<RoleRoute allow={["supplier"]} />}>
           <Route path="/supplier" element={<SupplierDashboard />} />
+          <Route
+            path="/supplier/supply-orders"
+            element={<SupplierSupplyOrdersList />}
+          />
         </Route>
       </Route>
 
@@ -115,14 +120,14 @@ export default function AppRoutes() {
         <Route element={<RoleRoute allow={["worker", "designer"]} />}>
           <Route path="/work" element={<WorkerDashboard />} />
           <Route path="/work/tasks" element={<MyTasks />} />
-<Route path="/worker/my-deliveries" element={<MyDeliveries />} />
+          <Route path="/worker/my-deliveries" element={<MyDeliveries />} />
         </Route>
       </Route>
 
       <Route element={<ProtectedRoute />}>
         <Route element={<RoleRoute allow={["delivery"]} />}>
           <Route path="/delivery" element={<DeliveryDashboard />} />
-           <Route path="/delivery/my-deliveries" element={<MyDeliveries />} /> {/* <-- add this */}
+          <Route path="/delivery/my-deliveries" element={<MyDeliveries />} />
         </Route>
       </Route>
 
@@ -161,6 +166,7 @@ export default function AppRoutes() {
           {/* Supply orders */}
           <Route path="/inventory/supply-orders" element={<SupplyOrdersList />} />
           <Route path="/inventory/supply-orders/new" element={<SupplyOrderCreate />} />
+          <Route path="/inventory/supply-orders/:id" element={<SupplyOrderDetail />} />
         </Route>
       </Route>
 

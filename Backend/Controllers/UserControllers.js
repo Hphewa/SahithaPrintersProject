@@ -685,20 +685,27 @@ exports.updateWorkerByPerson = async (req, res) => {
 // ===== SUPPLIER (by person) =====
 exports.getSupplierByPerson = async (req, res) => {
   try {
-    const item = await Supplier.findOne({ person_id: req.params.personId })
+    const sup = await Supplier.findOne({ person_id: req.params.personId })
       .populate("person_id", "usermail status")
       .lean();
-    if (!item) return res.status(404).json({ message: "Supplier not found" });
-    res.json(item);
+
+    if (!sup) return res.status(404).json({ message: "Supplier not found" });
+
+    // also include the materials this supplier supplies
+    const items = await SupplierMaterial.find({ supplier: sup._id, active: true })
+      .populate("material", "_id materialId name category uom")
+      .lean();
+
+    return res.json({ ...sup, items });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    return res.status(500).json({ message: err.message });
   }
 };
 
 // Suppliers may edit only name & phone_number
 exports.updateSupplierByPerson = async (req, res) => {
   try {
-    const allowed = ["name", "phone_number"];
+    const allowed = ["name", "phone_number", "supply_category"];
     const payload = {};
     for (const k of allowed) if (k in req.body) payload[k] = req.body[k];
 
@@ -749,7 +756,7 @@ exports.updateAdminByPerson = async (req, res) => {
 };
 
 exports.listSupplierMaterials = async (req, res) => {
-  const SupplierMaterial = require("../../Backend/Model/SupplierMaterial");
+
   try {
     const { supplierId } = req.params;
     const links = await SupplierMaterial.find({ supplier: supplierId, active: true })

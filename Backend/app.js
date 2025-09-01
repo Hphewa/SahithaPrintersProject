@@ -16,6 +16,7 @@ const rawMaterialRoutes = require("./Routes/RawMaterialRoutes");
 const taskRoutes = require("./Routes/TaskRoutes"); // <-- ADD
 const DeliveryRoutes = require("./Routes/DeliveryRoutes");
 const supplyOrderRoutes  = require("./Routes/SupplyOrderRoutes");
+const supplierMaterialRoutes = require("./Routes/SupplierMaterialRoutes");
 
 
 
@@ -42,6 +43,7 @@ app.use("/api/tasks", taskRoutes); // <-- ADD
 app.use("/api/deliveries", DeliveryRoutes);
 
 app.use("/api/supply-orders", supplyOrderRoutes);
+app.use("/api/supplier-materials", supplierMaterialRoutes);
 
 
 /* ---------------------- DB CONNECTION ------------------------- */
