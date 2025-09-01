@@ -30,6 +30,7 @@ router.put("/:id/status", auth, requireRole("inventory_manager"), C.updateStatus
 router.put("/:id", auth, requireRole("inventory_manager"), C.update);
 router.delete("/:id", auth, requireRole("inventory_manager"), C.remove);
 
+
 // then generic
 router.get("/", ...imGuard, C.list);
 router.get("/:id", ...imGuard, C.getOne);
@@ -37,5 +38,8 @@ router.post("/", ...imGuard, C.create);
 router.put("/:id/status", ...imGuard, C.updateStatus);
 router.put("/:id", ...imGuard, C.update);
 router.delete("/:id", ...imGuard, C.remove);
+// Inventory manager routes
+router.post("/:id/receive", ...imGuard, C.receive);  // <-- add this line
+
 
 module.exports = router;

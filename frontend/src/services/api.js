@@ -470,3 +470,13 @@ export async function supplierUpdateSupplyOrderStatus(id, statusOrPayload) {
   return data.data || data;
 }
 
+export async function receiveSupplyOrder(id, { qty, receiptId, note, uom, factor } = {}) {
+  const body = { qty: Number(qty) };
+  if (receiptId) body.receiptId = receiptId;
+  if (note) body.note = note;
+  if (uom) body.uom = uom;
+  if (factor != null) body.factor = factor;
+  const { data } = await api.post(`/api/supply-orders/${id}/receive`, body);
+  return data.data || data;
+}
+

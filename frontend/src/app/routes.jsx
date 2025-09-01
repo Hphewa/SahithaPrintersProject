@@ -64,6 +64,7 @@ import ProductPublic from "../pages/ProductPublic";
 
 import SupplyOrderCreate from "../pages/inventory/SupplyOrderCreate";
 import SupplyOrdersList from "../pages/inventory/SupplyOrdersList";
+import SupplyOrderDetail from "../pages/inventory/SupplyOrderDetail";
 
 
 
@@ -159,6 +160,7 @@ export default function AppRoutes() {
    <Route path="/inventory/raw-materials/:id" element={<RawMaterialEdit />} />
     <Route path="/inventory/supply-orders" element={<SupplyOrdersList />} />
    <Route path="/inventory/supply-orders/new" element={<SupplyOrderCreate />} />
+   <Route path="/inventory/supply-orders/:id" element={<SupplyOrderDetail />} />
 </Route>
 
 

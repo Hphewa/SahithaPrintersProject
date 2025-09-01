@@ -4,18 +4,14 @@ import {
   listSupplyOrders,
   deleteSupplyOrder,
   updateSupplyOrder,
-  updateSupplyOrderStatus,
+  receiveSupplyOrder,
 } from "../../services/api";
 import { Link } from "react-router-dom";
 
 // helpers
 function formatDate(d) {
   if (!d) return "-";
-  try {
-    return new Date(d).toLocaleDateString();
-  } catch {
-    return "-";
-  }
+  try { return new Date(d).toLocaleDateString(); } catch { return "-"; }
 }
 
 export default function SupplyOrdersList() {
@@ -25,16 +21,12 @@ export default function SupplyOrdersList() {
   const [err, setErr] = useState("");
   const [q, setQ] = useState("");
 
-  // view modal (optional)
-  const [viewItem, setViewItem] = useState(null);
-
   // edit modal
   const [editItem, setEditItem] = useState(null);
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
-    setLoading(true);
-    setErr("");
+    setLoading(true); setErr("");
     try {
       const data = await listSupplyOrders({ page: 1, limit: 50 });
       if (Array.isArray(data)) {
@@ -49,10 +41,7 @@ export default function SupplyOrdersList() {
       setLoading(false);
     }
   }, []);
-
-  useEffect(() => {
-    load();
-  }, [load]);
+  useEffect(() => { load(); }, [load]);
 
   const filtered = useMemo(() => {
     const t = q.trim().toLowerCase();
@@ -72,10 +61,7 @@ export default function SupplyOrdersList() {
     );
   }, [rows, q]);
 
-  const openView = (row) => setViewItem(row);
-  const closeView = () => setViewItem(null);
-
-  const openEdit = async (row) => {
+  const openEdit = (row) => {
     setEditItem({
       _id: row._id,
       quantity: row.quantity,
@@ -87,13 +73,11 @@ export default function SupplyOrdersList() {
       orderedBy: row.orderedBy,
       createdAt: row.createdAt,
       supplierEtaDate: row.supplierEtaDate || null,
+      receivedQty: row.receivedQty || 0,
     });
   };
 
-  const closeEdit = () => {
-    setEditItem(null);
-    setSaving(false);
-  };
+  const closeEdit = () => { setEditItem(null); setSaving(false); };
 
   const onEditChange = (e) => {
     const { name, value } = e.target;
@@ -109,9 +93,7 @@ export default function SupplyOrdersList() {
         quantity: Number(editItem.quantity),
         note: editItem.note,
         needDate: editItem.needDate || undefined,
-        // IM never sends status here (status changed only via Mark received)
       };
-
       await updateSupplyOrder(editItem._id, payload);
       await load();
       closeEdit();
@@ -121,9 +103,15 @@ export default function SupplyOrdersList() {
     }
   };
 
-  const markReceived = async (rowId) => {
+  // Receive (partial or full)
+  const markReceived = async (row) => {
+    const remaining = Math.max(0, (row.quantity || 0) - (row.receivedQty || 0));
+    if (remaining <= 0) return alert("Nothing left to receive.");
+    const input = prompt(`Receive how many? (remaining ${remaining})`, String(remaining));
+    const qty = Number(input);
+    if (!qty || qty <= 0) return;
     try {
-      await updateSupplyOrderStatus(rowId, "received");
+      await receiveSupplyOrder(row._id, { qty, uom: row.material?.uom, note: "UI receipt" });
       await load();
     } catch (e) {
       alert(e?.response?.data?.message || e.message);
@@ -141,7 +129,7 @@ export default function SupplyOrdersList() {
   };
 
   const showMarkReceived = (status) => status === "delivered";
-  const lockedByCancel = (status) => status === "cancelled";
+  const isLocked = (status) => status === "received" || status === "cancelled";
 
   return (
     <div className="max-w-6xl mx-auto p-4">
@@ -187,7 +175,8 @@ export default function SupplyOrdersList() {
             <tbody>
               {filtered.map((r) => {
                 const canReceive = showMarkReceived(r.status);
-                const locked = lockedByCancel(r.status);
+                const locked = isLocked(r.status);
+                const remaining = Math.max(0, (r.quantity || 0) - (r.receivedQty || 0));
 
                 return (
                   <tr key={r._id} className="border-t">
@@ -201,7 +190,14 @@ export default function SupplyOrdersList() {
                       <div>{r.supplier?.name}</div>
                       <div className="text-xs text-gray-500">{r.supplier?.company_name}</div>
                     </td>
-                    <td className="px-3 py-2">{r.quantity}</td>
+                    <td className="px-3 py-2">
+                      {r.quantity}
+                      {r.receivedQty > 0 && (
+                        <span className="ml-2 text-xs text-gray-500">
+                          (received {r.receivedQty}, left {remaining})
+                        </span>
+                      )}
+                    </td>
                     <td className="px-3 py-2">{formatDate(r.needDate)}</td>
                     <td className="px-3 py-2">{formatDate(r.supplierEtaDate)}</td>
 
@@ -213,8 +209,8 @@ export default function SupplyOrdersList() {
                         {canReceive && (
                           <button
                             className="btn btn-xs"
-                            onClick={() => markReceived(r._id)}
-                            title="Mark this order as received"
+                            onClick={() => markReceived(r)}
+                            title="Mark this order as received (partial or full)"
                           >
                             Mark received
                           </button>
@@ -225,13 +221,13 @@ export default function SupplyOrdersList() {
                     <td className="px-3 py-2">{r.orderedBy?.usermail}</td>
                     <td className="px-3 py-2">
                       <div className="flex gap-2 justify-end">
-                        <button className="btn btn-sm btn-outline" onClick={() => openView(r)}>
+                        <Link className="btn btn-sm btn-outline" to={`/inventory/supply-orders/${r._id}`}>
                           View
-                        </button>
+                        </Link>
                         <button className="btn btn-sm" onClick={() => openEdit(r)} disabled={locked}>
                           Edit
                         </button>
-                        <button className="btn btn-sm btn-error" onClick={() => onDelete(r)}>
+                        <button className="btn btn-sm btn-error" onClick={() => onDelete(r)} disabled={locked}>
                           Delete
                         </button>
                       </div>
@@ -241,21 +237,6 @@ export default function SupplyOrdersList() {
               })}
             </tbody>
           </table>
-        </div>
-      )}
-
-      {/* View modal (optional debug) */}
-      {viewItem && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-lg max-w-xl w-full p-4">
-            <h3 className="text-lg font-semibold mb-3">Order details</h3>
-            <pre className="text-xs bg-gray-50 p-3 rounded overflow-auto">
-              {JSON.stringify(viewItem, null, 2)}
-            </pre>
-            <div className="mt-4 flex justify-end gap-2">
-              <button className="btn" onClick={() => setViewItem(null)}>Close</button>
-            </div>
-          </div>
         </div>
       )}
 
@@ -312,7 +293,9 @@ export default function SupplyOrdersList() {
                       type="button"
                       className="btn btn-xs ml-2"
                       onClick={async () => {
-                        await updateSupplyOrderStatus(editItem._id, "received");
+                        const remaining = Math.max(0, (editItem.quantity || 0) - (editItem.receivedQty || 0));
+                        if (remaining <= 0) return alert("Nothing left to receive.");
+                        await receiveSupplyOrder(editItem._id, { qty: remaining, note: "Full remaining receipt" });
                         await load();
                         closeEdit();
                       }}

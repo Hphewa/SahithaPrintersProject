@@ -9,14 +9,15 @@ const SupplierMaterial = require("../Model/SupplierMaterial");
 function isId(x) {
   return mongoose.isValidObjectId(x);
 }
+function isLocked(status) {
+  return status === "received" || status === "cancelled";
+}
 
 const ALL_STATUSES = ["pending", "confirmed", "delivered", "received", "cancelled"];
-// Inventory manager: only allowed to mark RECEIVED (and only after delivered)
-const IM_ALLOWED = ["received"];
-// Supplier: the statuses they can drive
+const IM_ALLOWED = ["received"]; // (kept for compatibility, but see updateStatus below)
 const SUP_EDITABLE = ["confirmed", "delivered", "cancelled"];
 
-// ---------- helper: resolve the logged-in supplier's _id ----------
+/* ---------- helper: resolve the logged-in supplier's _id ---------- */
 async function getSupplierIdFromReq(req) {
   const personId = req.user?._id; // set by auth middleware
   if (!personId) return null;
@@ -38,7 +39,6 @@ function imCanSetReceived(from) {
  * SUPPLIER-FACING ENDPOINTS  (requireRole('supplier') at routing layer)
  * ====================================================================== */
 
-/** GET /api/supply-orders/mine?status=  — list only my orders (supplier) */
 exports.listForSupplier = async (req, res) => {
   try {
     const supplierId = await getSupplierIdFromReq(req);
@@ -75,12 +75,6 @@ exports.listForSupplier = async (req, res) => {
 
 /**
  * PUT /api/supply-orders/:id/supplier-status
- * Supplier can:
- * - pending -> confirmed (REQUIRES etaDate)  [sets confirmedAt, supplierEtaDate]
- * - pending -> cancelled
- * - confirmed -> delivered                   [sets deliveredAt]
- * Also: supplier can update the ETA while status === confirmed without changing status
- *       by sending only { etaDate } (no status).
  */
 exports.supplierUpdateStatus = async (req, res) => {
   try {
@@ -97,7 +91,6 @@ exports.supplierUpdateStatus = async (req, res) => {
     const status = (req.body?.status || "").trim();
     const etaDate = req.body?.etaDate ? new Date(req.body.etaDate) : null;
 
-    // Case 1: ETA-only update while confirmed
     if (!status && etaDate) {
       if (doc.status !== "confirmed")
         return res.status(400).json({ message: "ETA can only be updated while order is confirmed" });
@@ -106,18 +99,14 @@ exports.supplierUpdateStatus = async (req, res) => {
       doc.supplierEtaUpdatedAt = new Date();
       await doc.save();
     } else {
-      // Case 2: status transition (supplier-limited)
       if (!SUP_EDITABLE.includes(status)) {
-        return res
-          .status(403)
-          .json({ message: "Suppliers may set only confirmed/delivered/cancelled" });
+        return res.status(403).json({ message: "Suppliers may set only confirmed/delivered/cancelled" });
       }
 
       if (!canSupplierTransition(doc.status, status)) {
         return res.status(400).json({ message: `Invalid transition ${doc.status} -> ${status}` });
       }
 
-      // pending -> confirmed : REQUIRE ETA
       if (doc.status === "pending" && status === "confirmed") {
         if (!etaDate) {
           return res.status(400).json({ message: "Confirming an order requires a delivery date (etaDate)" });
@@ -128,12 +117,10 @@ exports.supplierUpdateStatus = async (req, res) => {
         doc.confirmedAt = new Date();
       }
 
-      // pending -> cancelled
       if (doc.status === "pending" && status === "cancelled") {
         doc.status = "cancelled";
       }
 
-      // confirmed -> delivered
       if (doc.status === "confirmed" && status === "delivered") {
         doc.status = "delivered";
         doc.deliveredAt = new Date();
@@ -188,9 +175,7 @@ exports.create = async (req, res) => {
     const { materialId, supplierId, quantity, needDate, note } = req.body || {};
 
     if (!materialId || !supplierId || !quantity)
-      return res
-        .status(400)
-        .json({ message: "materialId, supplierId, quantity are required" });
+      return res.status(400).json({ message: "materialId, supplierId, quantity are required" });
 
     if (!isId(materialId) || !isId(supplierId))
       return res.status(400).json({ message: "Invalid IDs" });
@@ -209,9 +194,7 @@ exports.create = async (req, res) => {
       active: true,
     }).lean();
     if (!link)
-      return res
-        .status(400)
-        .json({ message: "Selected supplier does not supply this raw material" });
+      return res.status(400).json({ message: "Selected supplier does not supply this raw material" });
 
     const orderedBy = req.user?._id; // IM's person _id (from auth)
     if (!orderedBy) return res.status(401).json({ message: "Unauthorized" });
@@ -280,8 +263,77 @@ exports.getOne = async (req, res) => {
 };
 
 /**
+ * POST /api/supply-orders/:id/receive
+ * - Increments raw material stock
+ * - Updates order.receivedQty, status, receivedAt
+ * - Adds a small receipt entry (optional traceability)
+ */
+exports.receive = async (req, res) => {
+  try {
+    const id = req.params.id;
+    if (!isId(id)) return res.status(400).json({ message: "Invalid id" });
+
+    const qty = Number(req.body?.qty || 0);
+    const note = (req.body?.note || "").toString();
+    const uom  = (req.body?.uom || "").toString();
+    const personId = req.user?._id;
+
+    if (!personId) return res.status(401).json({ message: "Unauthorized" });
+    if (!(qty > 0)) return res.status(400).json({ message: "Positive qty required" });
+
+    const order = await SupplyOrder.findById(id);
+    if (!order) return res.status(404).json({ message: "Supply order not found" });
+
+    if (order.status === "cancelled") {
+      return res.status(400).json({ message: "Cannot receive a cancelled order" });
+    }
+    if (order.status !== "delivered") {
+      return res.status(400).json({ message: "Can only receive after supplier delivered" });
+    }
+
+    const remaining = Math.max(0, Number(order.quantity) - Number(order.receivedQty || 0));
+    if (remaining <= 0) {
+      return res.status(400).json({ message: "Order already fully received" });
+    }
+
+    const delta = Math.min(remaining, qty);
+
+    // 1) Increase stock
+    await RawMaterial.updateOne({ _id: order.material }, { $inc: { quantity: delta } });
+
+    // 2) Update order tallies + receipt
+    order.receivedQty = Number(order.receivedQty || 0) + delta;
+    const receipt = {
+      receiptId: req.body?.receiptId || new mongoose.Types.ObjectId().toString(),
+      receivedAt: new Date(),
+      receivedBy: personId,
+      note,
+      items: [{ material: order.material, qtyBase: delta, uom }],
+    };
+    order.receipts = order.receipts || [];
+    order.receipts.push(receipt);
+
+    if (order.receivedQty >= order.quantity) {
+      order.status = "received";
+      order.receivedAt = new Date();
+    }
+
+    await order.save();
+
+    const populated = await SupplyOrder.findById(order._id)
+      .populate("material", "materialId name category")
+      .populate("supplier", "name company_name")
+      .populate("orderedBy", "usermail");
+
+    return res.json({ ok: true, data: populated });
+  } catch (err) {
+    return res.status(500).json({ message: err.message });
+  }
+};
+
+/**
  * PUT quick status (IM)
- * Only allowed: mark as RECEIVED, and only when current status is DELIVERED.
+ * We now **disallow** toggling to 'received' here; use POST /:id/receive instead.
  */
 exports.updateStatus = async (req, res) => {
   try {
@@ -289,66 +341,62 @@ exports.updateStatus = async (req, res) => {
     if (!isId(id)) return res.status(400).json({ message: "Invalid id" });
 
     const next = String(req.body?.status || "").trim();
-    if (!IM_ALLOWED.includes(next)) {
-      return res
-        .status(403)
-        .json({ message: "Inventory manager may only set 'received'." });
+    if (next === "received") {
+      return res.status(400).json({ message: "Use POST /api/supply-orders/:id/receive to receive items." });
     }
 
     const doc = await SupplyOrder.findById(id);
     if (!doc) return res.status(404).json({ message: "Supply order not found" });
 
-    if (!imCanSetReceived(doc.status)) {
-      return res.status(400).json({ message: "Can only mark received after supplier delivered." });
-    }
-
-    doc.status = "received";
-    doc.receivedAt = new Date();
-    await doc.save();
-
+    // (keep other future transitions if you add them here)
     return res.json({ ok: true, data: doc });
   } catch (err) {
     return res.status(500).json({ message: err.message });
   }
 };
 
-/** PUT edit (IM) — quantity, needDate, note (status NOT editable here) */
+/** PUT edit (IM) — quantity, needDate, note (blocked once locked) */
 exports.update = async (req, res) => {
   try {
     const id = req.params.id;
     if (!isId(id)) return res.status(400).json({ message: "Invalid id" });
 
+    const doc0 = await SupplyOrder.findById(id);
+    if (!doc0) return res.status(404).json({ message: "Supply order not found" });
+    if (isLocked(doc0.status)) {
+      return res.status(400).json({ message: "Received/cancelled orders cannot be edited" });
+    }
+
     const update = {};
     if (req.body.quantity != null) update.quantity = Number(req.body.quantity);
     if (req.body.needDate) update.needDate = new Date(req.body.needDate);
     if (req.body.note != null) update.note = String(req.body.note);
-    // NOTE: IM does NOT update status in this endpoint anymore.
 
-    const doc = await SupplyOrder.findByIdAndUpdate(
-      id,
-      { $set: update },
-      { new: true }
-    )
+    const doc = await SupplyOrder.findByIdAndUpdate(id, { $set: update }, { new: true })
       .populate("material", "materialId name category")
       .populate("supplier", "name company_name")
       .populate("orderedBy", "usermail");
 
-    if (!doc) return res.status(404).json({ message: "Supply order not found" });
     return res.json({ ok: true, data: doc });
   } catch (err) {
     return res.status(500).json({ message: err.message });
   }
 };
 
-/** DELETE: remove order (IM) */
+/** DELETE: remove order (IM) — blocked if locked or partially received */
 exports.remove = async (req, res) => {
   try {
     const id = req.params.id;
     if (!isId(id)) return res.status(400).json({ message: "Invalid id" });
 
-    const doc = await SupplyOrder.findByIdAndDelete(id);
+    const doc = await SupplyOrder.findById(id).lean();
     if (!doc) return res.status(404).json({ message: "Supply order not found" });
 
+    if (isLocked(doc.status) || (doc.receivedQty || 0) > 0) {
+      return res.status(400).json({ message: "Cannot delete an order that is received or partially received" });
+    }
+
+    await SupplyOrder.findByIdAndDelete(id);
     return res.json({ ok: true, deleted: 1, id });
   } catch (err) {
     return res.status(500).json({ message: err.message });
