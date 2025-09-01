@@ -412,3 +412,27 @@ export async function deleteSupplyOrder(id) {
   return data.ok ? 1 : 0;
 }
 
+// Supplier — list MY linked materials (supplier role)
+export async function listMySupplierMaterials() {
+  const { data } = await api.get(`/api/supplier-materials/my`);
+  return data.data || [];
+}
+
+// Supplier: list only my supply orders
+export async function listMySupplyOrders({ page = 1, limit = 50, status = "" } = {}) {
+  const { data } = await api.get(`/api/supply-orders/mine`, {
+    params: { page, limit, status }
+  });
+  return data.data || [];
+}
+
+// Supplier: update my order status (and/or ETA)
+// - Accepts either a string status or an object { status?, etaDate? }
+export async function supplierUpdateSupplyOrderStatus(id, statusOrPayload) {
+  const payload =
+    typeof statusOrPayload === "string"
+      ? { status: statusOrPayload }
+      : statusOrPayload || {};
+  const { data } = await api.put(`/api/supply-orders/${id}/supplier-status`, payload);
+  return data.data || data;
+}

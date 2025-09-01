@@ -12,6 +12,7 @@ const authRoutes         = require("./Routes/AuthRoutes");
 const userRoutes         = require("./Routes/UserRoutes");
 const rawMaterialRoutes  = require("./Routes/RawMaterialRoutes");
 const supplyOrderRoutes  = require("./Routes/SupplyOrderRoutes");
+const supplierMaterialRoutes = require("./Routes/SupplierMaterialRoutes");
 
 const app = express();
 
@@ -29,6 +30,7 @@ app.use("/api/quotations", quotationRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/rawmaterials", rawMaterialRoutes);
 app.use("/api/supply-orders", supplyOrderRoutes);
+app.use("/api/supplier-materials", supplierMaterialRoutes);
 
 /* ---------------------- DB CONNECTION ------------------------- */
 const DB_USERNAME = "hphewa2";

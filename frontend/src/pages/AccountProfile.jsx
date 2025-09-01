@@ -1,7 +1,12 @@
+// frontend/src/pages/AccountProfile.jsx
 import { useEffect, useState } from "react";
 import api from "../services/api";
 import { useAuth } from "../context/AuthContext";
 import { Link } from "react-router-dom";
+import { listMySupplierMaterials } from "../services/api"; // SUPPLIER additions
+
+// Keep this in sync with backend RawMaterial.CATEGORY
+const MATERIAL_CATEGORIES = ["Paper", "Board", "Ink", "Finishing Materials", "Other"]; // SUPPLIER additions
 
 export default function AccountProfile() {
   const { user, login } = useAuth();
@@ -10,10 +15,7 @@ export default function AccountProfile() {
   const [err, setErr] = useState("");
   const [ok, setOk] = useState("");
 
-  // Person (account)
-  const [person, setPerson] = useState(null); // { _id, usermail, status, lastLoginAt, loginCount, ... }
-
-  // Role-specific document
+  const [person, setPerson] = useState(null);
   const [roleDoc, setRoleDoc] = useState(null);
 
   // Customer fields
@@ -25,14 +27,17 @@ export default function AccountProfile() {
   // Admin/Worker/Supplier
   const [name, setName] = useState("");
 
+  // SUPPLIER additions
+  const [supplyCategory, setSupplyCategory] = useState("");
+  const [myMaterials, setMyMaterials] = useState([]);
+  const [loadingMaterials, setLoadingMaterials] = useState(false);
+
   const primary = (user?.primary || "").toLowerCase();
   const pid = user?.person_id;
 
-  // Map all possible "admin-like" primaries to admin endpoints
   const isAdminLike = ["admin", "owner", "order_manager", "inventory_manager"].includes(primary);
   const isWorkerLike = ["worker", "designer", "delivery"].includes(primary);
 
-  // Resolve endpoints by role (FIX: prefixed with /api)
   const roleEndpoints = {
     customer: {
       get: `/api/users/customers/by-person/${pid}`,
@@ -52,7 +57,6 @@ export default function AccountProfile() {
     },
   };
 
-  // Get the endpoint set to use for this role
   const currentEP =
     primary === "customer"
       ? roleEndpoints.customer
@@ -71,19 +75,14 @@ export default function AccountProfile() {
       setErr("");
       setOk("");
       try {
-        // Person (for email/status/meta display)  (FIX: prefixed with /api)
         const p = (await api.get(`/api/users/persons/${pid}`)).data;
         setPerson(p);
 
-        if (!currentEP) {
-          throw new Error(`Unsupported role: ${primary}`);
-        }
+        if (!currentEP) throw new Error(`Unsupported role: ${primary}`);
 
-        // Role-specific doc
         const rd = (await api.get(currentEP.get)).data;
         setRoleDoc(rd);
 
-        // Seed form fields
         if (primary === "customer") {
           setEmail(p.usermail || "");
           setFirst(rd.first_name || "");
@@ -92,6 +91,9 @@ export default function AccountProfile() {
         } else {
           setName(rd.name || "");
           setPhone(rd.phone_number || "");
+          if (primary === "supplier") {
+            setSupplyCategory(rd.supply_category || ""); // SUPPLIER
+          }
         }
       } catch (e) {
         setErr(e?.response?.data?.message || e.message);
@@ -101,6 +103,22 @@ export default function AccountProfile() {
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pid, primary]);
+
+  // SUPPLIER: load my materials
+  useEffect(() => {
+    if (primary !== "supplier") return;
+    (async () => {
+      try {
+        setLoadingMaterials(true);
+        const items = await listMySupplierMaterials();
+        setMyMaterials(items);
+      } catch (e) {
+        // non-fatal
+      } finally {
+        setLoadingMaterials(false);
+      }
+    })();
+  }, [primary]);
 
   // ----- save helpers -----
   const saveCustomer = async () => {
@@ -114,17 +132,13 @@ export default function AccountProfile() {
     if ((last || "") !== (roleDoc.last_name || "")) custPayload.last_name = last;
     if ((phone || "") !== (roleDoc.phone_number || "")) custPayload.phone_number = phone;
 
-    // update person email (if changed)  (FIX: prefixed with /api)
     if (Object.keys(personPayload).length) {
       const p2 = (await api.put(`/api/users/persons/${pid}`, personPayload)).data;
       setPerson(p2);
       if (personPayload.usermail) {
-        // keep auth context in sync
         login({ ...user, email: personPayload.usermail });
       }
     }
-
-    // update customer record
     if (Object.keys(custPayload).length) {
       const c2 = (await api.put(roleEndpoints.customer.put, custPayload)).data;
       setRoleDoc(c2);
@@ -135,6 +149,11 @@ export default function AccountProfile() {
     const payload = {};
     if ((name || "") !== (roleDoc.name || "")) payload.name = name;
     if ((phone || "") !== (roleDoc.phone_number || "")) payload.phone_number = phone;
+
+    // SUPPLIER: allow changing supply_category
+    if (primary === "supplier" && (supplyCategory || "") !== (roleDoc.supply_category || "")) {
+      payload.supply_category = supplyCategory;
+    }
 
     if (Object.keys(payload).length) {
       const updated = (await api.put(currentEP.put, payload)).data;
@@ -151,7 +170,7 @@ export default function AccountProfile() {
       if (primary === "customer") {
         await saveCustomer();
       } else {
-        await saveNamePhone(); // admin-like / worker-like / supplier
+        await saveNamePhone();
       }
       setOk("Profile updated.");
     } catch (e2) {
@@ -169,7 +188,6 @@ export default function AccountProfile() {
     );
   }
 
-  // ----- small render helpers -----
   const InfoRow = ({ label, value }) => (
     <div className="flex items-baseline gap-2 text-sm">
       <span className="w-40 text-gray-500">{label}</span>
@@ -189,7 +207,7 @@ export default function AccountProfile() {
         <>
           {/* Edit form */}
           <form onSubmit={onSave} className="grid gap-4 mb-8">
-            {/* EMAIL: editable for customer; read-only otherwise */}
+            {/* EMAIL */}
             <div className="grid gap-2">
               <label className="text-sm font-medium">Email</label>
               {primary === "customer" ? (
@@ -201,9 +219,7 @@ export default function AccountProfile() {
                     onChange={(e) => setEmail(e.target.value)}
                     required
                   />
-                  <p className="text-xs text-gray-500">
-                    Changing your email updates your login.
-                  </p>
+                  <p className="text-xs text-gray-500">Changing your email updates your login.</p>
                 </>
               ) : (
                 <div className="px-3 py-2 rounded border bg-gray-50 text-sm">
@@ -257,6 +273,26 @@ export default function AccountProfile() {
               />
             </div>
 
+            {/* SUPPLIER: Supply category (editable) */}
+            {primary === "supplier" && (
+              <div>
+                <label className="text-sm font-medium">Supply category</label>
+                <select
+                  className="select select-bordered w-full"
+                  value={supplyCategory}
+                  onChange={(e) => setSupplyCategory(e.target.value)}
+                >
+                  <option value="">-- Select category --</option>
+                  {MATERIAL_CATEGORIES.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+                <p className="text-xs text-gray-500 mt-1">
+                  This controls the main category you supply.
+                </p>
+              </div>
+            )}
+
             <div className="flex gap-2">
               <button className="btn" disabled={saving}>
                 {saving ? "Saving…" : "Save changes"}
@@ -267,11 +303,10 @@ export default function AccountProfile() {
             </div>
           </form>
 
-          {/* Read-only details section (role & account meta) */}
+          {/* Read-only details section */}
           <div className="rounded border p-4 bg-gray-50">
             <h3 className="font-semibold mb-3 text-sm">Details</h3>
 
-            {/* Account meta */}
             <InfoRow label="Account status" value={person.status} />
             <InfoRow
               label="Last login"
@@ -281,7 +316,6 @@ export default function AccountProfile() {
 
             <div className="h-px my-3 bg-gray-200" />
 
-            {/* Role-specific extras */}
             {primary === "customer" && (
               <>
                 <InfoRow label="First name" value={roleDoc.first_name} />
@@ -314,6 +348,59 @@ export default function AccountProfile() {
                 <InfoRow label="Address" value={roleDoc.address} />
                 <InfoRow label="NIC" value={roleDoc.nic} />
                 <InfoRow label="Phone" value={roleDoc.phone_number} />
+
+                {/* SUPPLIER: Materials you supply */}
+                <div className="h-px my-3 bg-gray-200" />
+                <h4 className="font-semibold mb-2 text-sm">Materials you supply</h4>
+                {loadingMaterials ? (
+                  <div className="text-sm">Loading…</div>
+                ) : myMaterials.length === 0 ? (
+                  <div className="text-sm text-gray-600">No linked raw materials yet.</div>
+                ) : (
+                  <div className="overflow-auto rounded border bg-white">
+                    <table className="min-w-full text-sm">
+                      <thead className="bg-gray-100">
+                        <tr className="text-left">
+                          <th className="px-3 py-2">Material</th>
+                          <th className="px-3 py-2">Category</th>
+                          <th className="px-3 py-2">UOM</th>
+                          <th className="px-3 py-2">Price</th>
+                          <th className="px-3 py-2">Lead time (days)</th>
+                          <th className="px-3 py-2">Min order</th>
+                          <th className="px-3 py-2">Active</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {myMaterials.map((link) => (
+                          <tr key={link._id} className="border-t">
+                            <td className="px-3 py-2">
+                              <div className="font-medium">{link.material?.name}</div>
+                              <div className="text-xs text-gray-500">{link.material?.materialId}</div>
+                            </td>
+                            <td className="px-3 py-2">{link.material?.category}</td>
+                            <td className="px-3 py-2">{link.material?.uom}</td>
+                            <td className="px-3 py-2">
+                              {link.price != null ? Number(link.price).toLocaleString() : "-"}
+                            </td>
+                            <td className="px-3 py-2">{link.leadTimeDays ?? "-"}</td>
+                            <td className="px-3 py-2">{link.minOrderQty ?? "-"}</td>
+                            <td className="px-3 py-2">
+                              {link.active ? (
+                                <span className="px-2 py-0.5 rounded-full text-xs bg-green-100 text-green-700">
+                                  active
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-full text-xs bg-gray-200 text-gray-700">
+                                  inactive
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </>
             )}
           </div>
