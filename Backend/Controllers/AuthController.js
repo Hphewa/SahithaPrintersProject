@@ -12,9 +12,7 @@ const RawMaterial = require("../Model/RawMaterial");
 const SupplierMaterial = require("../Model/SupplierMaterial");
 const { getRoles } = require("./roleProbe");
 
-
 // ------- helpers -------
-
 function toPublicUser(person, roles, primary) {
   return {
     person_id: person._id,
@@ -69,18 +67,13 @@ exports.registerCustomer = async (req, res) => {
   }
 };
 
-
-
 // -------- Workers --------
-// Backend/Controllers/AuthController.js  (only registerWorker shown part)
 exports.registerWorker = async (req, res) => {
   try {
     const {
-
       email, password, name, worker_role, phone_number, address, nic,
-      image_url,        // optional, kept for compatibility
+      image_url,        // optional (legacy)
       task_count        // optional
-
     } = req.body || {};
 
     if (!email || !password || !name || !worker_role) {
@@ -97,7 +90,7 @@ exports.registerWorker = async (req, res) => {
       status: "active",
     });
 
-    // === NEW: turn uploaded file into a public path served by /uploads ===
+    // If a file was uploaded (multer), store a public path
     let profile_image_path;
     if (req.file && req.file.filename) {
       profile_image_path = `/uploads/workers/${req.file.filename}`;
@@ -110,10 +103,9 @@ exports.registerWorker = async (req, res) => {
       phone_number,
       address,
       nic,
-      image_url,                           // still allowed
+      image_url,                           // still supported
       task_count: Number(task_count) || 0, // default 0
-      profile_image_path,                  // NEW
-
+      profile_image_path,                  // new
     });
 
     const { roles, primary } = await getRoles(person._id);
@@ -160,7 +152,6 @@ exports.registerSupplier = async (req, res) => {
   const session = await mongoose.startSession();
   await session.startTransaction();
 
-  // helper to ensure we always clean up on validation failure
   const fail = async (code, message, extra = {}) => {
     try { await session.abortTransaction(); } catch {}
     session.endSession();
@@ -168,20 +159,7 @@ exports.registerSupplier = async (req, res) => {
   };
 
   try {
-
-    // const { email, password, name, company_name, phone_number, address } = req.body || {};
-    if (!email || !password || !name || !company_name) {
-      return res.status(400).json({ message: "email, password, name, company_name are required" });
-    }
-
-    // const existing = await Person.findOne({ usermail: email.toLowerCase() });
-    // if (existing) return res.status(409).json({ message: "Email already in use" });
-
-    // const password_hash = await bcrypt.hash(password, 12);
-    // const person = await Person.create({ usermail: email.toLowerCase(), password_hash, status: "active" });
-
-    await Supplier.create({ person_id: person._id, name, company_name, phone_number, address });
-
+    // 1) Read and normalize inputs FIRST
     const {
       email,
       password,
@@ -190,24 +168,19 @@ exports.registerSupplier = async (req, res) => {
       phone_number,
       address,
       nic,
-      document_url,               // optional fallback if no file uploaded
+      document_url,     // optional fallback when no file uploaded
       supply_category,
     } = req.body || {};
 
-
-    // Parse items (array or JSON string for multipart)
+    // items may come as array (JSON) or string (multipart)
     let items = [];
     if (Array.isArray(req.body.items)) {
       items = req.body.items;
     } else if (typeof req.body.items === "string") {
-      try {
-        items = JSON.parse(req.body.items);
-      } catch {
-        items = [];
-      }
+      try { items = JSON.parse(req.body.items); } catch { items = []; }
     }
 
-    // ---- validations
+    // 2) Validate
     if (!email || !password || !name || !company_name) {
       return fail(400, "email, password, name, company_name are required");
     }
@@ -218,28 +191,26 @@ exports.registerSupplier = async (req, res) => {
       return fail(400, "Please select at least one raw item for this supplier (items[] required).");
     }
 
-    // unique email check
-    const existing = await Person.findOne({ usermail: (email || "").toLowerCase() }).session(session);
+    // 3) Unique email
+    const existing = await Person.findOne({ usermail: email.toLowerCase() }).session(session);
     if (existing) return fail(409, "Email already in use");
 
-    // Create Person
+    // 4) Create Person
     const password_hash = await bcrypt.hash(password, 12);
     const [person] = await Person.create(
-      [
-        {
-          usermail: email.toLowerCase(),
-          password_hash,
-          status: "active",
-        },
-      ],
+      [{
+        usermail: email.toLowerCase(),
+        password_hash,
+        status: "active",
+      }],
       { session }
     );
 
-    // Build document metadata if a file was uploaded (via upload.single("document"))
+    // 5) Build document metadata if a file was uploaded (multer single('document'))
     let documentBlock;
     if (req.file) {
       documentBlock = {
-        url: `/uploads/supplierDoc/${req.file.filename}`, // served by app.use("/uploads", ...)
+        url: `/uploads/supplierDoc/${req.file.filename}`,
         filename: req.file.filename,
         mimetype: req.file.mimetype,
         size: req.file.size,
@@ -247,28 +218,25 @@ exports.registerSupplier = async (req, res) => {
       };
     }
 
-    // Create Supplier
+    // 6) Create Supplier
     const [supplier] = await Supplier.create(
-      [
-        {
-          person_id: person._id,
-          name,
-          email: email.toLowerCase(),
-          company_name,
-          phone_number,
-          address,
-          nic,
-          // Keep old string field if you want, else rely on document.url
-          document_url: documentBlock ? documentBlock.url : (document_url || undefined),
-          document: documentBlock,   // full metadata saved here
-          supply_category,
-        },
-      ],
+      [{
+        person_id: person._id,
+        name,
+        email: email.toLowerCase(),
+        company_name,
+        phone_number,
+        address,
+        nic,
+        document_url: documentBlock ? documentBlock.url : (document_url || undefined),
+        document: documentBlock,   // full metadata
+        supply_category,
+      }],
       { session }
     );
 
-    // Validate raw materials exist
-    const materialIds = [...new Set(items.map((i) => String(i.material)))];
+    // 7) Validate raw materials and category consistency
+    const materialIds = [...new Set(items.map(i => String(i.material)))];
     const materials = await RawMaterial.find({ _id: { $in: materialIds } })
       .select("_id name category")
       .lean()
@@ -278,18 +246,17 @@ exports.registerSupplier = async (req, res) => {
       return fail(400, "One or more provided material IDs are invalid");
     }
 
-    // Enforce category match with supply_category
     const mismatched = materials.filter(
-      (m) => (m.category || "").trim() !== supply_category.trim()
+      m => (m.category || "").trim() !== supply_category.trim()
     );
     if (mismatched.length) {
       return fail(400, "Selected raw items must match the supplier's supply_category", {
-        details: mismatched.map((m) => ({ id: m._id, name: m.name, category: m.category })),
+        details: mismatched.map(m => ({ id: m._id, name: m.name, category: m.category })),
       });
     }
 
-    // Upsert SupplierMaterial links
-    const ops = items.map((i) => ({
+    // 8) Upsert SupplierMaterial links
+    const ops = items.map(i => ({
       updateOne: {
         filter: { supplier: supplier._id, material: i.material },
         update: {
@@ -338,20 +305,13 @@ exports.login = async (req, res) => {
     const ok = await bcrypt.compare(password, person.password_hash);
     if (!ok) return res.status(401).json({ message: "Invalid credentials" });
 
-    const { roles, primary } = await getRoles(person._id);
-
-    // await Person.updateOne({ _id: person._id }, { $set: { lastLoginAt: new Date() }, $inc: { loginCount: 1 } });
-
-    // const token = signAuthToken(person._id, { roles, primary });
-    // return res.json({ status: "ok", message: "Login successful", token, user: toPublicUser(person, roles, primary) });
-
-
     // optional tracking
     await Person.updateOne(
       { _id: person._id },
       { $set: { lastLoginAt: new Date() }, $inc: { loginCount: 1 } }
     );
 
+    const { roles, primary } = await getRoles(person._id);
     const token = signAuthToken(person._id, { roles, primary });
 
     return res.json({
@@ -360,7 +320,6 @@ exports.login = async (req, res) => {
       token,
       user: toPublicUser(person, roles, primary),
     });
-
   } catch (err) {
     return res.status(500).json({ status: "error", message: err.message });
   }
