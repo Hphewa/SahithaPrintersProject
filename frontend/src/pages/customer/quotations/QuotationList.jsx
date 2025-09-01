@@ -3,36 +3,44 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   fetchQuotationsByCustomer,
-  getCurrentCustomerId, // async
-  deleteQuotation, // Import deleteQuotation function
+  getCurrentCustomerIdStrict,   // ⬅️ use strict version
+  deleteQuotation,
 } from "../../../services/api";
 
 export default function QuotationList() {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [noCustomer, setNoCustomer] = useState(false);
 
   useEffect(() => {
+    let alive = true;
     (async () => {
       try {
         setLoading(true);
 
-        // getCurrentCustomerId is async -> MUST await
-        const customerId = await getCurrentCustomerId();
+        // must be signed in as a customer
+        const customerId = await getCurrentCustomerIdStrict();
+        if (!alive) return;
+
         if (!customerId) {
+          setNoCustomer(true);
           setRows([]);
           return;
         }
 
         const data = await fetchQuotationsByCustomer(customerId);
+        if (!alive) return;
         setRows(Array.isArray(data) ? data : []);
       } catch (e) {
         console.error(e);
-        alert("Failed to load quotations");
+        if (!alive) return;
+        setNoCustomer(true);
         setRows([]);
       } finally {
-        setLoading(false);
+        if (alive) setLoading(false);
       }
     })();
+    return () => { alive = false; };
   }, []);
 
   // Enable "Order now" only when quotation is accepted and has a final price
@@ -48,13 +56,27 @@ export default function QuotationList() {
 
     try {
       await deleteQuotation(quotationId);
-      setRows(rows.filter((q) => q._id !== quotationId));
+      setRows((prev) => prev.filter((q) => q._id !== quotationId));
       alert("Quotation deleted successfully.");
     } catch (error) {
       console.error(error);
       alert("Failed to delete quotation.");
     }
   };
+
+  if (!loading && noCustomer) {
+    return (
+      <div className="p-6">
+        <h1 className="text-2xl font-semibold mb-4">My Quotations</h1>
+        <div className="text-red-600">
+          Please sign in as a customer to view your quotations.
+        </div>
+        <div className="mt-2">
+          <Link to="/login" className="text-indigo-600 hover:underline">Go to login</Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="p-6">
@@ -85,8 +107,8 @@ export default function QuotationList() {
                 <th className="p-3">Status</th>
                 <th className="p-3">Final Price</th>
                 <th className="p-3">Requested</th>
-                <th className="p-3">Actions</th> {/* New Actions Column */}
-                <th className="p-3">Order</th> {/* NEW */}
+                <th className="p-3">Actions</th>
+                <th className="p-3">Order</th>
               </tr>
             </thead>
             <tbody>
@@ -112,12 +134,9 @@ export default function QuotationList() {
                   </td>
                   <td className="p-3">{fmtMoney(q.finalPrice)}</td>
                   <td className="p-3">
-                    {q.createdAt
-                      ? new Date(q.createdAt).toLocaleDateString()
-                      : "—"}
+                    {q.createdAt ? new Date(q.createdAt).toLocaleDateString() : "—"}
                   </td>
                   <td className="p-3">
-                    {/* View Button (Styled like Edit and Delete, with gap) */}
                     <Link
                       to={`/customer/quotations/${q._id}`}
                       className="px-3 py-1 rounded bg-blue-500 text-white hover:bg-blue-600 mr-2"
@@ -125,7 +144,6 @@ export default function QuotationList() {
                       View
                     </Link>
 
-                    {/* Edit and Delete buttons */}
                     {q.status === "pending" ? (
                       <>
                         <Link
@@ -143,7 +161,6 @@ export default function QuotationList() {
                       </>
                     ) : (
                       <>
-                        {/* Edit and Delete Buttons Disabled */}
                         <span className="px-3 py-1 rounded bg-yellow-200 text-gray-500 cursor-not-allowed mr-2">
                           Edit
                         </span>

@@ -28,7 +28,10 @@ import ConfirmOrders from "../pages/owner/ConfirmOrders";
 import DeliveryOrders from "../pages/owner/DeliveryOrders";
 
 /** Workers */
+
 import MyTasks from "../pages/worker/MyTasks";
+import MyDeliveries from "../pages/worker/MyDeliveries";  // <-- add this
+
 
 /** Inventory – suppliers & materials & products */
 import SuppliersList from "../pages/inventory/SuppliersList";
@@ -83,66 +86,85 @@ export default function AppRoutes() {
       </Route>
 
       {/* Dashboards by role */}
-      <Route element={<RoleRoute allow={["owner"]} />}>
-        <Route path="/owner" element={<OwnerDashboard />} />
+      <Route element={<ProtectedRoute />}>
+        <Route element={<RoleRoute allow={["owner"]} />}>
+          <Route path="/owner" element={<OwnerDashboard />} />
+        </Route>
       </Route>
 
-      <Route element={<RoleRoute allow={["order_manager"]} />}>
-        <Route path="/order-manager" element={<OrderManagerDashboard />} />
+      <Route element={<ProtectedRoute />}>
+        <Route element={<RoleRoute allow={["order_manager"]} />}>
+          <Route path="/order-manager" element={<OrderManagerDashboard />} />
+        </Route>
       </Route>
 
-      <Route element={<RoleRoute allow={["inventory_manager"]} />}>
-        <Route path="/inventory" element={<InventoryDashboard />} />
+      <Route element={<ProtectedRoute />}>
+        <Route element={<RoleRoute allow={["inventory_manager"]} />}>
+          <Route path="/inventory" element={<InventoryDashboard />} />
+        </Route>
       </Route>
 
-      <Route element={<RoleRoute allow={["supplier"]} />}>
-        <Route path="/supplier" element={<SupplierDashboard />} />
+      <Route element={<ProtectedRoute />}>
+        <Route element={<RoleRoute allow={["supplier"]} />}>
+          <Route path="/supplier" element={<SupplierDashboard />} />
+        </Route>
       </Route>
 
-      <Route element={<RoleRoute allow={["worker", "designer"]} />}>
-        <Route path="/work" element={<WorkerDashboard />} />
-        <Route path="/work/tasks" element={<MyTasks />} />
+      {/* Workers & Designers share the same dashboard and task page */}
+      <Route element={<ProtectedRoute />}>
+        <Route element={<RoleRoute allow={["worker", "designer"]} />}>
+          <Route path="/work" element={<WorkerDashboard />} />
+          <Route path="/work/tasks" element={<MyTasks />} />
+<Route path="/worker/my-deliveries" element={<MyDeliveries />} />
+        </Route>
       </Route>
 
-      <Route element={<RoleRoute allow={["delivery"]} />}>
-        <Route path="/delivery" element={<DeliveryDashboard />} />
+      <Route element={<ProtectedRoute />}>
+        <Route element={<RoleRoute allow={["delivery"]} />}>
+          <Route path="/delivery" element={<DeliveryDashboard />} />
+           <Route path="/delivery/my-deliveries" element={<MyDeliveries />} /> {/* <-- add this */}
+        </Route>
       </Route>
 
       {/* Owner – workers management + deliveries + confirm orders */}
-      <Route element={<RoleRoute allow={["owner"]} />}>
-        <Route path="/owner/workers" element={<WorkersList />} />
-        <Route path="/owner/workers/new" element={<WorkerCreate />} />
-        <Route path="/owner/workers/:id" element={<WorkerEdit />} />
-        <Route path="/owner/workers/view/:id" element={<WorkerView />} />
-        <Route path="/owner/confirm-orders" element={<ConfirmOrders />} />
-        <Route path="/owner/orders/:id" element={<OwnerOrderDetail />} />
-        <Route path="/owner/deliveries" element={<DeliveryOrders />} />
+      <Route element={<ProtectedRoute />}>
+        <Route element={<RoleRoute allow={["owner"]} />}>
+          <Route path="/owner/workers" element={<WorkersList />} />
+          <Route path="/owner/workers/new" element={<WorkerCreate />} />
+          <Route path="/owner/workers/:id" element={<WorkerEdit />} />
+          <Route path="/owner/workers/view/:id" element={<WorkerView />} />
+          <Route path="/owner/confirm-orders" element={<ConfirmOrders />} />
+          <Route path="/owner/orders/:id" element={<OwnerOrderDetail />} />
+          <Route path="/owner/deliveries" element={<DeliveryOrders />} />
+        </Route>
       </Route>
 
       {/* Inventory – suppliers, raw materials, products, supply orders */}
-      <Route element={<RoleRoute allow={["inventory_manager"]} />}>
-        {/* Suppliers */}
-        <Route path="/inventory/suppliers" element={<SuppliersList />} />
-        <Route path="/inventory/suppliers/new" element={<SupplierCreate />} />
-        <Route path="/inventory/suppliers/:id" element={<SupplierEdit />} />
-        <Route path="/inventory/suppliers/:id/view" element={<SupplierView />} />
+      <Route element={<ProtectedRoute />}>
+        <Route element={<RoleRoute allow={["inventory_manager"]} />}>
+          {/* Suppliers */}
+          <Route path="/inventory/suppliers" element={<SuppliersList />} />
+          <Route path="/inventory/suppliers/new" element={<SupplierCreate />} />
+          <Route path="/inventory/suppliers/:id" element={<SupplierEdit />} />
+          <Route path="/inventory/suppliers/:id/view" element={<SupplierView />} />
 
-        {/* Raw materials */}
-        <Route path="/inventory/raw-materials" element={<RawMaterialsList />} />
-        <Route path="/inventory/raw-materials/new" element={<RawMaterialCreate />} />
-        <Route path="/inventory/raw-materials/:id" element={<RawMaterialEdit />} />
+          {/* Raw materials */}
+          <Route path="/inventory/raw-materials" element={<RawMaterialsList />} />
+          <Route path="/inventory/raw-materials/new" element={<RawMaterialCreate />} />
+          <Route path="/inventory/raw-materials/:id" element={<RawMaterialEdit />} />
 
-        {/* Products */}
-        <Route path="/inventory/products" element={<ProductsList />} />
-        <Route path="/inventory/products/new" element={<ProductCreate />} />
-        <Route path="/inventory/products/:id" element={<ProductEdit />} />
+          {/* Products */}
+          <Route path="/inventory/products" element={<ProductsList />} />
+          <Route path="/inventory/products/new" element={<ProductCreate />} />
+          <Route path="/inventory/products/:id" element={<ProductEdit />} />
 
-        {/* Supply orders */}
-        <Route path="/inventory/supply-orders" element={<SupplyOrdersList />} />
-        <Route path="/inventory/supply-orders/new" element={<SupplyOrderCreate />} />
+          {/* Supply orders */}
+          <Route path="/inventory/supply-orders" element={<SupplyOrdersList />} />
+          <Route path="/inventory/supply-orders/new" element={<SupplyOrderCreate />} />
+        </Route>
       </Route>
 
-      {/* Protected area: modules by role */}
+      {/* Protected area: modules by role (unchanged) */}
       <Route element={<ProtectedRoute />}>
         {/* Customer: quotations + orders */}
         <Route element={<RoleRoute allow={["customer"]} />}>

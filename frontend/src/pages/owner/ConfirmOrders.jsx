@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   API_BASE,
   listOrdersOwner,
@@ -71,18 +71,11 @@ function pickProductName(o) {
   );
 }
 
-/** Robust final-payment verified detector (covers multiple backend shapes) */
-function isFinalPaid(o) {
-  return (
-    o?.finalVerified === true ||
-    o?.final_payment_verified === true ||
-    o?.finalReceiptVerified === true ||
-    o?.final_receipt_verified === true ||
-    o?.finalPayment?.verified === true ||
-    o?.payments?.final?.verified === true ||
-    o?.final?.verified === true ||
-    false
-  );
+/** Delivery button rule: enable only when order is completed + mode is 'delivery' */
+function isDeliveryAllowed(o) {
+  const status = String(o?.status || "").toLowerCase();
+  const mode = String(o?.deliveryMode || o?.delivery_mode || "").toLowerCase();
+  return status === "completed" && mode === "delivery";
 }
 
 /* ------------------ Drawer ------------------ */
@@ -290,10 +283,14 @@ function taskPill(type, status) {
 export default function ConfirmOrders() {
   const navigate = useNavigate();
 
+  // NEW: read & sync filter with URL ?filter=
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialFilter = searchParams.get("filter") || "all";
+  const [filter, setFilter] = useState(initialFilter);
+
   const [deliveryOpen, setDeliveryOpen] = useState(false);
   const [deliveryOrder, setDeliveryOrder] = useState(null);
 
-  const [filter, setFilter] = useState("all");
   const [rows, setRows] = useState([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -475,7 +472,12 @@ export default function ConfirmOrders() {
           <select
             className="select select-bordered"
             value={filter}
-            onChange={(e) => setFilter(e.target.value)}
+            onChange={(e) => {
+              const v = e.target.value;
+              setFilter(v);
+              if (v) searchParams.set("filter", v); else searchParams.delete("filter");
+              setSearchParams(searchParams, { replace: true });
+            }}
           >
             <option value="all">all</option>
             <option value="submitted+confirmed">submitted + confirmed</option>
@@ -513,10 +515,9 @@ export default function ConfirmOrders() {
                 const pn = pickProductName(o) || productNames[o._id] || "-";
                 const isSubmitted = (o.status || "").toLowerCase() === "submitted";
 
-                // delivery only after completed + final paid
+                // show delivery section only once order is completed
                 const isCompleted = (o.status || "").toLowerCase() === "completed";
-                const deliveryMode = o?.deliveryMode || o?.delivery_mode || "pickup";
-                const canAssignDelivery = isCompleted && isFinalPaid(o) && (deliveryMode === "delivery");
+                const canAssignDelivery = isDeliveryAllowed(o);
 
                 const ts = taskSummaries[o._id] || { byType: {}, prodAllDone: false };
                 const trClass = ts.prodAllDone ? "bg-green-50" : "";
@@ -535,7 +536,6 @@ export default function ConfirmOrders() {
                     <td>{fmtDate(nd)}</td>
                     <td><span className="badge">{o.status}</span></td>
 
-                    {/* NEW: prettier two-pill layout (now wraps nicely, no fixed width) */}
                     <td>
                       <div className="flex flex-wrap gap-2">
                         {taskPill("designing", ts.byType.designing)}
@@ -570,7 +570,7 @@ export default function ConfirmOrders() {
                         </button>
                       )}
 
-                      {/* Delivery: completed + final paid */}
+                      {/* Delivery: completed + delivery mode = 'delivery' */}
                       {isCompleted && (
                         deliveryAssigned ? (
                           <button
@@ -588,7 +588,7 @@ export default function ConfirmOrders() {
                             title={
                               canAssignDelivery
                                 ? ""
-                                : "Enable after final payment is verified and status is Completed (delivery orders only)."
+                                : "Enable when order is Completed and delivery mode is 'Delivery'."
                             }
                           >
                             Assign Delivery

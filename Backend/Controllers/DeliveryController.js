@@ -1,6 +1,6 @@
-// Backend/Controllers/DeliveryController.js
 const Delivery = require("../Model/Delivery");
 const Order = require("../Model/Order");
+const Worker = require("../Model/Worker");
 
 function pick(obj, keys) {
   const o = {};
@@ -8,7 +8,21 @@ function pick(obj, keys) {
   return o;
 }
 
-// helper: match the many shapes you use in the project for "final payment verified"
+// ---- helper: resolve workerId of logged-in person (support several token shapes)
+async function resolveWorkerId(req) {
+  const personId =
+    req.user?.person_id ||      // most common in your app
+    req.user?.personId ||
+    req.user?.id ||
+    req.user?._id ||
+    null;
+
+  if (!personId) return null;
+  const w = await Worker.findOne({ person_id: personId }).lean();
+  return w?._id || null;
+}
+
+// helper: "final payment verified" across shapes
 function isFinalPaid(order) {
   return (
     order?.finalVerified === true ||
@@ -21,8 +35,7 @@ function isFinalPaid(order) {
   );
 }
 
-// POST /api/deliveries/by-order/:orderId
-// POST /api/deliveries/by-order/:orderId
+// ---------- CREATE (by order) ----------
 exports.createForOrder = async (req, res) => {
   try {
     const { orderId } = req.params;
@@ -34,7 +47,6 @@ exports.createForOrder = async (req, res) => {
     const status = String(order.status || "").toLowerCase();
     const deliveryMode = order.deliveryMode || order.delivery_mode || "pickup";
 
-    // ✅ NEW RULES: must be COMPLETED, delivery mode must be 'delivery', and final payment must be verified
     if (status !== "completed") {
       return res.status(400).json({ message: "Order must be COMPLETED to assign delivery" });
     }
@@ -45,30 +57,24 @@ exports.createForOrder = async (req, res) => {
       return res.status(400).json({ message: "Final payment must be verified before assigning delivery" });
     }
 
-    // One active delivery per order (allow reusing a previously-cancelled record)
     const existing = await Delivery.findOne({ orderId });
-    if (existing && existing.status !== "cancelled") {
-      return res.status(409).json({ message: "Delivery already assigned for this order" });
-    }
-
     const payload = {
       orderId,
       assignedTo,
       address: address || order.deliveryAddress || order.delivery_address || "",
       deliveryDate: deliveryDate ? new Date(deliveryDate) : new Date(),
-      note: note || ""
+      note: note || "",
+      status: "assigned_to_rider"
     };
 
     const created =
       existing && existing.status === "cancelled"
         ? await Delivery.findByIdAndUpdate(
             existing._id,
-            { ...payload, status: "assigned", dispatchDate: null, completedAt: null },
+            { ...payload, dispatchDate: null, completedAt: null, distanceKm: 0, cancelReason: "", cancelNote: "" },
             { new: true }
           )
         : await Delivery.create(payload);
-
-    // (optional) keep: // await Order.findByIdAndUpdate(orderId, { deliveryAssigned: true });
 
     res.json({ data: created });
   } catch (e) {
@@ -76,8 +82,8 @@ exports.createForOrder = async (req, res) => {
   }
 };
 
-// GET /api/deliveries
-exports.list = async (req, res) => {
+// ---------- LIST (owner) ----------
+exports.list = async (_req, res) => {
   try {
     const rows = await Delivery.find({})
       .populate({ path: "orderId", populate: { path: "customerId" } })
@@ -88,7 +94,30 @@ exports.list = async (req, res) => {
   }
 };
 
-// GET /api/deliveries/by-order/:orderId
+// ---------- LIST (for the current delivery worker) ----------
+exports.listForMe = async (req, res) => {
+  try {
+    const workerId = await resolveWorkerId(req);
+
+    // IMPORTANT: 403 (forbidden) when signed-in but not mapped to a Worker
+    if (!workerId) {
+      return res
+        .status(403)
+        .json({ message: "Your account is not linked to a Worker (delivery) profile." });
+    }
+
+    const rows = await Delivery.find({ assignedTo: workerId })
+      .populate({ path: "orderId", populate: { path: "customerId" } })
+      .populate("assignedTo")
+      .sort({ createdAt: -1 });
+
+    res.json({ data: rows });
+  } catch (e) {
+    res.status(500).json({ message: e.message });
+  }
+};
+
+// ---------- GET by order ----------
 exports.getByOrder = async (req, res) => {
   try {
     const { orderId } = req.params;
@@ -101,7 +130,7 @@ exports.getByOrder = async (req, res) => {
   }
 };
 
-// GET /api/deliveries/:id
+// ---------- GET one ----------
 exports.getOne = async (req, res) => {
   try {
     const row = await Delivery.findById(req.params.id)
@@ -114,13 +143,13 @@ exports.getOne = async (req, res) => {
   }
 };
 
-// PUT /api/deliveries/:id
+// ---------- UPDATE editable fields (while assigned) ----------
 exports.update = async (req, res) => {
   try {
     const row = await Delivery.findById(req.params.id);
     if (!row) return res.status(404).json({ message: "Not found" });
-    if (row.status !== "assigned") {
-      return res.status(400).json({ message: "Can only edit while status is 'assigned'" });
+    if (!["pending_dispatch","assigned_to_rider"].includes(row.status)) {
+      return res.status(400).json({ message: "Can only edit while status is 'pending_dispatch' or 'assigned_to_rider'" });
     }
 
     const updates = pick(req.body, ["assignedTo", "address", "deliveryDate", "note"]);
@@ -133,21 +162,24 @@ exports.update = async (req, res) => {
   }
 };
 
-// PUT /api/deliveries/:id/status
+// ---------- UPDATE STATUS (rich states) ----------
+const ALLOWED = new Set([
+  "pending_dispatch","assigned_to_rider","dispatched","out_for_delivery",
+  "arriving_soon","at_location","delivered","attempted","delayed","cancelled"
+]);
+
 exports.updateStatus = async (req, res) => {
   try {
     const row = await Delivery.findById(req.params.id);
     if (!row) return res.status(404).json({ message: "Not found" });
 
     const { status } = req.body;
-    if (!["assigned", "in_transit", "delivered", "cancelled"].includes(status)) {
-      return res.status(400).json({ message: "Invalid status" });
-    }
+    if (!ALLOWED.has(status)) return res.status(400).json({ message: "Invalid status" });
 
     const patch = { status };
-    if (status === "in_transit" && !row.dispatchDate) patch.dispatchDate = new Date();
+    if (status === "dispatched" && !row.dispatchDate) patch.dispatchDate = new Date();
     if (status === "delivered" && !row.completedAt) patch.completedAt = new Date();
-    if (status === "assigned") { patch.dispatchDate = null; patch.completedAt = null; }
+    if (status === "assigned_to_rider") { patch.dispatchDate = null; patch.completedAt = null; }
 
     const updated = await Delivery.findByIdAndUpdate(req.params.id, patch, { new: true });
     res.json({ data: updated });
@@ -156,15 +188,60 @@ exports.updateStatus = async (req, res) => {
   }
 };
 
-// DELETE /api/deliveries/:id (or treat as cancel)
+// ---------- COMPLETE (success form) ----------
+exports.complete = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { dispatchDate, completedAt, distanceKm, note } = req.body;
+
+    const set = {
+      status: "delivered",
+      completedAt: completedAt ? new Date(completedAt) : new Date(),
+      note: note || ""
+    };
+    if (dispatchDate) set.dispatchDate = new Date(dispatchDate);
+    if (distanceKm != null) set.distanceKm = Number(distanceKm) || 0;
+
+    const updated = await Delivery.findByIdAndUpdate(id, { $set: set }, { new: true });
+    res.json({ data: updated });
+  } catch (e) {
+    res.status(500).json({ message: e.message });
+  }
+};
+
+// ---------- CANCEL (reasoned) ----------
+exports.cancelWithReason = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { reason, note } = req.body;
+
+    const row = await Delivery.findById(id);
+    if (!row) return res.status(404).json({ message: "Not found" });
+    if (row.status === "delivered") return res.status(400).json({ message: "Already delivered" });
+
+    const updated = await Delivery.findByIdAndUpdate(
+      id,
+      { status: "cancelled", cancelReason: reason || "", cancelNote: note || "" },
+      { new: true }
+    );
+    res.json({ data: updated });
+  } catch (e) {
+    res.status(500).json({ message: e.message });
+  }
+};
+
+// ---------- Legacy cancel (keep) ----------
 exports.cancel = async (req, res) => {
   try {
     const row = await Delivery.findById(req.params.id);
     if (!row) return res.status(404).json({ message: "Not found" });
-    if (row.status === "in_transit" || row.status === "delivered") {
-      return res.status(400).json({ message: "Cannot cancel after start" });
-    }
-    const updated = await Delivery.findByIdAndUpdate(req.params.id, { status: "cancelled" }, { new: true });
+    if (row.status === "delivered") return res.status(400).json({ message: "Already delivered" });
+
+    const updated = await Delivery.findByIdAndUpdate(
+      req.params.id,
+      { status: "cancelled" },
+      { new: true }
+    );
     res.json({ data: updated });
   } catch (e) {
     res.status(500).json({ message: e.message });

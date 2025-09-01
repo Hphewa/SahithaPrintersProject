@@ -3,8 +3,6 @@ const Task   = require("../Model/Task");
 const Worker = require("../Model/Worker");
 const Order  = require("../Model/Order");
 const Quotation = require("../Model/Quotation");
-const RawMaterial = require("../Model/RawMaterial");
-const TaskMaterialUsage = require("../Model/TaskMaterialUsage");
 
 const ACTIVE = new Set(["assigned", "in_progress", "blocked"]);
 const ROLE_BY_PHASE = { designing: "designer", printing: "worker", delivery: "delivery" };
@@ -128,13 +126,23 @@ exports.createForOrder = async (req, res) => {
       }
     }
 
-    if (type === "delivery") {
-      if (order.status !== "ready") {
-        return res.status(400).json({ message: "You can assign Delivery only after the order is READY." });
-      }
-      const existsDelivery = await Task.findOne({ orderId, type: "delivery" }).lean();
-      if (existsDelivery) return res.status(409).json({ message: "Delivery task already exists for this order." });
-    }
+   if (type === "delivery") {
+  // ✅ allow assigning delivery ONLY when the order is completed AND delivery mode is 'delivery'
+  const mode = (order.deliveryMode || order.delivery_mode || "").toLowerCase();
+  const okStatus = String(order.status || "").toLowerCase() === "completed";
+  const okMode   = mode === "delivery";
+
+  if (!okStatus || !okMode) {
+    return res
+      .status(400)
+      .json({ message: "Delivery can only be assigned when the order is COMPLETED and delivery mode is 'delivery'." });
+  }
+
+  const existsDelivery = await Task.findOne({ orderId, type: "delivery" }).lean();
+  if (existsDelivery) {
+    return res.status(409).json({ message: "Delivery task already exists for this order." });
+  }
+}
 
     // due date validation: today .. needDate (for designing/printing)
     const due = new Date(dueDate);
@@ -273,14 +281,13 @@ exports.remove = async (req, res) => {
 
 // resolve workerId of the logged-in person
 async function resolveWorkerId(req) {
-  // depending on your auth middleware you may have different shapes
   const personId = req.user?.personId || req.user?.id || req.user?._id;
   if (!personId) return null;
   const w = await Worker.findOne({ person_id: personId });
   return w?._id || null;
 }
 
-// GET /api/tasks/for-me?type=designing|printing&status=... (status optional)
+// GET /api/tasks/for-me?type=designing|printing&status=...
 exports.listForMe = async (req, res) => {
   try {
     const workerId = await resolveWorkerId(req);
@@ -308,73 +315,12 @@ exports.listForMe = async (req, res) => {
       const ap = priorityOrder[a.priority] ?? 9;
       const bp = priorityOrder[b.priority] ?? 9;
       if (ap !== bp) return ap - bp;
-      // earliest due date first
       const ad = a.dueDate ? new Date(a.dueDate).getTime() : Infinity;
       const bd = b.dueDate ? new Date(b.dueDate).getTime() : Infinity;
       return ad - bd;
     });
 
     res.json({ data: rows });
-  } catch (e) {
-    res.status(500).json({ message: e.message });
-  }
-};
-
-// POST /api/tasks/:taskId/usage  { items:[{materialId, quantity}], note }
-exports.saveMaterialUsage = async (req, res) => {
-  try {
-    const workerId = await resolveWorkerId(req);
-    if (!workerId) return res.status(401).json({ message: "Worker not found for current user" });
-
-    const { taskId } = req.params;
-    const task = await Task.findById(taskId);
-    if (!task) return res.status(404).json({ message: "Task not found" });
-    if (task.type !== "printing") return res.status(400).json({ message: "Material usage only for printing tasks" });
-
-    const order = await Order.findById(task.orderId);
-    if (!order) return res.status(404).json({ message: "Order not found" });
-
-    // enrich snapshot fields for items (name/unit)
-    const items = Array.isArray(req.body.items) ? req.body.items : [];
-    const enriched = [];
-    for (const it of items) {
-      const rm = await RawMaterial.findById(it.materialId);
-      if (!rm) continue;
-      enriched.push({
-        materialId: rm._id,
-        name: rm.name || rm.materialName || "Material",
-        unit: rm.unit || "",
-        quantity: Number(it.quantity) || 0,
-      });
-    }
-
-    const payload = {
-      taskId: task._id,
-      orderId: order._id,
-      items: enriched,
-      note: req.body.note || "",
-      createdBy: workerId,
-    };
-
-    const saved = await TaskMaterialUsage.findOneAndUpdate(
-      { taskId: task._id },
-      payload,
-      { upsert: true, new: true }
-    );
-
-    res.json({ data: saved });
-  } catch (e) {
-    res.status(500).json({ message: e.message });
-  }
-};
-
-// GET /api/tasks/:taskId/usage
-exports.getMaterialUsage = async (req, res) => {
-  try {
-    const row = await TaskMaterialUsage.findOne({ taskId: req.params.taskId })
-      .populate("items.materialId")
-      .populate("createdBy");
-    res.json({ data: row });
   } catch (e) {
     res.status(500).json({ message: e.message });
   }

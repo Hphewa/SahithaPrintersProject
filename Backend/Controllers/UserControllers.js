@@ -758,3 +758,29 @@ exports.listSupplierMaterials = async (req, res) => {
     res.json({ items: links });
   } catch (err) { res.status(500).json({ message: err.message }); }
 };
+
+
+// Get single customer profile by person_id
+exports.getCustomerByPerson = async (req, res) => {
+  try {
+    // customers can only read their own personId
+    const me = req.user?._id;
+    if (me && (req.user?.role === "customer" || (req.user?.roles||[]).includes("customer"))) {
+      if (String(me) !== String(req.params.personId)) {
+        return res.status(403).json({ message: "Forbidden" });
+      }
+    }
+
+    const item = await Customer.findOne({ person_id: req.params.personId })
+      .populate("person_id", "usermail status")
+      .lean();
+    if (!item) return res.status(404).json({ message: "Customer not found" });
+    res.json(item);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+
+
+

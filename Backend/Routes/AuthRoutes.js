@@ -3,7 +3,7 @@ const express = require("express");
 const router = express.Router();
 
 const auth = require("../middleware/auth");
-const { requireRole } = require("../middleware/requireRole");
+const requireRole = require("../middleware/requireRole"); // <-- default export
 
 // Shared multer instance you already have (e.g., for supplier docs)
 const upload = require("../middleware/upload");
@@ -29,22 +29,31 @@ const workerStorage = multer.diskStorage({
 });
 
 // NOTE: different variable name to avoid redeclaration
-const workerUpload = multer({ storage: workerStorage, limits: { fileSize: 5 * 1024 * 1024 } });
+const workerUpload = multer({
+  storage: workerStorage,
+  limits: { fileSize: 5 * 1024 * 1024 },
+});
 
 // -------------------- Public / Basic registrations --------------------
 router.post("/register/customer", AuthController.registerCustomer);
 
-// First worker registration route (kept as you had it, just using workerUpload)
-router.post("/register/worker", workerUpload.single("profile_image"), AuthController.registerWorker);
-
-router.post("/register/admin", AuthController.registerAdmin);
-router.post("/register/supplier", AuthController.registerSupplier);
-
 // -------------------- Privileged registrations --------------------
-router.post("/register/worker", auth, requireRole("owner"), AuthController.registerWorker);
-router.post("/register/admin", auth, requireRole("admin"), AuthController.registerAdmin);
+// (Do auth/role check BEFORE multer to avoid saving files for unauthorized users)
+router.post(
+  "/register/worker",
+  auth,
+  requireRole("owner"),
+  workerUpload.single("profile_image"),
+  AuthController.registerWorker
+);
 
-// Supplier registration WITH file upload (uses your shared `upload` middleware)
+router.post(
+  "/register/admin",
+  auth,
+  requireRole("admin"),
+  AuthController.registerAdmin
+);
+
 router.post(
   "/register/supplier",
   auth,

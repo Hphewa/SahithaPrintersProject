@@ -10,17 +10,17 @@ const WorkerSchema = new Schema(
     address:      String,
     nic:          String,
 
-    // kept for compatibility with your UI (if it still sends this)
     image_url:    String,
 
-    // === NEW ===
-    task_count:        { type: Number, default: 0, min: 0 },
-    profile_image_path: String, // e.g. "/uploads/workers/1693389012345-12345.jpg"
+    // ✅ counters used by TaskController.incWorker()
+    task_count:            { type: Number, default: 0, min: 0 },
+    task_count_active:     { type: Number, default: 0, min: 0 },
+    task_count_completed:  { type: Number, default: 0, min: 0 },
+
+    profile_image_path: String,
   },
   { timestamps: true }
-  
 );
-
 
 WorkerSchema.index({ worker_role: 1 });
 module.exports = model("Worker", WorkerSchema);

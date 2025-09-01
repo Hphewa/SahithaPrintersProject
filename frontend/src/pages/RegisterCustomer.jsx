@@ -1,3 +1,4 @@
+// src/pages/RegisterCustomer.jsx
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "../services/api";
@@ -10,7 +11,7 @@ export default function RegisterCustomer() {
     last_name: "",
     email: "",
     password: "",
-    phone_number: ""
+    phone_number: "",
   });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -22,11 +23,26 @@ export default function RegisterCustomer() {
     setForm((s) => ({ ...s, [name]: value }));
   };
 
+  const persistAndRedirect = (user, token) => {
+    // Persist token for axios interceptor
+    localStorage.setItem("sp_token", token);
+    localStorage.setItem("token", token); // optional legacy
+    // Persist user payload
+    localStorage.setItem("sp_user", JSON.stringify(user));
+    // Clear cached customerId for this new account
+    localStorage.removeItem("customerId");
+    // Update auth context and go
+    login(user);
+    navigate(pathForRole(user.primary, user.roles), { replace: true });
+  };
+
   const onSubmit = async (e) => {
     e.preventDefault();
     setErr("");
     setBusy(true);
+
     try {
+      // NOTE: keep as "/auth/register/customer" if backend mounts there.
       const { data } = await api.post("/auth/register/customer", {
         email: form.email,
         password: form.password,
@@ -35,16 +51,32 @@ export default function RegisterCustomer() {
         phone_number: form.phone_number,
       });
 
-      // Auto-login using the returned user object, then redirect by role
-      if (data?.user) {
-        login(data.user);
-        const dest = pathForRole(data.user.primary, data.user.roles);
-        navigate(dest, { replace: true });
+      // If register already returns { user, token }, use it
+      if (data?.user && (data.token || data.accessToken || data.jwt)) {
+        const token = data.token || data.accessToken || data.jwt;
+        persistAndRedirect(data.user, token);
         return;
       }
 
-      // If backend ever stops returning 'user', fallback to login screen
-      navigate("/login", { replace: true });
+      // Otherwise, immediately log in to obtain a token
+      const { data: l } = await api.post("/auth/login", {
+        email: form.email,
+        password: form.password,
+      });
+
+      if (!l?.user) {
+        navigate("/login", { replace: true });
+        return;
+      }
+
+      const token = l.token || l.accessToken || l.jwt;
+      if (!token) {
+        // worst case fallback
+        navigate("/login", { replace: true });
+        return;
+      }
+
+      persistAndRedirect(l.user, token);
     } catch (e2) {
       setErr(e2?.response?.data?.message || e2.message);
     } finally {

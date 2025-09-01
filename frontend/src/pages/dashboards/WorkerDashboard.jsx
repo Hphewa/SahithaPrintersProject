@@ -3,9 +3,12 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { listMyTasks, getCurrentUser } from "../../services/api";
 
-function StatCard({ title, value, hint="", onClick }) {
+function StatCard({ title, value, hint = "", onClick }) {
   return (
-    <div className="card bg-base-100 border hover:shadow-md transition cursor-pointer" onClick={onClick}>
+    <div
+      className="card bg-base-100 border hover:shadow-md transition cursor-pointer"
+      onClick={onClick}
+    >
       <div className="card-body">
         <div className="text-sm opacity-70">{title}</div>
         <div className="text-3xl font-semibold">{value}</div>
@@ -16,29 +19,39 @@ function StatCard({ title, value, hint="", onClick }) {
 }
 
 export default function WorkerDashboard() {
-  const navigate = useNavigate();               // <— use the hook
+  const navigate = useNavigate();
   const user = getCurrentUser();
-  const role = user?.worker_role || "worker";
+
+  const [phase, setPhase] = useState("printing"); // designing|printing (derived from data)
   const [counts, setCounts] = useState({ active: 0, today: 0, blocked: 0 });
 
   useEffect(() => {
     (async () => {
-      const type = role === "designer" ? "designing" : "printing";
-      const list = await listMyTasks({ type });
+      const list = await listMyTasks(); // ← no type filter
+      const hasDesign = list.some(t => t.type === "designing");
+      const hasPrint  = list.some(t => t.type === "printing");
+      const inferred = hasDesign && !hasPrint ? "designing" : hasPrint ? "printing" : "designing";
+      setPhase(inferred);
+
       const todayStr = new Date().toDateString();
+      const mine = list.filter(t => t.type === inferred);
+
       setCounts({
-        active: list.filter(t => !["done","cancelled"].includes(t.status)).length,
-        blocked: list.filter(t => t.status === "blocked").length,
-        today:   list.filter(t => (new Date(t.dueDate).toDateString() === todayStr)).length,
+        active:  mine.filter(t => !["done", "cancelled"].includes(t.status)).length,
+        blocked: mine.filter(t => t.status === "blocked").length,
+        today:   mine.filter(t => (new Date(t.dueDate).toDateString() === todayStr)).length,
       });
     })();
-  }, [role]);
+  }, []);
 
-  const goTasks = () => navigate("/work/tasks"); // <— consistent path
+  const goTasks = () => navigate("/work/tasks");
+
+  const heading = phase === "designing" ? "Designing Tasks" : "Printing Tasks";
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
-      <h2 className="text-xl font-semibold mb-4">{role === "designer" ? "Designing Tasks" : "Printing Tasks"}</h2>
+      <h2 className="text-xl font-semibold mb-4">{heading}</h2>
+
       <div className="grid md:grid-cols-3 gap-4">
         <StatCard title="Active"  value={counts.active}  hint="tasks in progress or queued" onClick={goTasks} />
         <StatCard title="Due today" value={counts.today} hint="due by end of day" onClick={goTasks} />
@@ -50,6 +63,8 @@ export default function WorkerDashboard() {
           View my tasks
         </button>
       </div>
+
+      
     </div>
   );
 }

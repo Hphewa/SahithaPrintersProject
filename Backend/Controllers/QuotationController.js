@@ -1,22 +1,42 @@
-// Backend/Controllers/QuotationController.js  (CommonJS)
+// Backend/Controllers/QuotationController.js
 
-const Quotation   = require("../Model/Quotation");
-const Product     = require("../Model/Product");
-const ProductPaper= require("../Model/ProductPaper");
-const ProductSize = require("../Model/ProductSize");
-const Customer    = require("../Model/Customer");
+const Quotation    = require("../Model/Quotation");
+const Product      = require("../Model/Product");
+const ProductPaper = require("../Model/ProductPaper");
+const ProductSize  = require("../Model/ProductSize");
+const Customer     = require("../Model/Customer");
 
-// at top
 const path = require("path");
-const fs = require("fs");
+const fs   = require("fs");
 
-// POST /api/quotations
+/* ---------------- helpers: token → customerId ---------------- */
+function isCustomer(req) {
+  const role = req.user?.role;
+  const roles = req.user?.roles || [];
+  return role === "customer" || roles.includes("customer");
+}
+
+async function customerIdFromToken(req) {
+  const personId = req.user?._id;
+  if (!personId) return null;
+  const c = await Customer.findOne({ person_id: personId }).select("_id").lean();
+  return c?._id || null;
+}
+
+/* ---------------- POST /api/quotations ---------------- */
 async function create(req, res) {
   try {
-    const {
+    let {
       customerId, productId, quantity,
       paperTypeId, sizeId, colorMode, sides, needDate, comments,
     } = req.body;
+
+    // If caller is a customer, override customerId from token (ignore body)
+    if (isCustomer(req)) {
+      const tokCid = await customerIdFromToken(req);
+      if (!tokCid) return res.status(403).json({ message: "No customer profile for this account." });
+      customerId = tokCid;
+    }
 
     if (!customerId || !productId || !quantity) {
       return res.status(400).json({ message: "customerId, productId and quantity are required." });
@@ -61,7 +81,7 @@ async function create(req, res) {
   }
 }
 
-// GET /api/quotations  (?page=&limit=&status=)
+/* ---------------- GET /api/quotations ---------------- */
 async function getAll(req, res) {
   try {
     const page  = Number(req.query.page || 1);
@@ -70,6 +90,13 @@ async function getAll(req, res) {
 
     const where = {};
     if (status) where.status = status;
+
+    // Customers can only see their own
+    if (isCustomer(req)) {
+      const tokCid = await customerIdFromToken(req);
+      if (!tokCid) return res.status(403).json({ message: "No customer profile for this account." });
+      where.customerId = tokCid;
+    }
 
     const rows = await Quotation.find(where)
       .sort({ createdAt: -1 })
@@ -86,7 +113,7 @@ async function getAll(req, res) {
   }
 }
 
-// GET /api/quotations/:id
+/* ---------------- GET /api/quotations/:id ---------------- */
 async function getOne(req, res) {
   try {
     const q = await Quotation.findById(req.params.id)
@@ -96,6 +123,15 @@ async function getOne(req, res) {
       .populate("customerId", "first_name last_name name email phone_number");
 
     if (!q) return res.status(404).json({ message: "Not found" });
+
+    // Ownership guard for customers
+    if (isCustomer(req)) {
+      const tokCid = await customerIdFromToken(req);
+      if (!tokCid || String(q.customerId?._id || q.customerId) !== String(tokCid)) {
+        return res.status(403).json({ message: "Forbidden" });
+      }
+    }
+
     res.json({ data: q });
   } catch (e) {
     console.error(e);
@@ -103,10 +139,18 @@ async function getOne(req, res) {
   }
 }
 
-// GET /api/quotations/by-customer/:customerId
+/* ---------------- GET /api/quotations/by-customer/:customerId ---------------- */
 async function byCustomer(req, res) {
   try {
-    const { customerId } = req.params;
+    let { customerId } = req.params;
+
+    // If caller is a customer, ignore the path param and force to own id
+    if (isCustomer(req)) {
+      const tokCid = await customerIdFromToken(req);
+      if (!tokCid) return res.status(403).json({ message: "No customer profile for this account." });
+      customerId = tokCid;
+    }
+
     const rows = await Quotation.find({ customerId })
       .sort({ createdAt: -1 })
       .populate("productId",  "productName")
@@ -119,7 +163,7 @@ async function byCustomer(req, res) {
   }
 }
 
-// PUT /api/quotations/:id/price
+/* ---------------- PUT /api/quotations/:id/price ---------------- */
 async function setPrice(req, res) {
   try {
     const { id } = req.params;
@@ -140,7 +184,7 @@ async function setPrice(req, res) {
   }
 }
 
-// PUT /api/quotations/:id/status
+/* ---------------- PUT /api/quotations/:id/status ---------------- */
 async function updateStatus(req, res) {
   try {
     const { id } = req.params;
@@ -149,6 +193,7 @@ async function updateStatus(req, res) {
     const q = await Quotation.findById(id);
     if (!q) return res.status(404).json({ message: "Quotation not found." });
 
+    // (Managers/owner control this; customers cannot flip here)
     q.status = status;
     await q.save();
 
@@ -159,8 +204,7 @@ async function updateStatus(req, res) {
   }
 }
 
-
-// PUT /api/quotations/:id   (customer edits)
+/* ---------------- PUT /api/quotations/:id  (customer edits) ---------------- */
 async function updateCustomer(req, res) {
   try {
     const { id } = req.params;
@@ -170,10 +214,12 @@ async function updateCustomer(req, res) {
       return res.status(400).json({ message: "Only pending quotations can be edited." });
     }
 
-    // (optional) basic ownership guard if client sends their customerId
-    const requesterCustomerId = req.body.customerId;
-    if (requesterCustomerId && String(q.customerId) !== String(requesterCustomerId)) {
-      return res.status(403).json({ message: "You cannot edit this quotation." });
+    // Strong ownership check for customers
+    if (isCustomer(req)) {
+      const tokCid = await customerIdFromToken(req);
+      if (!tokCid || String(q.customerId) !== String(tokCid)) {
+        return res.status(403).json({ message: "You cannot edit this quotation." });
+      }
     }
 
     const { quantity, colorMode, sides, needDate, comments, paperTypeId, sizeId } = req.body;
@@ -186,23 +232,23 @@ async function updateCustomer(req, res) {
     if (paperTypeId) q.paperTypeId = paperTypeId;
     if (sizeId) q.sizeId = sizeId;
 
-    // handle optional file replacement
+    // optional file replacement
     if (req.file) {
       const newUrl = `/uploads/designs/${req.file.filename}`;
       if (q.designFileUrl) {
         try {
           const oldFsPath = path.join(__dirname, "..", q.designFileUrl.replace(/^\//, ""));
           fs.unlinkSync(oldFsPath);
-        } catch (_) {} // ignore if already missing
+        } catch (_) {}
       }
       q.designFileUrl = newUrl;
     }
 
     await q.save();
     await q.populate([
-      { path: "productId", select: "productName" },
-      { path: "paperTypeId", select: "paperType paperPrice" },
-      { path: "sizeId", select: "size" },
+      { path: "productId",  select: "productName" },
+      { path: "paperTypeId",select: "paperType paperPrice" },
+      { path: "sizeId",     select: "size" },
     ]);
 
     res.json({ message: "Quotation updated", data: q });
@@ -212,9 +258,20 @@ async function updateCustomer(req, res) {
   }
 }
 
-// DELETE /api/quotations/:id
+/* ---------------- DELETE /api/quotations/:id ---------------- */
 async function remove(req, res) {
   try {
+    const q = await Quotation.findById(req.params.id).lean();
+    if (!q) return res.status(404).json({ message: "Quotation not found" });
+
+    // customers can only delete their own quotation
+    if (isCustomer(req)) {
+      const tokCid = await customerIdFromToken(req);
+      if (!tokCid || String(q.customerId) !== String(tokCid)) {
+        return res.status(403).json({ message: "Forbidden" });
+      }
+    }
+
     const out = await Quotation.deleteOne({ _id: req.params.id });
     res.json({ message: "Deleted", deleted: out.deletedCount || 0 });
   } catch (e) {
@@ -231,5 +288,5 @@ module.exports = {
   setPrice,
   updateStatus,
   remove,
-   updateCustomer,
+  updateCustomer,
 };

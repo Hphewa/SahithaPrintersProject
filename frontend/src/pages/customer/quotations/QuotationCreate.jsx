@@ -5,7 +5,7 @@ import {
   fetchProduct,
   fetchProductForCustomer,
   createQuotation,
-  getCurrentCustomerId,
+  getCurrentCustomerIdStrict, // ⬅️ use strict resolver
 } from "../../../services/api";
 
 function useQuery() {
@@ -23,8 +23,10 @@ export default function QuotationCreate() {
   useEffect(() => {
     (async () => {
       try {
-        const id = await getCurrentCustomerId();
+        const id = await getCurrentCustomerIdStrict();
         setCustomerId(id);
+      } catch {
+        setCustomerId(null);
       } finally {
         setIdLoading(false);
       }
@@ -63,7 +65,7 @@ export default function QuotationCreate() {
     })();
   }, []);
 
-  // When product changes, load paper/size options (admin detail endpoint that returns papers/sizes)
+  // When product changes, load paper/size options
   useEffect(() => {
     if (!productId) {
       setPapers([]);
@@ -74,13 +76,11 @@ export default function QuotationCreate() {
     }
     (async () => {
       try {
-        // 1) Options from admin/detail endpoint (your existing code path)
         const { papers, sizes } = await fetchProduct(productId);
         setPapers(papers || []);
         setSizes(sizes || []);
         setForm((f) => ({ ...f, paperTypeId: "", sizeId: "" }));
 
-        // 2) Public product (for image/name display)
         const pub = await fetchProductForCustomer(productId);
         setSelectedPublic(pub);
       } catch (e) {
@@ -138,7 +138,6 @@ export default function QuotationCreate() {
         </div>
       ) : (
         <form onSubmit={onSubmit} className="space-y-4">
-          {/* Selected product summary (if coming from Home/ProductPublic) */}
           {productId && selectedPublic && (
             <div className="rounded-2xl border border-gray-200 bg-white p-4">
               <div className="flex items-start gap-4">

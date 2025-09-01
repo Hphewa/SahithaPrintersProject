@@ -10,6 +10,7 @@ const api = axios.create({
   baseURL: API_BASE,
   // headers: { "Content-Type": "application/json" },
 });
+
 // after creating the axios instance `api = axios.create(...)`
 api.interceptors.request.use((config) => {
   // adjust key to whatever you store – token, sp_token, etc.
@@ -18,6 +19,25 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+/* NEW: auto-logout on 401 (expired/invalid token) */
+api.interceptors.response.use(
+  (resp) => resp,
+  (error) => {
+    const status = error?.response?.status;
+    if (status === 401) {
+      try {
+        localStorage.removeItem("sp_token");
+        localStorage.removeItem("token");
+        localStorage.removeItem("sp_user");
+        localStorage.removeItem("customerId");
+      } catch {}
+      if (window.location.pathname !== "/login") {
+        window.location.assign("/login");
+      }
+    }
+    return Promise.reject(error);
+  }
+);
 
 export default api;
 
@@ -62,6 +82,33 @@ export async function getCurrentCustomerId() {
     null;
 
   if (id) localStorage.setItem("customerId", id);
+  return id;
+}
+
+/* NEW: clear all session keys (use from a Logout button/menu) */
+export function logout() {
+  try {
+    localStorage.removeItem("sp_token");
+    localStorage.removeItem("token");
+    localStorage.removeItem("sp_user");
+    localStorage.removeItem("customerId");
+  } catch {}
+}
+
+/* NEW: strict resolver for pages that REQUIRE a customer id */
+export async function getCurrentCustomerIdStrict() {
+  const id = await getCurrentCustomerId();
+  if (!id) {
+    const u = getCurrentUser();
+    const msg = !u
+      ? "Please sign in."
+      : (u.primary || "").toLowerCase() !== "customer"
+      ? "Please sign in with a customer account."
+      : "We couldn’t find your customer profile.";
+    const err = new Error(msg);
+    err.code = "NO_CUSTOMER_ID";
+    throw err;
+  }
   return id;
 }
 
@@ -491,6 +538,12 @@ export async function listDeliveries() {
   return data?.data || [];
 }
 
+// list mine (delivery person’s dashboard)
+export async function listMyDeliveries() {
+  const { data } = await api.get(`/api/deliveries/for-me`);
+  return data?.data || [];
+}
+
 // get single
 export async function getDelivery(id) {
   const { data } = await api.get(`/api/deliveries/${id}`);
@@ -503,22 +556,36 @@ export async function getDeliveryByOrder(orderId) {
   return data?.data || null;
 }
 
-// update editable fields (while assigned)
+// update editable fields (while assigned/pending)
 export async function updateDelivery(id, payload) {
   const { data } = await api.put(`/api/deliveries/${id}`, payload);
   return data?.data || data;
 }
 
-// change status
+// change status (rich)
 export async function updateDeliveryStatus(id, status) {
   const { data } = await api.put(`/api/deliveries/${id}/status`, { status });
   return data?.data || data;
 }
 
+// success form — delivered
+export async function completeDelivery(id, payload) {
+  const { data } = await api.put(`/api/deliveries/${id}/complete`, payload);
+  return data?.data || data;
+}
+
+// cancel with reason
+export async function cancelDeliveryWithReason(id, { reason, note }) {
+  const { data } = await api.put(`/api/deliveries/${id}/cancel`, { reason, note });
+  return data?.data || data;
+}
+
+// legacy cancel (kept for owner page)
 export async function cancelDelivery(id) {
   const { data } = await api.delete(`/api/deliveries/${id}`);
   return data?.data || data;
 }
+
 
 
 // ----------------------------------------------------------------------------
@@ -580,5 +647,3 @@ export async function deleteSupplyOrder(id) {
   const { data } = await api.delete(`/api/supply-orders/${id}`);
   return data.ok ? 1 : 0;
 }
-
-

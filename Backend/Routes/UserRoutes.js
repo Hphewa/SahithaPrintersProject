@@ -2,7 +2,8 @@
 const express = require("express");
 const router = express.Router();
 const U = require("../Controllers/UserControllers");
-
+const auth = require("../middleware/auth");
+const requireRole = require("../middleware/requireRole"); // <-- default export
 // Shared multer from middleware (you already use this for supplier docs)
 const upload = require("../middleware/upload");
 
@@ -65,18 +66,21 @@ router.delete("/workers/:id", U.deleteWorker);
 router.delete("/admins/:id", U.deleteAdmin);
 router.delete("/suppliers/:id", U.deleteSupplier);
 
-// By-person helpers for Customer profile
-router.get("/customers/by-person/:personId", U.getCustomerByPerson);
-router.put("/customers/by-person/:personId", U.updateCustomerByPerson);
+// ===== By-person helpers (secured) =====
+// Customer profile (must be logged in as customer)
+router.get("/customers/by-person/:personId", auth, requireRole("customer"), U.getCustomerByPerson);
+router.put("/customers/by-person/:personId", auth, requireRole("customer"), U.updateCustomerByPerson);
 
-// profile by logged-in person's id
-router.get("/workers/by-person/:personId", U.getWorkerByPerson);
-router.put("/workers/by-person/:personId", U.updateWorkerByPerson);
+// Worker profile (must be logged in as worker)
+router.get("/workers/by-person/:personId", auth, requireRole("worker"), U.getWorkerByPerson);
+router.put("/workers/by-person/:personId", auth, requireRole("worker"), U.updateWorkerByPerson);
 
-router.get("/suppliers/by-person/:personId", U.getSupplierByPerson);
-router.put("/suppliers/by-person/:personId", U.updateSupplierByPerson);
+// Supplier profile (must be logged in as supplier)
+router.get("/suppliers/by-person/:personId", auth, requireRole("supplier"), U.getSupplierByPerson);
+router.put("/suppliers/by-person/:personId", auth, requireRole("supplier"), U.updateSupplierByPerson);
 
-router.get("/admins/by-person/:personId", U.getAdminByPerson);
-router.put("/admins/by-person/:personId", U.updateAdminByPerson);
+// Admin profile (must be logged in as admin)
+router.get("/admins/by-person/:personId", auth, requireRole("admin"), U.getAdminByPerson);
+router.put("/admins/by-person/:personId", auth, requireRole("admin"), U.updateAdminByPerson);
 
 module.exports = router;

@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
-
+// at the top
+import CompletedOrdersCard from "../owner/widgets/CompletedOrdersCard";
 export default function OwnerHome() {
   return (
     <div className="max-w-4xl mx-auto px-4 py-8">
@@ -22,6 +23,7 @@ export default function OwnerHome() {
             <div className="text-sm opacity-70">Manage assigned deliveries</div>
           </div>
         </Link>
+         <CompletedOrdersCard />   {/* <= new card */}
       </div>
     </div>
   );
