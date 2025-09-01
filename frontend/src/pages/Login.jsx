@@ -1,13 +1,14 @@
 // src/pages/Login.jsx
 import { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, Link,useLocation } from "react-router-dom";
 import api from "../services/api";
 import { useAuth } from "../context/AuthContext";
-import { pathForRole } from "../app/redirectByRole";
+import { pathForRole, canonicalRole } from "../app/redirectByRole";
 
 export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -27,7 +28,19 @@ export default function Login() {
         localStorage.setItem("sp_user", JSON.stringify(data.user));
         login(data.user);
         // use robust path resolver (handles 'OrderManager', 'order manager', etc.)
-        navigate(pathForRole(data.user.primary, data.user.roles), { replace: true });
+        const from = location.state?.from || "";
+      const primary = canonicalRole(data.user.primary);
+
+     if (from) {
+        // Example: /customer/quotations/new?productId=6655... (prefilled)
+         navigate(from, { replace: true });
+      } else if (primary === "customer") {
+        // Customers land on Home (where we show the quick actions)
+        navigate("/", { replace: true });
+       } else {
+         // Everyone else → their dashboard
+         navigate(pathForRole(primary, data.user.roles), { replace: true });
+       }
       } else {
         setErr("Unexpected response from server.");
       }

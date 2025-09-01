@@ -5,6 +5,7 @@ const cors = require("cors");
 const path = require("path");
 
 // Routes
+
 const productRoutes   = require("./Routes/ProductRoutes");
 const quotationRoutes = require("./Routes/QuotationRoutes");
 const orderRoutes = require("./Routes/OrderRoutes");
@@ -14,12 +15,10 @@ const userRoutes      = require("./Routes/UserRoutes");
 const rawMaterialRoutes = require("./Routes/RawMaterialRoutes");
 const taskRoutes = require("./Routes/TaskRoutes"); // <-- ADD
 const DeliveryRoutes = require("./Routes/DeliveryRoutes");
+const supplyOrderRoutes  = require("./Routes/SupplyOrderRoutes");
+
 
 const app = express();
-
-/* ---------------------- DB CREDENTIALS ------------------------ */
-const DB_USERNAME = "hphewa2";
-const DB_PASSWORD = "UNsCECZPII5SQ4St";
 
 /* ------------------------- MIDDLEWARE ------------------------- */
 app.use(cors());
@@ -30,22 +29,24 @@ app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
 /* --------------------------- ROUTES --------------------------- */
 app.get("/", (_req, res) => res.send("API running (public test mode)"));
-
-app.use("/auth", authRoutes);             // ✅ login/register
-app.use("/api/users", userRoutes);        // ✅ persons/customers/... endpoints
-
+app.use("/auth", authRoutes);
+app.use("/api/users", userRoutes);
 app.use("/api/products", productRoutes);
 app.use("/api/quotations", quotationRoutes);
-
 app.use("/api/orders", orderRoutes);
 app.use("/api/rawmaterials", rawMaterialRoutes);
+
 app.use("/api/tasks", taskRoutes); // <-- ADD
 
 app.use("/api/deliveries", DeliveryRoutes);
 
+app.use("/api/supply-orders", supplyOrderRoutes);
 
 
 /* ---------------------- DB CONNECTION ------------------------- */
+const DB_USERNAME = "hphewa2";
+const DB_PASSWORD = "UNsCECZPII5SQ4St";
+
 const MONGO_URI =
   `mongodb+srv://${DB_USERNAME}:${DB_PASSWORD}` +
   "@cluster0.iafbgle.mongodb.net/SahithaPrintersDB?retryWrites=true&w=majority&appName=Cluster0";

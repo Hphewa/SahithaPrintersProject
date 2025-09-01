@@ -1,13 +1,19 @@
 // frontend/src/pages/inventory/RawMaterialsList.jsx
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { listRawMaterials, deleteRawMaterial } from "../../services/api"; // 👈 add delete
+
+import { listRawMaterials, deleteRawMaterial } from "../../services/api"; 
+
+
 
 export default function RawMaterialsList() {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState("");
-  const [deletingId, setDeletingId] = useState("");  // 👈 optional UI state
+
+  const [deletingId, setDeletingId] = useState("");  
+
+
 
   useEffect(() => {
     (async () => {
@@ -87,7 +93,7 @@ export default function RawMaterialsList() {
                 <th className="px-3 py-2">Reorder</th>
                 <th className="px-3 py-2">Brand</th>
                 <th className="px-3 py-2">Status</th>
-                <th className="px-3 py-2 w-36">Actions</th>
+                <th className="px-3 py-2 w-48">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -113,13 +119,26 @@ export default function RawMaterialsList() {
                         </span>
                       )}
                     </td>
-                    <td className="px-3 py-2 flex gap-3">
+                    <td className="px-3 py-2 flex gap-3 items-center">
                       <Link
                         to={`/inventory/raw-materials/${r._id}`}
                         className="text-blue-600 hover:underline"
                       >
                         Edit
                       </Link>
+
+                      {/* Place order: enabled only when low */}
+                      {low ? (
+                        <Link
+                          to={`/inventory/supply-orders/new?material=${r._id}`}
+                          className="text-emerald-700 hover:underline"
+                        >
+                          Place order
+                        </Link>
+                      ) : (
+                        <span className="text-gray-400 select-none">Place order</span>
+                      )}
+
                       <button
                         className="text-red-600 hover:underline disabled:opacity-50"
                         disabled={deletingId === r._id}

@@ -3,7 +3,7 @@ import { useNavigate, Link } from "react-router-dom";
 import { createRawMaterial } from "../../services/api";
 
 const CATEGORY = ["Paper", "Board", "Ink", "Finishing Materials", "Other"];
-const UOM = ["Sheets", "Reams", "Liters", "Milliliters", "Kilograms", "Packs", "Rolls"];
+const UOM = ["Sheets", "Reams", "Liters", "Milliliters", "Can", "Packs", "Rolls"];
 
 export default function RawMaterialCreate() {
   const navigate = useNavigate();

@@ -371,6 +371,7 @@ export async function verifyOrderPayment(id, { kind, verified }) {
   return data.data || data;
 }
 
+
 /* =========================
  * Owner: Confirm Orders + Tasks
  * ========================= */
@@ -441,6 +442,37 @@ export async function markOrderReady(orderId) {
   return data?.data || data;
 }
 
+/* =========================
+ * PRODUCTS (AXIOS ONLY)
+ * ========================= */
+
+
+// List products (paged)
+export async function getProducts({ page = 1, limit = 20 } = {}) {
+  const { data } = await api.get(`/api/products`, { params: { page, limit } });
+  return data; // { page, limit, total, pages, items }
+}
+
+// Get single product (with papers/sizes/images)
+export async function getProduct(id) {
+  const { data } = await api.get(`/api/products/${id}`);
+  return data; // { product, papers, sizes, images }
+}
+
+// Update product (and optionally replace child arrays)
+export async function updateProduct(id, body) {
+  const { data } = await api.put(`/api/products/${id}`, body);
+  return data;
+}
+
+// Delete product (and children)
+export async function deleteProduct(id) {
+  const { data } = await api.delete(`/api/products/${id}`);
+  return data;
+
+}
+
+
 
 
 /* =========================
@@ -505,3 +537,48 @@ export async function getTaskUsage(taskId) {
   const { data } = await api.get(`/api/tasks/${taskId}/usage`);
   return data?.data || null;
 }
+
+
+// Supplier parts----------------------------------------------------------
+
+export async function suppliersForMaterial(materialId) {
+  const { data } = await api.get(`/api/supply-orders/suppliers-for/${materialId}`);
+  return data.data || [];
+}
+
+// Create a supply order
+export async function createSupplyOrder({ materialId, supplierId, quantity, needDate, note }) {
+  const payload = { materialId, supplierId, quantity, note };
+  if (needDate) payload.needDate = needDate; // expects ISO (yyyy-mm-dd is fine)
+  const { data } = await api.post(`/api/supply-orders`, payload);
+  return data.data || data;
+}
+
+// (optional) list orders
+export async function listSupplyOrders({ page = 1, limit = 50 } = {}) {
+  const { data } = await api.get(`/api/supply-orders`, { params: { page, limit } });
+  return data.data || [];
+}
+
+// --- Supply Orders (inventory) ---
+export async function getSupplyOrder(id) {
+  const { data } = await api.get(`/api/supply-orders/${id}`);
+  return data.data || data;
+}
+
+export async function updateSupplyOrder(id, payload) {
+  const { data } = await api.put(`/api/supply-orders/${id}`, payload);
+  return data.data || data;
+}
+
+export async function updateSupplyOrderStatus(id, status) {
+  const { data } = await api.put(`/api/supply-orders/${id}/status`, { status });
+  return data.data || data;
+}
+
+export async function deleteSupplyOrder(id) {
+  const { data } = await api.delete(`/api/supply-orders/${id}`);
+  return data.ok ? 1 : 0;
+}
+
+

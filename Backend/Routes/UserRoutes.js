@@ -2,6 +2,7 @@
 const express = require("express");
 const router = express.Router();
 const U = require("../Controllers/UserControllers");
+const upload = require("../middleware/upload");
 
 // === NEW: multer disk storage (same as in AuthRoutes) ===
 const multer = require("multer");
@@ -45,7 +46,7 @@ router.put("/customers/:id", U.updateCustomer);
 // <<< CHANGED: accept optional new profile image
 router.put("/workers/:id", upload.single("profile_image"), U.updateWorker);
 router.put("/admins/:id", U.updateAdmin);
-router.put("/suppliers/:id", U.updateSupplier);
+router.put("/suppliers/:id", upload.single("document"), U.updateSupplier);
 
 // ===== DELETE =====
 router.delete("/persons/:personId", U.softDeletePerson); // soft delete

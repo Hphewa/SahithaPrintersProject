@@ -15,7 +15,7 @@ export default function SuppliersList() {
     setBusy(true);
     setErr("");
     try {
-      // Update API endpoint here
+      // if your backend is /api/suppliers, change it here
       const { data } = await api.get("/api/users/suppliers", {
         params: { q, page: 1, limit: 50, sort: "-createdAt" },
       });
@@ -28,20 +28,20 @@ export default function SuppliersList() {
     }
   }, [q]);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  useEffect(() => { load(); }, [load]);
 
   const onDelete = async (id) => {
     if (!window.confirm("Delete this supplier?")) return;
     try {
-      // Update API endpoint here
       await api.delete(`/api/users/suppliers/${id}`);
       await load();
     } catch (e) {
       alert(e?.response?.data?.message || e.message);
     }
   };
+
+  const readEmail = (s) =>
+    s.email || s.person_id?.useremail || s.person?.useremail || s.person_id?.usermail || "-";
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
@@ -75,7 +75,7 @@ export default function SuppliersList() {
                 <th>Company</th>
                 <th>Email</th>
                 <th>Phone</th>
-                <th></th>
+                <th className="w-56 text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -83,14 +83,17 @@ export default function SuppliersList() {
                 <tr key={s._id}>
                   <td>{s.name}</td>
                   <td>{s.company_name}</td>
-                  <td>{s.person_id?.usermail}</td>
+                  <td>{readEmail(s)}</td>
                   <td>{s.phone_number || "-"}</td>
-                  <td className="flex gap-2">
-                    <Link className="btn btn-sm" to={`/inventory/suppliers/${s._id}`}>Edit</Link>
-                    <button
-                      className="btn btn-sm btn-error"
-                      onClick={() => onDelete(s._id)}
-                    >
+                  <td className="flex gap-2 justify-end">
+                    <Link className="btn btn-sm btn-outline"
+                          to={`/inventory/suppliers/${s._id}/view`}>
+                      View
+                    </Link>
+                    <Link className="btn btn-sm" to={`/inventory/suppliers/${s._id}`}>
+                      Edit
+                    </Link>
+                    <button className="btn btn-sm btn-error" onClick={() => onDelete(s._id)}>
                       Delete
                     </button>
                   </td>

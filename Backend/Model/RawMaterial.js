@@ -1,6 +1,6 @@
 const mongoose = require("mongoose");
 const CATEGORY = ["Paper", "Board", "Ink", "Finishing Materials", "Other"];
-const UOM = ["Sheets", "Reams", "Liters", "Milliliters", "Kilograms", "Packs", "Rolls"];
+const UOM = ["Sheets", "Reams", "Liters", "Milliliters", "Can", "Packs", "Rolls"];
 
 const rawMaterialSchema = new mongoose.Schema(
   {
@@ -21,7 +21,7 @@ const rawMaterialSchema = new mongoose.Schema(
 
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "Person", // ✅ CHANGED from "User" to "Person"
+      ref: "Person", 
       required: true,
     },
   },

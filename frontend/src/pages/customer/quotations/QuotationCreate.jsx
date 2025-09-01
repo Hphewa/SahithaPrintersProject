@@ -1,15 +1,21 @@
-// frontend/src/pages/customer/quotations/QuotationCreate.jsx
-import { useEffect, useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate, Link, useLocation } from "react-router-dom";
 import {
-  fetchProducts,
+  fetchProductsForCustomer,
   fetchProduct,
+  fetchProductForCustomer,
   createQuotation,
   getCurrentCustomerId,
 } from "../../../services/api";
 
+function useQuery() {
+  const { search } = useLocation();
+  return useMemo(() => new URLSearchParams(search), [search]);
+}
+
 export default function QuotationCreate() {
   const nav = useNavigate();
+  const q = useQuery();
 
   // --- identity (async) ---
   const [customerId, setCustomerId] = useState(null);
@@ -27,9 +33,10 @@ export default function QuotationCreate() {
 
   // --- product & options ---
   const [products, setProducts] = useState([]);
-  const [productId, setProductId] = useState("");
+  const [productId, setProductId] = useState(q.get("productId") || "");
   const [papers, setPapers] = useState([]);
   const [sizes, setSizes] = useState([]);
+  const [selectedPublic, setSelectedPublic] = useState(null); // minimal product & images
 
   // --- form state ---
   const [form, setForm] = useState({
@@ -44,33 +51,38 @@ export default function QuotationCreate() {
   const [file, setFile] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
-  // Load product list
+  // Load product list (public catalog for names)
   useEffect(() => {
     (async () => {
       try {
-        const items = await fetchProducts(1, 50);
-        setProducts(items);
+        const items = await fetchProductsForCustomer();
+        setProducts(items || []);
       } catch (e) {
         console.error(e);
-        alert("Failed to load products");
       }
     })();
   }, []);
 
-  // When product changes, load paper/size options
+  // When product changes, load paper/size options (admin detail endpoint that returns papers/sizes)
   useEffect(() => {
     if (!productId) {
       setPapers([]);
       setSizes([]);
+      setSelectedPublic(null);
       setForm((f) => ({ ...f, paperTypeId: "", sizeId: "" }));
       return;
     }
     (async () => {
       try {
+        // 1) Options from admin/detail endpoint (your existing code path)
         const { papers, sizes } = await fetchProduct(productId);
         setPapers(papers || []);
         setSizes(sizes || []);
         setForm((f) => ({ ...f, paperTypeId: "", sizeId: "" }));
+
+        // 2) Public product (for image/name display)
+        const pub = await fetchProductForCustomer(productId);
+        setSelectedPublic(pub);
       } catch (e) {
         console.error(e);
         alert("Failed to load product options");
@@ -113,7 +125,7 @@ export default function QuotationCreate() {
     <div className="p-6 max-w-3xl">
       <div className="flex items-center justify-between mb-4">
         <h1 className="text-2xl font-semibold">New Quotation</h1>
-        <Link to="/customer/quotations" className="text-indigo-600 hover:underline">
+        <Link to="/customer/quotations" className="text-gray-800 hover:underline">
           ← Back
         </Link>
       </div>
@@ -126,6 +138,37 @@ export default function QuotationCreate() {
         </div>
       ) : (
         <form onSubmit={onSubmit} className="space-y-4">
+          {/* Selected product summary (if coming from Home/ProductPublic) */}
+          {productId && selectedPublic && (
+            <div className="rounded-2xl border border-gray-200 bg-white p-4">
+              <div className="flex items-start gap-4">
+                <div className="h-20 w-28 bg-gray-100 overflow-hidden rounded-lg">
+                  {selectedPublic.images?.[0]?.url ? (
+                    <img
+                      src={selectedPublic.images[0].url}
+                      alt=""
+                      className="h-full w-full object-cover"
+                    />
+                  ) : null}
+                </div>
+                <div>
+                  <div className="font-semibold text-gray-900">
+                    {selectedPublic.productName}
+                  </div>
+                  <div className="text-sm text-gray-600 line-clamp-3">
+                    {selectedPublic.description || "—"}
+                  </div>
+                  <Link
+                    to={`/products/${selectedPublic._id}`}
+                    className="inline-block mt-1 text-sm text-gray-700 underline hover:no-underline"
+                  >
+                    View details
+                  </Link>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Product */}
           <div>
             <label className="block text-sm font-medium mb-1">Product</label>
@@ -175,9 +218,7 @@ export default function QuotationCreate() {
               <select
                 className="w-full border rounded p-2"
                 value={form.paperTypeId}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, paperTypeId: e.target.value }))
-                }
+                onChange={(e) => setForm((f) => ({ ...f, paperTypeId: e.target.value }))}
                 disabled={!papers.length}
               >
                 <option value="">(none)</option>
@@ -257,7 +298,7 @@ export default function QuotationCreate() {
           <button
             type="submit"
             disabled={submitting}
-            className="px-4 py-2 rounded bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50"
+            className="px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-800 disabled:opacity-50"
           >
             {submitting ? "Submitting..." : "Create Quotation"}
           </button>
