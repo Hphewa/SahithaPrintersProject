@@ -5,10 +5,10 @@ import {
   deleteSupplyOrder,
   updateSupplyOrder,
   updateSupplyOrderStatus,
-  suppliersForMaterial,
 } from "../../services/api";
 import { Link } from "react-router-dom";
 
+// helpers
 function formatDate(d) {
   if (!d) return "-";
   try {
@@ -25,19 +25,18 @@ export default function SupplyOrdersList() {
   const [err, setErr] = useState("");
   const [q, setQ] = useState("");
 
-  // view modal
+  // view modal (optional)
   const [viewItem, setViewItem] = useState(null);
+
   // edit modal
   const [editItem, setEditItem] = useState(null);
   const [saving, setSaving] = useState(false);
-  const [supplierOptions, setSupplierOptions] = useState([]);
 
   const load = useCallback(async () => {
-    setLoading(true); setErr("");
+    setLoading(true);
+    setErr("");
     try {
       const data = await listSupplyOrders({ page: 1, limit: 50 });
-      // service returns data.data or []; but we want meta too
-      // if your service only returned array, leave meta default
       if (Array.isArray(data)) {
         setRows(data);
       } else {
@@ -51,19 +50,25 @@ export default function SupplyOrdersList() {
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
   const filtered = useMemo(() => {
     const t = q.trim().toLowerCase();
     if (!t) return rows;
-    return rows.filter(r =>
+    return rows.filter((r) =>
       [
-        r.material?.materialId, r.material?.name, r.material?.category,
-        r.supplier?.name, r.supplier?.company_name,
-        r.orderedBy?.usermail, r.status
+        r.material?.materialId,
+        r.material?.name,
+        r.material?.category,
+        r.supplier?.name,
+        r.supplier?.company_name,
+        r.orderedBy?.usermail,
+        r.status,
       ]
-      .filter(Boolean)
-      .some(x => String(x).toLowerCase().includes(t))
+        .filter(Boolean)
+        .some((x) => String(x).toLowerCase().includes(t))
     );
   }, [rows, q]);
 
@@ -74,27 +79,19 @@ export default function SupplyOrdersList() {
     setEditItem({
       _id: row._id,
       quantity: row.quantity,
-      needDate: row.needDate ? row.needDate.slice(0, 10) : "",
+      needDate: row.needDate ? String(row.needDate).slice(0, 10) : "",
       note: row.note || "",
       status: row.status,
-      supplierId: row.supplier?._id || "",
-      materialId: row.material?._id || row.material, // for supplier list
       material: row.material,
       supplier: row.supplier,
       orderedBy: row.orderedBy,
       createdAt: row.createdAt,
+      supplierEtaDate: row.supplierEtaDate || null,
     });
-    // load suppliers for the same material (to allow supplier switch)
-    try {
-      const opts = await suppliersForMaterial(row.material?._id || row.material);
-      setSupplierOptions(opts);
-    } catch {
-      setSupplierOptions([]);
-    }
   };
+
   const closeEdit = () => {
     setEditItem(null);
-    setSupplierOptions([]);
     setSaving(false);
   };
 
@@ -112,9 +109,9 @@ export default function SupplyOrdersList() {
         quantity: Number(editItem.quantity),
         note: editItem.note,
         needDate: editItem.needDate || undefined,
-        status: editItem.status,
-        supplierId: editItem.supplierId || undefined,
+        // IM never sends status here (status changed only via Mark received)
       };
+
       await updateSupplyOrder(editItem._id, payload);
       await load();
       closeEdit();
@@ -124,9 +121,9 @@ export default function SupplyOrdersList() {
     }
   };
 
-  const onQuickStatus = async (row, status) => {
+  const markReceived = async (rowId) => {
     try {
-      await updateSupplyOrderStatus(row._id, status);
+      await updateSupplyOrderStatus(rowId, "received");
       await load();
     } catch (e) {
       alert(e?.response?.data?.message || e.message);
@@ -143,6 +140,9 @@ export default function SupplyOrdersList() {
     }
   };
 
+  const showMarkReceived = (status) => status === "delivered";
+  const lockedByCancel = (status) => status === "cancelled";
+
   return (
     <div className="max-w-6xl mx-auto p-4">
       <div className="flex items-center justify-between mb-4">
@@ -150,7 +150,9 @@ export default function SupplyOrdersList() {
           <h1 className="text-2xl font-semibold">Raw Material Orders</h1>
           <p className="text-sm opacity-70">Create, view, update, and manage supply orders</p>
         </div>
-        <Link className="btn btn-primary" to="/inventory/supply-orders/new">+ Place new order</Link>
+        <Link className="btn btn-primary" to="/inventory/supply-orders/new">
+          + Place new order
+        </Link>
       </div>
 
       <div className="mb-3 flex items-center gap-3">
@@ -176,73 +178,82 @@ export default function SupplyOrdersList() {
                 <th className="px-3 py-2">Supplier</th>
                 <th className="px-3 py-2">Qty</th>
                 <th className="px-3 py-2">Need by</th>
+                <th className="px-3 py-2">Supplier ETA</th>
                 <th className="px-3 py-2">Status</th>
                 <th className="px-3 py-2">Ordered by</th>
                 <th className="px-3 py-2 w-56 text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
-              {filtered.map((r) => (
-                <tr key={r._id} className="border-t">
-                  <td className="px-3 py-2">
-                    <div className="font-medium">{r.material?.name}</div>
-                    <div className="text-xs text-gray-500">
-                      {r.material?.materialId} • {r.material?.category}
-                    </div>
-                  </td>
-                  <td className="px-3 py-2">
-                    <div>{r.supplier?.name}</div>
-                    <div className="text-xs text-gray-500">{r.supplier?.company_name}</div>
-                  </td>
-                  <td className="px-3 py-2">{r.quantity}</td>
-                  <td className="px-3 py-2">{formatDate(r.needDate)}</td>
-                  <td className="px-3 py-2">
-                    <select
-                      className="select select-bordered select-xs"
-                      value={r.status}
-                      onChange={(e) => onQuickStatus(r, e.target.value)}
-                    >
-                      <option value="pending">pending</option>
-                      <option value="ordered">ordered</option>
-                      <option value="received">received</option>
-                      <option value="cancelled">cancelled</option>
-                    </select>
-                  </td>
-                  <td className="px-3 py-2">{r.orderedBy?.usermail}</td>
-                  <td className="px-3 py-2">
-                    <div className="flex gap-2 justify-end">
-                      <button className="btn btn-sm btn-outline" onClick={() => openView(r)}>View</button>
-                      <button className="btn btn-sm" onClick={() => openEdit(r)}>Edit</button>
-                      <button className="btn btn-sm btn-error" onClick={() => onDelete(r)}>Delete</button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+              {filtered.map((r) => {
+                const canReceive = showMarkReceived(r.status);
+                const locked = lockedByCancel(r.status);
+
+                return (
+                  <tr key={r._id} className="border-t">
+                    <td className="px-3 py-2">
+                      <div className="font-medium">{r.material?.name}</div>
+                      <div className="text-xs text-gray-500">
+                        {r.material?.materialId} • {r.material?.category}
+                      </div>
+                    </td>
+                    <td className="px-3 py-2">
+                      <div>{r.supplier?.name}</div>
+                      <div className="text-xs text-gray-500">{r.supplier?.company_name}</div>
+                    </td>
+                    <td className="px-3 py-2">{r.quantity}</td>
+                    <td className="px-3 py-2">{formatDate(r.needDate)}</td>
+                    <td className="px-3 py-2">{formatDate(r.supplierEtaDate)}</td>
+
+                    <td className="px-3 py-2">
+                      <div className="flex items-center gap-2">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-700">
+                          {r.status}
+                        </span>
+                        {canReceive && (
+                          <button
+                            className="btn btn-xs"
+                            onClick={() => markReceived(r._id)}
+                            title="Mark this order as received"
+                          >
+                            Mark received
+                          </button>
+                        )}
+                      </div>
+                    </td>
+
+                    <td className="px-3 py-2">{r.orderedBy?.usermail}</td>
+                    <td className="px-3 py-2">
+                      <div className="flex gap-2 justify-end">
+                        <button className="btn btn-sm btn-outline" onClick={() => openView(r)}>
+                          View
+                        </button>
+                        <button className="btn btn-sm" onClick={() => openEdit(r)} disabled={locked}>
+                          Edit
+                        </button>
+                        <button className="btn btn-sm btn-error" onClick={() => onDelete(r)}>
+                          Delete
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
       )}
 
-      {/* View modal */}
+      {/* View modal (optional debug) */}
       {viewItem && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-lg max-w-lg w-full p-4">
-            <h3 className="text-lg font-semibold mb-3">Supply Order</h3>
-            <div className="grid gap-2 text-sm">
-              <div><b>Material:</b> {viewItem.material?.name} ({viewItem.material?.materialId})</div>
-              <div><b>Category:</b> {viewItem.material?.category}</div>
-              <div><b>Supplier:</b> {viewItem.supplier?.name} ({viewItem.supplier?.company_name})</div>
-              <div><b>Quantity:</b> {viewItem.quantity}</div>
-              <div><b>Need by:</b> {formatDate(viewItem.needDate)}</div>
-              <div><b>Status:</b> {viewItem.status}</div>
-              <div><b>Ordered by:</b> {viewItem.orderedBy?.usermail}</div>
-              <div><b>Note:</b> {viewItem.note || "-"}</div>
-              <div className="text-xs text-gray-500">
-                Created: {new Date(viewItem.createdAt).toLocaleString()}
-              </div>
-            </div>
+          <div className="bg-white rounded-lg max-w-xl w-full p-4">
+            <h3 className="text-lg font-semibold mb-3">Order details</h3>
+            <pre className="text-xs bg-gray-50 p-3 rounded overflow-auto">
+              {JSON.stringify(viewItem, null, 2)}
+            </pre>
             <div className="mt-4 flex justify-end gap-2">
-              <button className="btn" onClick={closeView}>Close</button>
+              <button className="btn" onClick={() => setViewItem(null)}>Close</button>
             </div>
           </div>
         </div>
@@ -267,6 +278,7 @@ export default function SupplyOrdersList() {
                   required
                 />
               </div>
+
               <div>
                 <label className="text-xs block mb-1">Need date</label>
                 <input
@@ -277,36 +289,7 @@ export default function SupplyOrdersList() {
                   onChange={onEditChange}
                 />
               </div>
-              <div>
-                <label className="text-xs block mb-1">Status</label>
-                <select
-                  className="select select-bordered w-full"
-                  name="status"
-                  value={editItem.status}
-                  onChange={onEditChange}
-                >
-                  <option value="pending">pending</option>
-                  <option value="ordered">ordered</option>
-                  <option value="received">received</option>
-                  <option value="cancelled">cancelled</option>
-                </select>
-              </div>
-              <div>
-                <label className="text-xs block mb-1">Supplier</label>
-                <select
-                  className="select select-bordered w-full"
-                  name="supplierId"
-                  value={editItem.supplierId}
-                  onChange={onEditChange}
-                >
-                  <option value="">(keep current)</option>
-                  {supplierOptions.map(s => (
-                    <option key={s.supplierId} value={s.supplierId}>
-                      {s.supplierName} — {s.company_name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+
               <div className="md:col-span-2">
                 <label className="text-xs block mb-1">Note</label>
                 <textarea
@@ -316,6 +299,28 @@ export default function SupplyOrdersList() {
                   onChange={onEditChange}
                   rows={3}
                 />
+              </div>
+
+              <div className="md:col-span-2">
+                <div className="text-xs text-gray-600">
+                  Supplier ETA: <strong>{formatDate(editItem.supplierEtaDate)}</strong>
+                </div>
+                <div className="text-xs text-gray-600">
+                  Status: <strong>{editItem.status}</strong>
+                  {editItem.status === "delivered" && (
+                    <button
+                      type="button"
+                      className="btn btn-xs ml-2"
+                      onClick={async () => {
+                        await updateSupplyOrderStatus(editItem._id, "received");
+                        await load();
+                        closeEdit();
+                      }}
+                    >
+                      Mark received
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
 

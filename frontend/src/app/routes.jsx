@@ -15,6 +15,7 @@ import InventoryDashboard from "../pages/dashboards/InventoryDashboard";
 import SupplierDashboard from "../pages/dashboards/SupplierDashboard";
 import WorkerDashboard from "../pages/dashboards/WorkerDashboard";
 import DeliveryDashboard from "../pages/dashboards/DeliveryDashboard";
+import SupplierSupplyOrdersList from "../pages/supplier/SupplierSupplyOrdersList";
 
 import AccountProfile from "../pages/AccountProfile";
 
@@ -95,8 +96,12 @@ export default function AppRoutes() {
         <Route path="/inventory/products/new" element={<ProductCreate />} />
       </Route>
       <Route element={<RoleRoute allow={["supplier"]} />}>
-        <Route path="/supplier" element={<SupplierDashboard />} />
-      </Route>
+  <Route path="/supplier" element={<SupplierDashboard />} />
+  <Route
+    path="/supplier/supply-orders"
+    element={<SupplierSupplyOrdersList />}   // Uppercase component
+  />
+</Route>
       <Route element={<RoleRoute allow={["worker", "designer"]} />}>
         <Route path="/work" element={<WorkerDashboard />} />
       </Route>
