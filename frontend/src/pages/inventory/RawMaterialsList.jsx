@@ -1,14 +1,13 @@
 // frontend/src/pages/inventory/RawMaterialsList.jsx
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { listRawMaterials, deleteRawMaterial } from "../../services/api"; // 👈 add delete
+import { listRawMaterials, deleteRawMaterial } from "../../services/api"; 
 
 export default function RawMaterialsList() {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState("");
-  const [deletingId, setDeletingId] = useState("");  // 👈 optional UI state
-
+  const [deletingId, setDeletingId] = useState("");  
   useEffect(() => {
     (async () => {
       try {

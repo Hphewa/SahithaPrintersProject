@@ -57,6 +57,7 @@ import ProductEdit from "../pages/inventory/ProductEdit";   // ← changed
 import RawMaterialCreate from "../pages/inventory/RawMaterialCreate";
 import RawMaterialsList from "../pages/inventory/RawMaterialsList";
 import RawMaterialEdit from "../pages/inventory/RawMaterialEdit";
+import ProductPublic from "../pages/ProductPublic";
 
 export default function AppRoutes() {
   return (
@@ -65,6 +66,8 @@ export default function AppRoutes() {
       <Route path="/" element={<Home />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register/customer" element={<RegisterCustomer />} />
+      <Route path="/products/:id" element={<ProductPublic />} />
+      
 
       {/* Generic protected routes */}
       <Route element={<ProtectedRoute />}>
