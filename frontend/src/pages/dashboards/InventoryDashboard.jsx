@@ -29,6 +29,10 @@ export default function InventoryDashboard() {
         <Link className="btn" to="/inventory/products">
           Manage Products
         </Link>
+
+          <Link className="btn" to="/inventory/supply-orders">
+          Raw material orders
+        </Link>
       </div>
     </div>
   );
