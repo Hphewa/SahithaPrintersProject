@@ -4,6 +4,10 @@ const Worker = require("../Model/Worker");
 const Order  = require("../Model/Order");
 const Quotation = require("../Model/Quotation");
 
+// === NEW: models for the usage flow ===
+const TaskUsage   = require("../Model/TaskUsage");      // <-- ensure path
+const RawMaterial = require("../Model/RawMaterial");    // <-- you already have this model
+
 const ACTIVE = new Set(["assigned", "in_progress", "blocked"]);
 const ROLE_BY_PHASE = { designing: "designer", printing: "worker", delivery: "delivery" };
 
@@ -126,23 +130,23 @@ exports.createForOrder = async (req, res) => {
       }
     }
 
-   if (type === "delivery") {
-  // ✅ allow assigning delivery ONLY when the order is completed AND delivery mode is 'delivery'
-  const mode = (order.deliveryMode || order.delivery_mode || "").toLowerCase();
-  const okStatus = String(order.status || "").toLowerCase() === "completed";
-  const okMode   = mode === "delivery";
+    if (type === "delivery") {
+      // ✅ allow assigning delivery ONLY when the order is completed AND delivery mode is 'delivery'
+      const mode = (order.deliveryMode || order.delivery_mode || "").toLowerCase();
+      const okStatus = String(order.status || "").toLowerCase() === "completed";
+      const okMode   = mode === "delivery";
 
-  if (!okStatus || !okMode) {
-    return res
-      .status(400)
-      .json({ message: "Delivery can only be assigned when the order is COMPLETED and delivery mode is 'delivery'." });
-  }
+      if (!okStatus || !okMode) {
+        return res
+          .status(400)
+          .json({ message: "Delivery can only be assigned when the order is COMPLETED and delivery mode is 'delivery'." });
+      }
 
-  const existsDelivery = await Task.findOne({ orderId, type: "delivery" }).lean();
-  if (existsDelivery) {
-    return res.status(409).json({ message: "Delivery task already exists for this order." });
-  }
-}
+      const existsDelivery = await Task.findOne({ orderId, type: "delivery" }).lean();
+      if (existsDelivery) {
+        return res.status(409).json({ message: "Delivery task already exists for this order." });
+      }
+    }
 
     // due date validation: today .. needDate (for designing/printing)
     const due = new Date(dueDate);
@@ -322,6 +326,192 @@ exports.listForMe = async (req, res) => {
 
     res.json({ data: rows });
   } catch (e) {
+    res.status(500).json({ message: e.message });
+  }
+};
+
+/* ================================================================================================================
+ *                                     MATERIAL USAGE  (NEW)
+ * ================================================================================================================
+ *
+ * Endpoints used by:
+ *  - Workers: submit/update usage while task is DONE and usage not yet approved
+ *  - Inventory manager: inbox + approve/reject
+ */
+
+// GET /api/tasks/:id/usage  (worker can view what they submitted)
+exports.getUsage = async (req, res) => {
+  try {
+    const taskId = req.params.id;
+    let u = await TaskUsage.findOne({ task: taskId })
+      .populate("items.material", "materialId name uom")
+      .populate("submittedBy", "usermail")
+      .populate("orderId", "orderNo")
+      .lean();
+    if (!u) return res.json({ data: null });
+    res.json({ data: u });
+  } catch (e) {
+    res.status(500).json({ message: e.message });
+  }
+};
+
+// POST /api/tasks/:id/usage  (worker submit or edit)
+// Rules:
+//  - Task must be DONE
+//  - If an existing record is APPROVED -> reject edits
+//  - Otherwise upsert items & note, status => 'pending'
+exports.submitUsage = async (req, res) => {
+  try {
+    const { id: taskId } = req.params;
+    const { items = [], note = "" } = req.body || {};
+
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ message: "items[] is required" });
+    }
+    for (const it of items) {
+      if (!it.material || Number(it.qty) <= 0) {
+        return res.status(400).json({ message: "Each item needs material and qty > 0" });
+      }
+    }
+
+    const task = await Task.findById(taskId).populate("orderId", "orderNo");
+    if (!task) return res.status(404).json({ message: "Task not found" });
+
+    // 🔒 Only when task is DONE
+    if (String(task.status) !== "done") {
+      return res.status(409).json({ message: "Usage can be submitted only after the task is marked as DONE." });
+    }
+
+    // verify materials exist (optional hard check)
+    const materialIds = [...new Set(items.map(i => i.material))];
+    const existsCount = await RawMaterial.countDocuments({ _id: { $in: materialIds } });
+    if (existsCount !== materialIds.length) {
+      return res.status(400).json({ message: "One or more materials are invalid" });
+    }
+
+    let usage = await TaskUsage.findOne({ task: taskId });
+
+    if (usage && usage.status === "approved") {
+      return res.status(409).json({ message: "This usage is already approved and cannot be modified." });
+    }
+
+    if (!usage) {
+      usage = await TaskUsage.create({
+        task: taskId,
+        orderId: task.orderId,
+        items: items.map(i => ({ material: i.material, qty: Number(i.qty) })),
+        note,
+        submittedBy: req.user?._id,
+        submittedAt: new Date(),
+        status: "pending",
+      });
+    } else {
+      usage.items = items.map(i => ({ material: i.material, qty: Number(i.qty) }));
+      usage.note = note;
+      usage.submittedBy = req.user?._id;
+      usage.submittedAt = new Date();
+      usage.status = "pending"; // reset so manager sees it again
+      await usage.save();
+    }
+
+    usage = await TaskUsage.findById(usage._id)
+      .populate("items.material", "materialId name uom")
+      .populate("submittedBy", "usermail")
+      .populate("orderId", "orderNo");
+
+    res.json({ data: usage });
+  } catch (e) {
+    res.status(500).json({ message: e.message });
+  }
+};
+
+// GET /api/tasks/usage/inbox?status=pending|approved|rejected|all  (inventory manager)
+exports.usageInbox = async (req, res) => {
+  try {
+    const { status } = req.query;
+    const q = {};
+    if (status && status !== "all") q.status = status;
+
+    const rows = await TaskUsage.find(q)
+      .sort({ submittedAt: -1 })
+      .populate("orderId", "orderNo")
+      .populate("task", "title")
+      .populate("submittedBy", "usermail")
+      .populate("items.material", "materialId name uom")
+      .lean();
+
+    res.json({ data: rows });
+  } catch (e) {
+    res.status(500).json({ message: e.message });
+  }
+};
+
+// PUT /api/tasks/usage/:usageId/verify  (inventory manager)
+// body: { approve: boolean, note?: string }
+// - On approve: deduct stock (sum per material) in a transaction
+exports.verifyUsage = async (req, res) => {
+  const session = await RawMaterial.startSession();
+  session.startTransaction();
+  try {
+    const { usageId } = req.params;
+    const { approve, note = "" } = req.body || {};
+
+    let usage = await TaskUsage.findById(usageId);
+    if (!usage) {
+      await session.abortTransaction();
+      return res.status(404).json({ message: "Usage record not found" });
+    }
+    if (usage.status === "approved") {
+      await session.abortTransaction();
+      return res.status(409).json({ message: "Usage already approved." });
+    }
+
+    if (approve) {
+      // collapse quantities per material
+      const map = new Map();
+      for (const it of usage.items || []) {
+        const k = String(it.material);
+        map.set(k, (map.get(k) || 0) + Number(it.qty || 0));
+      }
+
+      // apply deductions
+      for (const [matId, qty] of map.entries()) {
+        if (qty <= 0) continue;
+        await RawMaterial.updateOne(
+          { _id: matId },
+          { $inc: { quantity: -qty } },
+          { session }
+        );
+      }
+
+      usage.status = "approved";
+      usage.verifiedAt = new Date();
+      usage.verifiedBy = req.user?._id || null;
+      usage.managerNote = note || "";
+      await usage.save({ session });
+    } else {
+      usage.status = "rejected";
+      usage.verifiedAt = new Date();
+      usage.verifiedBy = req.user?._id || null;
+      usage.managerNote = note || "";
+      await usage.save({ session });
+    }
+
+    await session.commitTransaction();
+    session.endSession();
+
+    usage = await TaskUsage.findById(usageId)
+      .populate("orderId", "orderNo")
+      .populate("task", "title")
+      .populate("submittedBy", "usermail")
+      .populate("verifiedBy", "usermail")
+      .populate("items.material", "materialId name uom")
+      .lean();
+
+    res.json({ data: usage });
+  } catch (e) {
+    try { await session.abortTransaction(); } catch {}
+    session.endSession();
     res.status(500).json({ message: e.message });
   }
 };

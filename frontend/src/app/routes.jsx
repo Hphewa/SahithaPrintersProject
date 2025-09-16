@@ -71,6 +71,9 @@ import OMOrderDetail from "../pages/orderManager/orders/OMOrderDetail";
 /** Public product page */
 import ProductPublic from "../pages/ProductPublic";
 
+import MaterialUsageInbox from "../pages/inventory/MaterialUsageInbox";
+
+
 export default function AppRoutes() {
   return (
     <Routes>
@@ -167,6 +170,9 @@ export default function AppRoutes() {
           <Route path="/inventory/supply-orders" element={<SupplyOrdersList />} />
           <Route path="/inventory/supply-orders/new" element={<SupplyOrderCreate />} />
           <Route path="/inventory/supply-orders/:id" element={<SupplyOrderDetail />} />
+
+          <Route path="/inventory/usages" element={<MaterialUsageInbox />} />
+
         </Route>
       </Route>
 

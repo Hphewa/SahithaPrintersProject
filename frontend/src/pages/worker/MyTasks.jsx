@@ -1,8 +1,8 @@
-// frontend/src/pages/worker/MyTasks.jsx
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { listMyTasks, updateTask, getCurrentUser } from "../../services/api";
 import TaskDetailsModal from "./TaskDetailsModal";
+import TaskUsageModal from "./TaskUsageModal"; // <-- NEW
 
 function fmtDate(d) {
   if (!d) return "-";
@@ -57,11 +57,14 @@ export default function MyTasks() {
   const [open, setOpen] = useState(false);
   const [activeTask, setActiveTask] = useState(null);
 
+  // usage modal (NEW)
+  const [openUsage, setOpenUsage] = useState(false);
+  const [usageTask, setUsageTask] = useState(null);
+
   const load = useCallback(async () => {
     setBusy(true); setErr("");
     try {
-      // IMPORTANT: do NOT filter by type here — let the backend return all my tasks.
-      const list = await listMyTasks(); // no { type } param
+      const list = await listMyTasks(); // backend returns *all* my tasks
       setRows(list);
     } catch (e) {
       setErr(e?.response?.data?.message || e.message);
@@ -72,7 +75,7 @@ export default function MyTasks() {
 
   useEffect(() => { load(); }, [load]);
 
-  // detect which phase this user is currently assigned to (by actual data)
+  // detect phase for page heading only
   const phase = useMemo(() => {
     const hasDesign = rows.some(t => t.type === "designing");
     const hasPrint  = rows.some(t => t.type === "printing");
@@ -173,6 +176,7 @@ export default function MyTasks() {
           <tbody>
             {data.map(t => {
               const o = t.orderId || {};
+              const canOpenUsage = t.status === "done"; // <-- only when done
               return (
                 <tr key={t._id}>
                   <td className="whitespace-pre">{t.title}</td>
@@ -195,6 +199,17 @@ export default function MyTasks() {
                       >
                         View
                       </button>
+
+                      {/* NEW: Usage button — only enabled when task is DONE */}
+                      <button
+                        className={`btn btn-xs ${canOpenUsage ? "btn-accent" : "btn-disabled"}`}
+                        disabled={!canOpenUsage}
+                        title={canOpenUsage ? "Record / edit material usage" : "Enabled when task is done"}
+                        onClick={() => { setUsageTask(t); setOpenUsage(true); }}
+                      >
+                        Usage
+                      </button>
+
                       {t.status === "assigned" &&
                         <button className="btn btn-xs" onClick={() => setStatus(t, "in_progress")}>Start</button>}
                       {t.status === "in_progress" &&
@@ -231,6 +246,14 @@ export default function MyTasks() {
           await updateTask(activeTask._id, { remarks });
           await load();
         }}
+      />
+
+      {/* NEW: usage modal */}
+      <TaskUsageModal
+        open={openUsage}
+        task={usageTask}
+        onClose={() => setOpenUsage(false)}
+        onSaved={load}     // refresh list after save
       />
     </div>
   );

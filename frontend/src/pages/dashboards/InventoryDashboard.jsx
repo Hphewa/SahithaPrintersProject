@@ -34,6 +34,11 @@ export default function InventoryDashboard() {
           Raw material orders
         </Link>
       </div>
+
+      <Link className="btn" to="/inventory/usages">
+        Verify material usage
+      </Link>
+
     </div>
   );
 }

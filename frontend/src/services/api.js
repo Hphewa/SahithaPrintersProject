@@ -684,4 +684,14 @@ export async function receiveSupplyOrder(id, { qty, receiptId, note, uom, factor
   return data.data || data;
 }
 
+// === Material usage (worker + manager) ===
+export async function listUsageInbox({ status = "pending" } = {}) {
+  const { data } = await api.get(`/api/tasks/usage/inbox`, { params: { status } });
+  return data?.data || [];
+}
+
+export async function verifyTaskUsage(usageId, { approve, note } = {}) {
+  const { data } = await api.put(`/api/tasks/usage/${usageId}/verify`, { approve, note });
+  return data?.data || data;
+}
 

@@ -33,7 +33,7 @@ const createRawMaterial = async (req, res) => {
       quantity: Number(quantity),
       reorderLevel: Number(reorderLevel),
       brand: brand.trim(),
-      createdBy: managerId, // <-- from JWT
+      createdBy: managerId,
     });
 
     return res.status(201).json({ ok: true, data: doc });
@@ -118,13 +118,23 @@ const updateRawMaterial = async (req, res) => {
     delete incoming.materialId;
     delete incoming.createdBy;
 
+    // Perform update (validators enforce min:0 again)
     const updated = await RawMaterial.findByIdAndUpdate(
       id,
       { $set: incoming },
-      { new: true, runValidators: true } // run schema validators too
+      { new: true, runValidators: true }
     );
 
     if (!updated) return res.status(404).json({ ok: false, message: "Not found" });
+
+    // Extra safety: (should never be negative anyway, but keep a guard)
+    if (updated.quantity < 0) {
+      return res.status(409).json({
+        ok: false,
+        message: "Quantity cannot be negative after update.",
+        errors: ["Quantity cannot be negative after update."]
+      });
+    }
 
     return res.json({ ok: true, data: updated });
   } catch (err) {
@@ -146,9 +156,6 @@ const deleteRawMaterial = async (req, res) => {
     if (!mongoose.Types.ObjectId.isValid(id)) {
       return res.status(400).json({ ok: false, message: "Invalid id" });
     }
-
-    // (Optional) If you later have references (purchase items, job usage), check here before deleting.
-
     const result = await RawMaterial.findByIdAndDelete(id);
     if (!result) return res.status(404).json({ ok: false, message: "Not found" });
 
@@ -159,11 +166,10 @@ const deleteRawMaterial = async (req, res) => {
   }
 };
 
-
 module.exports = {
   createRawMaterial,
   listRawMaterials,
   getRawMaterial,
   updateRawMaterial,
-  deleteRawMaterial,  
+  deleteRawMaterial,
 };
