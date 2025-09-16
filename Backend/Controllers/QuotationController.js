@@ -60,19 +60,22 @@ async function create(req, res) {
 
     const designFileUrl = req.file ? `/uploads/designs/${req.file.filename}` : undefined;
 
-    const row = await Quotation.create({
-      customerId,
-      productId,
-      quantity: Number(quantity),
-      paperTypeId: paperTypeId || undefined,
-      sizeId: sizeId || undefined,
-      colorMode,
-      sides,
-      needDate: needDate ? new Date(needDate) : undefined,
-      comments,
-      designFileUrl,
-      status: "pending",
-    });
+const clean = (v) => (v === "" || v === null ? undefined : v);
+
+const row = await Quotation.create({
+  customerId,
+  productId,
+  quantity: Number(quantity),
+  paperTypeId: clean(paperTypeId),
+  sizeId:     clean(sizeId),
+  colorMode:  clean(colorMode),   // ← now omitted if not chosen
+  sides:      clean(sides),       // ← now omitted if not chosen
+  needDate:   needDate ? new Date(needDate) : undefined,
+  comments:   clean(comments),
+  designFileUrl,
+  status: "pending",
+});
+
 
     res.status(201).json({ message: "Quotation created", data: row });
   } catch (e) {
@@ -224,13 +227,15 @@ async function updateCustomer(req, res) {
 
     const { quantity, colorMode, sides, needDate, comments, paperTypeId, sizeId } = req.body;
 
-    if (quantity != null) q.quantity = Number(quantity);
-    if (colorMode) q.colorMode = colorMode;
-    if (sides) q.sides = sides;
-    if (needDate != null) q.needDate = needDate ? new Date(needDate) : undefined;
-    if (comments != null) q.comments = comments;
-    if (paperTypeId) q.paperTypeId = paperTypeId;
-    if (sizeId) q.sizeId = sizeId;
+const clean = (v) => (v === "" || v === null ? undefined : v);
+
+if (quantity !== undefined) q.quantity = Number(quantity);
+if ("colorMode"  in req.body) q.colorMode  = clean(colorMode);
+if ("sides"      in req.body) q.sides      = clean(sides);
+if ("needDate"   in req.body) q.needDate   = needDate ? new Date(needDate) : undefined;
+if ("comments"   in req.body) q.comments   = clean(comments);
+if ("paperTypeId"in req.body) q.paperTypeId= clean(paperTypeId);
+if ("sizeId"     in req.body) q.sizeId     = clean(sizeId);
 
     // optional file replacement
     if (req.file) {

@@ -13,8 +13,8 @@ const QuotationSchema = new Schema(
     quantity:    { type: Number, required: true, min: 1 },
     paperTypeId: { type: Types.ObjectId, ref: "ProductPaper" },
     sizeId:      { type: Types.ObjectId, ref: "ProductSize" },
-    colorMode:   { type: String, enum: ["OneColor", "TwoColor", "FourColor"], default: "OneColor" },
-    sides:       { type: String, enum: ["single", "double"], default: "single" },
+    colorMode: { type: String, enum: ["OneColor", "TwoColor", "FourColor"] }, // optional, no default
+    sides:     { type: String, enum: ["single", "double"] },                   // optional, no default
     needDate:    { type: Date },
     comments:    { type: String },
     designFileUrl: { type: String },
