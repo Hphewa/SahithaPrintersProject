@@ -174,7 +174,6 @@ async function setPrice(req, res) {
 
     q.finalPrice = Number(finalPrice);
     q.managerNote = managerNote;
-    q.status = "quoted";
     await q.save();
 
     res.json({ message: "Price set", data: q });
@@ -264,13 +263,17 @@ async function remove(req, res) {
     const q = await Quotation.findById(req.params.id).lean();
     if (!q) return res.status(404).json({ message: "Quotation not found" });
 
-    // customers can only delete their own quotation
-    if (isCustomer(req)) {
-      const tokCid = await customerIdFromToken(req);
-      if (!tokCid || String(q.customerId) !== String(tokCid)) {
-        return res.status(403).json({ message: "Forbidden" });
-      }
-    }
+   // Check if the user is a customer
+if (isCustomer(req)) {
+  const tokCid = await customerIdFromToken(req);
+  if (!tokCid || String(q.customerId) !== String(tokCid)) {
+    return res.status(403).json({ message: "Forbidden" });
+  }
+} else if (!req.user?.roles.includes("order_manager")) {
+  // If not an Order Manager, restrict access
+  return res.status(403).json({ message: "Forbidden" });
+}
+
 
     const out = await Quotation.deleteOne({ _id: req.params.id });
     res.json({ message: "Deleted", deleted: out.deletedCount || 0 });

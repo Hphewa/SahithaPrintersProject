@@ -1,4 +1,3 @@
-// Backend/Model/Quotation.js
 const { Schema, model, Types } = require("mongoose");
 const Counter = require("./Counter");
 
@@ -7,22 +6,22 @@ const QuotationSchema = new Schema(
     quotationNo: { type: String, unique: true, index: true }, // e.g., Q25-00001
 
     customerId: { type: Types.ObjectId, ref: "Customer", required: true },
-    productId:  { type: Types.ObjectId, ref: "Product",  required: true },
+    productId: { type: Types.ObjectId, ref: "Product", required: true },
 
     // Customer inputs
-    quantity:    { type: Number, required: true, min: 1 },
+    quantity: { type: Number, required: true, min: 1 },
     paperTypeId: { type: Types.ObjectId, ref: "ProductPaper" },
-    sizeId:      { type: Types.ObjectId, ref: "ProductSize" },
-    colorMode:   { type: String, enum: ["OneColor", "TwoColor", "FourColor"], default: "OneColor" },
-    sides:       { type: String, enum: ["single", "double"], default: "single" },
-    needDate:    { type: Date },
-    comments:    { type: String },
+    sizeId: { type: Types.ObjectId, ref: "ProductSize" },
+    colorMode: { type: String, enum: ["OneColor", "TwoColor", "FourColor"] }, // Removed default
+    sides: { type: String, enum: ["single", "double"] }, // Removed default
+    needDate: { type: Date },
+    comments: { type: String },
     designFileUrl: { type: String },
 
     // Manager / system
-    status:     { type: String, enum: ["pending", "quoted", "accepted", "rejected", "cancelled"], default: "pending" },
+    status: { type: String, enum: ["pending", "accepted", "rejected"], default: "pending" },
     finalPrice: { type: Number, min: 0 },
-    managerNote:{ type: String },
+    managerNote: { type: String },
   },
   { timestamps: true }
 );

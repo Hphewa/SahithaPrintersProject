@@ -1,9 +1,9 @@
-// frontend/src/pages/orderManager/quotations/OMQuotationDetail.jsx
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { getQuotation, updateQuotation } from "../../../services/api";
 
-const STATUSES = ["pending", "quoted", "accepted", "rejected", "cancelled"];
+// const STATUSES = ["pending", "quoted", "accepted", "rejected", "cancelled"];
+const STATUSES = ["pending", "accepted", "rejected"];
 
 // small currency helper
 const rs = (n) => `Rs. ${Number(n || 0).toLocaleString()}`;
@@ -18,8 +18,29 @@ export default function OMQuotationDetail() {
   // manager-entered fields
   const [paperSheets, setPaperSheets] = useState(0);    // <-- manager types (no auto-fill)
   const [extraCost, setExtraCost] = useState(0);        // <-- merges into Product additional
-  const [status, setStatus] = useState("quoted");
+  const [status, setStatus] = useState("pending");
   const [note, setNote] = useState("");
+
+  // New manager-entered fields
+  const [paperType, setPaperType] = useState("");       // <-- Paper Type (New Input)
+  const [size, setSize] = useState("");                 // <-- Size (New Input)
+  const [colorMode, setColorMode] = useState("");       // <-- Color Mode (New Input)
+  const [sides, setSides] = useState("");               // <-- Sides (New Input)
+
+  // Mapping for options based on product type
+  const productOptions = {
+    "Sticker": {
+      paperTypes: ["Sticker paper", "Glossy paper", "Matte paper"],
+      sizes: ["3 x 3 in", "4 x 4 in", "5 x 5 in"],
+      sides: ["single", "double"]
+    },
+    "Leaflet": {
+      paperTypes: ["Art Paper-120gsm-matte", "Art Paper-180gsm-glossy"],
+      sizes: ["A4", "A3", "A5"],
+      sides: ["single", "double"]
+    }
+    // Add other product types if necessary
+  };
 
   useEffect(() => {
     (async () => {
@@ -29,11 +50,13 @@ export default function OMQuotationDetail() {
         const data = resp?.data ?? resp;
         setQ(data);
 
-        // DO NOT auto fill from quantity anymore
         setPaperSheets(0);
-
-        setStatus(data?.status || "quoted");
+        setStatus(data?.status || "pending");
         setNote(data?.managerNote || "");
+        setPaperType(data?.paperTypeId?.paperType || "");    // set Paper Type
+        setSize(data?.sizeId?.size || "");                  // set Size
+        setColorMode(data?.colorMode || "");                // set Color Mode
+        setSides(data?.sides || "");                        // set Sides
       } catch (e) {
         console.error(e);
         alert("Failed to load quotation");
@@ -59,8 +82,9 @@ export default function OMQuotationDetail() {
     const product = q.productId || {};
     const paper = q.paperTypeId || {};
 
+    // Update color factor based on new color mode selected
     const colorFactor =
-      q.colorMode === "TwoColor" ? 2 : q.colorMode === "FourColor" ? 3 : 1;
+      colorMode === "TwoColor" ? 2 : colorMode === "FourColor" ? 3 : 1;
 
     const artwork = Number(product.artworkCost || 0);
 
@@ -80,7 +104,6 @@ export default function OMQuotationDetail() {
 
     const total = artwork + machine + plate + productAdd + paperCost;
 
-    // nice, descriptive hints shown under each row
     const hints = {
       machine: `${rs(machineUnit)} × color×${colorFactor} = ${rs(machine)}`,
       plate: `${rs(plateUnit)} × color×${colorFactor} = ${rs(plate)}`,
@@ -89,7 +112,7 @@ export default function OMQuotationDetail() {
     };
 
     return { artwork, machine, plate, productAdd, paper: paperCost, total, hints };
-  }, [q, paperSheets, extraCost]);
+  }, [q, paperSheets, extraCost, colorMode, paperType, size, sides]);
 
   const onSave = async (nextStatus) => {
     try {
@@ -136,10 +159,10 @@ export default function OMQuotationDetail() {
           <Item label="Customer Name" value={customerDisplay} />
           <Item label="Product Name" value={q.productId?.productName} />
           <Item label="Quantity" value={q.quantity} />
-          <Item label="Paper" value={q.paperTypeId?.paperType} />
-          <Item label="Size" value={q.sizeId?.size} />
-          <Item label="Color mode" value={q.colorMode} />
-          <Item label="Sides" value={q.sides} />
+          <Item label="Paper" value={paperType} />
+          <Item label="Size" value={size} />
+          <Item label="Color mode" value={colorMode} />
+          <Item label="Sides" value={sides} />
           <Item
             label="Need date"
             value={q.needDate ? new Date(q.needDate).toLocaleDateString() : "—"}
@@ -210,6 +233,60 @@ export default function OMQuotationDetail() {
                   onChange={(e) => setExtraCost(Number(e.target.value))}
                   placeholder="0"
                 />
+              }
+            />
+
+            {/* Paper Type */}
+            <Labeled
+              label="Paper Type"
+              value={
+                <select
+                  className="w-full border rounded p-2"
+                  value={paperType}
+                  onChange={(e) => setPaperType(e.target.value)}
+                >
+                  {productOptions[q.productId?.productName]?.paperTypes.map((type) => (
+                    <option key={type} value={type}>
+                      {type}
+                    </option>
+                  ))}
+                </select>
+              }
+            />
+
+            {/* Size */}
+            <Labeled
+              label="Size"
+              value={
+                <select
+                  className="w-full border rounded p-2"
+                  value={size}
+                  onChange={(e) => setSize(e.target.value)}
+                >
+                  {productOptions[q.productId?.productName]?.sizes.map((sizeOption) => (
+                    <option key={sizeOption} value={sizeOption}>
+                      {sizeOption}
+                    </option>
+                  ))}
+                </select>
+              }
+            />
+
+            {/* Sides */}
+            <Labeled
+              label="Sides"
+              value={
+                <select
+                  className="w-full border rounded p-2"
+                  value={sides}
+                  onChange={(e) => setSides(e.target.value)}
+                >
+                  {productOptions[q.productId?.productName]?.sides.map((side) => (
+                    <option key={side} value={side}>
+                      {side}
+                    </option>
+                  ))}
+                </select>
               }
             />
 

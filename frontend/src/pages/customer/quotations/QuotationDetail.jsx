@@ -1,4 +1,3 @@
-// frontend/src/pages/customer/quotations/QuotationDetail.jsx
 import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { fetchQuotation, API_BASE } from "../../../services/api";
@@ -13,6 +12,7 @@ export default function QuotationDetail() {
       try {
         setLoading(true);
         const data = await fetchQuotation(id);
+        console.log(data); // Log the entire data to check the values
         setQ(data);
       } catch (e) {
         console.error(e);
@@ -25,6 +25,9 @@ export default function QuotationDetail() {
 
   if (loading) return <div className="p-6">Loading…</div>;
   if (!q) return <div className="p-6">Not found</div>;
+
+  // Display empty string or "—" if optional fields are not filled
+  const displayValue = (value) => value ? value : "—";
 
   return (
     <div className="p-6 space-y-4">
@@ -39,23 +42,23 @@ export default function QuotationDetail() {
 
       <div className="grid gap-4 md:grid-cols-2">
         <Card title="Summary">
-          <Item label="Product" value={q.productId?.productName} />
-          <Item label="Quantity" value={q.quantity} />
-          <Item label="Color Mode" value={q.colorMode} />
-          <Item label="Sides" value={q.sides} />
+          <Item label="Product" value={displayValue(q.productId?.productName)} />
+          <Item label="Quantity" value={displayValue(q.quantity)} />
+          <Item label="Color Mode" value={displayValue(q.colorMode)} />
+          <Item label="Sides" value={displayValue(q.sides)} />
           <Item label="Need Date" value={q.needDate ? new Date(q.needDate).toLocaleDateString() : "—"} />
-          <Item label="Status" value={q.status} />
+          <Item label="Status" value={displayValue(q.status)} />
           <Item label="Final Price" value={q.finalPrice != null ? `Rs. ${q.finalPrice}` : "—"} />
         </Card>
 
         <Card title="Options">
           <Item label="Paper" value={q.paperTypeId ? `${q.paperTypeId.paperType} (Rs. ${q.paperTypeId.paperPrice})` : "—"} />
-          <Item label="Size" value={q.sizeId?.size || "—"} />
+          <Item label="Size" value={displayValue(q.sizeId?.size)} />
         </Card>
 
         <Card title="Notes">
           <div className="text-sm text-gray-800 whitespace-pre-wrap">
-            {q.comments || "—"}
+            {displayValue(q.comments)}
           </div>
         </Card>
 
@@ -74,8 +77,8 @@ export default function QuotationDetail() {
         </Card>
 
         <Card title="Manager Reply">
-          <Item label="Status" value={q.status} />
-          <Item label="Manager Note" value={q.managerNote || "—"} />
+          <Item label="Status" value={displayValue(q.status)} />
+          <Item label="Manager Note" value={displayValue(q.managerNote)} />
         </Card>
       </div>
     </div>
@@ -95,7 +98,7 @@ function Item({ label, value }) {
   return (
     <div className="flex text-sm justify-between py-1">
       <div className="text-gray-600">{label}</div>
-      <div className="font-medium">{value ?? "—"}</div>
+      <div className="font-medium">{value}</div>
     </div>
   );
 }

@@ -1,16 +1,15 @@
-// frontend/src/pages/orderManager/quotations/OMQuotationList.jsx
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { Link } from "react-router-dom";
-import { listQuotations, updateQuotation } from "../../../services/api";
+import { listQuotations, deleteQuotation } from "../../../services/api"; // import deleteQuotation function
 
-const ALL_STATUSES = ["pending", "quoted", "accepted", "rejected", "cancelled"];
+const ALL_STATUSES = ["pending", "accepted", "rejected"];
 
 export default function OMQuotationList() {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState("");
 
-  async function load() {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
       const data = await listQuotations({ page: 1, limit: 100, status });
@@ -21,16 +20,39 @@ export default function OMQuotationList() {
     } finally {
       setLoading(false);
     }
-  }
+  }, [status]);
 
-  useEffect(() => { load(); }, [status]);
+  useEffect(() => {
+    load();
+  }, [status, load]);
 
-  const onChangeStatus = async (id, next) => {
-    try {
-      await updateQuotation(id, { status: next });
-      await load();
-    } catch (e) {
-      alert(e?.response?.data?.message || "Failed to update status");
+  // Function to handle deletion
+  const handleDelete = async (quotationId) => {
+    if (window.confirm("Are you sure you want to delete this quotation?")) {
+      try {
+        const result = await deleteQuotation(quotationId);
+        if (result.deleted) {
+          alert("Quotation deleted successfully.");
+          load(); // Reload the data
+        } else {
+          alert("Failed to delete quotation.");
+        }
+      } catch (e) {
+        console.error(e);
+        alert("An error occurred while deleting the quotation.");
+      }
+    }
+  };
+
+  // Function to determine row background color based on the status
+  const getStatusClass = (status) => {
+    switch (status) {
+      case "accepted":
+        return "bg-green-100";  // Green for accepted
+      case "rejected":
+        return "bg-red-100";    // Red for rejected
+      default:
+        return "bg-white";      // Default white for pending
     }
   };
 
@@ -75,23 +97,13 @@ export default function OMQuotationList() {
             </thead>
             <tbody>
               {rows.map((q) => (
-                <tr key={q._id} className="border-t">
+                <tr key={q._id} className={`border-t ${getStatusClass(q.status)}`}>
                   <td className="p-3">{q.quotationNo || "-"}</td>
                   <td className="p-3">{q.productId?.productName || "-"}</td>
                   <td className="p-3">{q.quantity}</td>
                   <td className="p-3">{q.paperTypeId?.paperType || "-"}</td>
                   <td className="p-3">{q.colorMode}</td>
-                  <td className="p-3">
-                    <select
-                      className="border rounded px-2 py-1"
-                      value={q.status}
-                      onChange={(e) => onChangeStatus(q._id, e.target.value)}
-                    >
-                      {ALL_STATUSES.map((s) => (
-                        <option key={s} value={s}>{s}</option>
-                      ))}
-                    </select>
-                  </td>
+                  <td className="p-3">{q.status}</td> {/* Read-only status */}
                   <td className="p-3">
                     {q.finalPrice != null ? `Rs. ${q.finalPrice}` : "—"}
                   </td>
@@ -102,6 +114,12 @@ export default function OMQuotationList() {
                     >
                       Price / Review
                     </Link>
+                    <button
+                      onClick={() => handleDelete(q._id)} // Handle delete on button click
+                      className="text-red-600 hover:underline ml-4"
+                    >
+                      Delete
+                    </button>
                   </td>
                 </tr>
               ))}
