@@ -1,7 +1,7 @@
 // frontend/src/pages/orderManager/quotations/OMQuotationList.jsx
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { listQuotations, updateQuotation } from "../../../services/api";
+import { listQuotations, updateQuotation,deleteQuotation } from "../../../services/api";
 
 const ALL_STATUSES = ["pending", "quoted", "accepted", "rejected", "cancelled"];
 
@@ -9,6 +9,20 @@ export default function OMQuotationList() {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState("");
+  const [deletingId, setDeletingId] = useState(null);
+
+ async function onDelete(id) {
+   if (!window.confirm("Delete this quotation? This cannot be undone.")) return;
+   try {
+     setDeletingId(id);
+     await deleteQuotation(id);
+     await load();
+   } catch (e) {
+    alert(e?.response?.data?.message || "Failed to delete quotation");
+  } finally {
+    setDeletingId(null);
+   }
+}
 
   async function load() {
     setLoading(true);
@@ -70,7 +84,7 @@ export default function OMQuotationList() {
                 <th className="p-3">Color</th>
                 <th className="p-3">Status</th>
                 <th className="p-3">Final</th>
-                <th className="p-3"></th>
+                 <th className="p-3">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -102,6 +116,14 @@ export default function OMQuotationList() {
                     >
                       Price / Review
                     </Link>
+                     <button
+      className="ml-3 text-red-600 hover:underline disabled:opacity-50"
+      onClick={() => onDelete(q._id)}
+      disabled={deletingId === q._id}
+      title="Delete quotation"
+   >
+      {deletingId === q._id ? "Deleting…" : "Delete"}
+    </button>
                   </td>
                 </tr>
               ))}

@@ -18,6 +18,6 @@ router.put("/:id/status", auth, requireRole(["owner", "order_manager"]), ctrl.up
 // customer edit (multipart supported)
 router.put("/:id", auth, requireRole("customer"), upload.single("designFile"), ctrl.updateCustomer);
 
-router.delete("/:id", auth, requireRole("customer"), ctrl.remove);
+router.delete("/:id", auth, requireRole(["owner", "order_manager", "customer"]), ctrl.remove);
 
 module.exports = router;
