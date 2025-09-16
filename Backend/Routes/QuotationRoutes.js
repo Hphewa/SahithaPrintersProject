@@ -20,4 +20,7 @@ router.put("/:id", auth, requireRole("customer"), upload.single("designFile"), c
 
 router.delete("/:id", auth, requireRole(["owner", "order_manager", "customer"]), ctrl.remove);
 
+router.put("/:id/manager", auth, requireRole(["owner", "order_manager"]), ctrl.updateByManager);
+
+
 module.exports = router;

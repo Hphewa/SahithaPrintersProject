@@ -19,8 +19,9 @@ const QuotationSchema = new Schema(
     comments:    { type: String },
     designFileUrl: { type: String },
 
+
     // Manager / system
-    status:     { type: String, enum: ["pending", "quoted", "accepted", "rejected", "cancelled"], default: "pending" },
+    status: { type: String, enum: ["pending", "accepted", "rejected"], default: "pending" },
     finalPrice: { type: Number, min: 0 },
     managerNote:{ type: String },
   },

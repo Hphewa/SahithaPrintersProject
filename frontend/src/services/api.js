@@ -11,6 +11,16 @@ const api = axios.create({
   // headers: { "Content-Type": "application/json" },
 });
 
+function authFetch(path, options = {}) {
+  const token = localStorage.getItem("token");
+  const headers = {
+    ...(options.headers || {}),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+  return fetch(API_BASE + path, { ...options, headers });
+}
+
+
 // after creating the axios instance `api = axios.create(...)`
 api.interceptors.request.use((config) => {
   // adjust key to whatever you store – token, sp_token, etc.
@@ -347,6 +357,21 @@ export async function updateQuotation(id, payload) {
   }
 
   return last;
+}
+
+export async function updateQuotationByManager(id, payload) {
+  const res  = await authFetch(`/api/quotations/${id}/manager`, {   // <-- add /api
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    const err = new Error(data?.message || "Request failed");
+    err.response = { data };
+    throw err;
+  }
+  return data.data ?? data;
 }
 
 

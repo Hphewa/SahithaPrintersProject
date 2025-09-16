@@ -1,9 +1,9 @@
 // frontend/src/pages/orderManager/quotations/OMQuotationList.jsx
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { listQuotations, updateQuotation,deleteQuotation } from "../../../services/api";
+import { listQuotations, deleteQuotation } from "../../../services/api";
 
-const ALL_STATUSES = ["pending", "quoted", "accepted", "rejected", "cancelled"];
+const ALL_STATUSES = ["pending", "accepted", "rejected"];
 
 export default function OMQuotationList() {
   const [rows, setRows] = useState([]);
@@ -11,18 +11,18 @@ export default function OMQuotationList() {
   const [status, setStatus] = useState("");
   const [deletingId, setDeletingId] = useState(null);
 
- async function onDelete(id) {
-   if (!window.confirm("Delete this quotation? This cannot be undone.")) return;
-   try {
-     setDeletingId(id);
-     await deleteQuotation(id);
-     await load();
-   } catch (e) {
-    alert(e?.response?.data?.message || "Failed to delete quotation");
-  } finally {
-    setDeletingId(null);
-   }
-}
+  async function onDelete(id) {
+    if (!window.confirm("Delete this quotation? This cannot be undone.")) return;
+    try {
+      setDeletingId(id);
+      await deleteQuotation(id);
+      await load();
+    } catch (e) {
+      alert(e?.response?.data?.message || "Failed to delete quotation");
+    } finally {
+      setDeletingId(null);
+    }
+  }
 
   async function load() {
     setLoading(true);
@@ -37,16 +37,10 @@ export default function OMQuotationList() {
     }
   }
 
-  useEffect(() => { load(); }, [status]);
-
-  const onChangeStatus = async (id, next) => {
-    try {
-      await updateQuotation(id, { status: next });
-      await load();
-    } catch (e) {
-      alert(e?.response?.data?.message || "Failed to update status");
-    }
-  };
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status]);
 
   return (
     <div className="p-6">
@@ -62,7 +56,9 @@ export default function OMQuotationList() {
           >
             <option value="">(all)</option>
             {ALL_STATUSES.map((s) => (
-              <option key={s} value={s}>{s}</option>
+              <option key={s} value={s}>
+                {s}
+              </option>
             ))}
           </select>
         </div>
@@ -84,7 +80,7 @@ export default function OMQuotationList() {
                 <th className="p-3">Color</th>
                 <th className="p-3">Status</th>
                 <th className="p-3">Final</th>
-                 <th className="p-3">Actions</th>
+                <th className="p-3">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -94,21 +90,20 @@ export default function OMQuotationList() {
                   <td className="p-3">{q.productId?.productName || "-"}</td>
                   <td className="p-3">{q.quantity}</td>
                   <td className="p-3">{q.paperTypeId?.paperType || "-"}</td>
-                  <td className="p-3">{q.colorMode}</td>
+                  <td className="p-3">{q.colorMode || "—"}</td>
+
+                  {/* READ-ONLY status badge */}
                   <td className="p-3">
-                    <select
-                      className="border rounded px-2 py-1"
-                      value={q.status}
-                      onChange={(e) => onChangeStatus(q._id, e.target.value)}
-                    >
-                      {ALL_STATUSES.map((s) => (
-                        <option key={s} value={s}>{s}</option>
-                      ))}
-                    </select>
+                    <StatusBadge status={q.status} />
                   </td>
+
+                  {/* Final price only when ACCEPTED */}
                   <td className="p-3">
-                    {q.finalPrice != null ? `Rs. ${q.finalPrice}` : "—"}
+                    {q.status === "accepted" && q.finalPrice != null
+                      ? `Rs. ${Number(q.finalPrice).toLocaleString()}`
+                      : "—"}
                   </td>
+
                   <td className="p-3">
                     <Link
                       className="text-indigo-600 hover:underline"
@@ -116,14 +111,14 @@ export default function OMQuotationList() {
                     >
                       Price / Review
                     </Link>
-                     <button
-      className="ml-3 text-red-600 hover:underline disabled:opacity-50"
-      onClick={() => onDelete(q._id)}
-      disabled={deletingId === q._id}
-      title="Delete quotation"
-   >
-      {deletingId === q._id ? "Deleting…" : "Delete"}
-    </button>
+                    <button
+                      className="ml-3 text-red-600 hover:underline disabled:opacity-50"
+                      onClick={() => onDelete(q._id)}
+                      disabled={deletingId === q._id}
+                      title="Delete quotation"
+                    >
+                      {deletingId === q._id ? "Deleting…" : "Delete"}
+                    </button>
                   </td>
                 </tr>
               ))}
@@ -132,5 +127,19 @@ export default function OMQuotationList() {
         </div>
       )}
     </div>
+  );
+}
+
+function StatusBadge({ status }) {
+  const cls =
+    status === "accepted"
+      ? "bg-emerald-100 text-emerald-800"
+      : status === "rejected"
+      ? "bg-red-100 text-red-800"
+      : "bg-gray-100 text-gray-800"; // pending/default
+  return (
+    <span className={`inline-flex items-center px-2 py-0.5 rounded ${cls}`}>
+      {status || "pending"}
+    </span>
   );
 }

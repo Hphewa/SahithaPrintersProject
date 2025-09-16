@@ -198,6 +198,9 @@ async function updateStatus(req, res) {
 
     // (Managers/owner control this; customers cannot flip here)
     q.status = status;
+
+    
+
     await q.save();
 
     res.json({ message: "Status updated", data: q });
@@ -285,6 +288,105 @@ async function remove(req, res) {
   }
 }
 
+async function updateByManager(req, res) {
+  try {
+    const { id } = req.params;
+    const {
+      finalPrice, managerNote, status,
+      paperTypeId, sizeId, colorMode, sides, quantity,
+    } = req.body;
+
+    const q = await Quotation.findById(id);
+    if (!q) return res.status(404).json({ message: "Quotation not found." });
+
+    const clean = (v) => (v === "" || v === null ? undefined : v);
+    const pid = q.productId;
+
+    // --- assign optionals (validating they belong to the product) ---
+    if (paperTypeId !== undefined) {
+      const val = clean(paperTypeId);
+      if (val) {
+        const ok = await ProductPaper.exists({ _id: val, product: pid });
+        if (!ok) return res.status(400).json({ message: "Invalid paper type for this product." });
+      }
+      q.paperTypeId = val;
+    }
+
+    if (sizeId !== undefined) {
+      const val = clean(sizeId);
+      if (val) {
+        const ok = await ProductSize.exists({ _id: val, product: pid });
+        if (!ok) return res.status(400).json({ message: "Invalid size for this product." });
+      }
+      q.sizeId = val;
+    }
+
+    if (colorMode !== undefined) {
+      const val = clean(colorMode);
+      if (val && !["OneColor", "TwoColor", "FourColor"].includes(val))
+        return res.status(400).json({ message: "Invalid colorMode." });
+      q.colorMode = val;
+    }
+
+    if (sides !== undefined) {
+      const val = clean(sides);
+      if (val && !["single", "double"].includes(val))
+        return res.status(400).json({ message: "Invalid sides." });
+      q.sides = val;
+    }
+
+    if (quantity !== undefined) {
+      const n = Number(quantity);
+      if (!Number.isFinite(n) || n <= 0) return res.status(400).json({ message: "Quantity must be > 0." });
+      q.quantity = n;
+    }
+
+    if (finalPrice !== undefined) {
+      const f = Number(finalPrice);
+      if (!Number.isFinite(f) || f < 0) return res.status(400).json({ message: "finalPrice must be ≥ 0." });
+      q.finalPrice = f;
+    }
+
+    if (managerNote !== undefined) q.managerNote = managerNote;
+
+    if (status !== undefined) {
+      const allowed = ["pending", "accepted", "rejected"];
+      if (!allowed.includes(status)) return res.status(400).json({ message: "Invalid status." });
+      q.status = status;
+    }
+
+    // --- “realistic” guardrails: if product has options, require them before pricing/close ---
+    const needsPaper = (await ProductPaper.countDocuments({ product: pid })) > 0;
+    const needsSize  = (await ProductSize.countDocuments({ product: pid })) > 0;
+
+    if ((finalPrice !== undefined || status === "accepted") && needsPaper && !q.paperTypeId)
+      return res.status(400).json({ message: "Please select a paper type." });
+
+    if ((finalPrice !== undefined || status === "accepted") && needsSize && !q.sizeId)
+      return res.status(400).json({ message: "Please select a size." });
+
+    if ((finalPrice !== undefined || status === "accepted") && !q.colorMode)
+      return res.status(400).json({ message: "Please select a color mode." });
+
+    if ((finalPrice !== undefined || status === "accepted") && !q.sides)
+      return res.status(400).json({ message: "Please select sides (single/double)." });
+
+    await q.save();
+    await q.populate([
+      { path: "productId",   select: "productName artworkCost machineCost plateCost additionalCost" },
+      { path: "paperTypeId", select: "paperType paperPrice" },
+      { path: "sizeId",      select: "size" },
+      { path: "customerId",  select: "first_name last_name name email phone_number" },
+    ]);
+
+    res.json({ message: "Updated", data: q });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ message: e.message });
+  }
+}
+
+
 module.exports = {
   create,
   getAll,
@@ -294,4 +396,5 @@ module.exports = {
   updateStatus,
   remove,
   updateCustomer,
+  updateByManager,       // <— add this line
 };
