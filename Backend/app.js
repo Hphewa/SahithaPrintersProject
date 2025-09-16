@@ -45,6 +45,10 @@ app.use("/api/deliveries", DeliveryRoutes);
 app.use("/api/supply-orders", supplyOrderRoutes);
 app.use("/api/supplier-materials", supplierMaterialRoutes);
 
+app.use("/api/task-report", require("./Routes/TaskReportRoutes"));
+
+
+
 
 /* ---------------------- DB CONNECTION ------------------------- */
 const DB_USERNAME = "hphewa2";
