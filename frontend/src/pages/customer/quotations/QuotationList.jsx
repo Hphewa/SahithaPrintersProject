@@ -3,14 +3,16 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   fetchQuotationsByCustomer,
-  getCurrentCustomerIdStrict,   // ⬅️ use strict version
+  getCurrentCustomerIdStrict, // ⬅️ use strict version
   deleteQuotation,
+  listOrders,
 } from "../../../services/api";
 
 export default function QuotationList() {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [noCustomer, setNoCustomer] = useState(false);
+  const [byQuote, setByQuote] = useState({}); // latest order per quotation
 
   useEffect(() => {
     let alive = true;
@@ -31,6 +33,18 @@ export default function QuotationList() {
         const data = await fetchQuotationsByCustomer(customerId);
         if (!alive) return;
         setRows(Array.isArray(data) ? data : []);
+
+        // Also load my orders; backend auto-scopes to me
+        const orders = await listOrders({ page: 1, limit: 1000 });
+        if (!alive) return;
+        // Build "latest order per quotation" map.
+        // getAll() is sorted createdAt DESC, so first occurrence is latest.
+        const map = {};
+        (orders || []).forEach((o) => {
+          const qid = o.quotationId?._id || o.quotationId;
+          if (!map[qid]) map[qid] = o;
+        });
+        setByQuote(map);
       } catch (e) {
         console.error(e);
         if (!alive) return;
@@ -40,18 +54,43 @@ export default function QuotationList() {
         if (alive) setLoading(false);
       }
     })();
-    return () => { alive = false; };
+    return () => {
+      alive = false;
+    };
   }, []);
 
   // Enable "Order now" only when quotation is accepted and has a final price
-  const canOrder = (q) => q?.status === "accepted" && q?.finalPrice != null;
+  // const canOrder = (q) => q?.status === "accepted" && q?.finalPrice != null;
+
+// const latestOrder = (qId) => byQuote[qId] || null;
+// const isActiveOrder = (o) => o && !["completed", "cancelled"].includes(o.status);
+// const canOrder = (q) => {
+//    const o = latestOrder(q._id);
+//    return q?.status === "accepted" && q?.finalPrice != null && !isActiveOrder(o);
+//  };
+//  // Reorder allowed once the last order is completed (add "cancelled" if you want)
+//  const canReorder = (q) => {
+//    const o = latestOrder(q._id);
+//    return q?.status === "accepted" && q?.finalPrice != null && o && o.status === "completed";
+//  };
+
+ const latestOrder = (qId) => byQuote[qId] || null;
+ const isActiveOrder = (o) => o && !["completed", "cancelled"].includes(o.status);
+ // Enable "Order now" only when accepted + priced AND there is no active order
+ const canOrder = (q) => {
+   const o = latestOrder(q._id);
+   return q?.status === "accepted" && q?.finalPrice != null && !isActiveOrder(o);
+ };
+
 
   const fmtMoney = (n) =>
     typeof n === "number" ? `Rs. ${n.toLocaleString("en-LK")}` : "—";
 
   // Handle Delete
   const handleDelete = async (quotationId) => {
-    const confirmDelete = window.confirm("Are you sure you want to delete this quotation?");
+    const confirmDelete = window.confirm(
+      "Are you sure you want to delete this quotation?"
+    );
     if (!confirmDelete) return;
 
     try {
@@ -72,7 +111,9 @@ export default function QuotationList() {
           Please sign in as a customer to view your quotations.
         </div>
         <div className="mt-2">
-          <Link to="/login" className="text-indigo-600 hover:underline">Go to login</Link>
+          <Link to="/login" className="text-indigo-600 hover:underline">
+            Go to login
+          </Link>
         </div>
       </div>
     );
@@ -134,7 +175,9 @@ export default function QuotationList() {
                   </td>
                   <td className="p-3">{fmtMoney(q.finalPrice)}</td>
                   <td className="p-3">
-                    {q.createdAt ? new Date(q.createdAt).toLocaleDateString() : "—"}
+                    {q.createdAt
+                      ? new Date(q.createdAt).toLocaleDateString()
+                      : "—"}
                   </td>
                   <td className="p-3">
                     <Link
@@ -171,16 +214,35 @@ export default function QuotationList() {
                     )}
                   </td>
                   <td className="p-3">
-                    {canOrder(q) ? (
+              {canOrder(q) ? (
                       <Link
                         to={`/customer/orders/new?quotationId=${q._id}`}
                         className="px-3 py-1 rounded bg-emerald-600 text-white hover:bg-emerald-700"
                       >
                         Order now
                       </Link>
-                    ) : (
-                      <span className="text-gray-400">—</span>
-                    )}
+                    ) : (() => {
+                      const o = latestOrder(q._id);
+                      if (o && isActiveOrder(o)) {
+                        return (
+                          <div className="flex items-center gap-2">
+                            <span className="px-3 py-1 rounded bg-gray-200 text-gray-500 cursor-not-allowed">
+                              Ordered
+                            </span>
+                            <Link
+                              to={`/customer/orders/${o._id}`}
+                              className="px-3 py-1 rounded bg-blue-600 text-white hover:bg-blue-700"
+                              title={`View order (${o.status})`}
+                            >
+                              View order
+                            </Link>
+                          </div>
+                        );
+                      }
+                      return <span className="text-gray-400">—</span>;
+                    })()}
+
+
                   </td>
                 </tr>
               ))}

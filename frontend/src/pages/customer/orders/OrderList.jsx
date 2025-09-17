@@ -18,6 +18,13 @@ const ORDER_READY_MATCHERS = [
   "ready_to",
 ];
 
+function canReorder(order) {
+  const s = String(order?.status || "").toLowerCase();
+  return s === "completed" || s === "cancelled";
+}
+
+
+
 function money(n) {
   const v = Number(n || 0);
   return `Rs. ${v.toLocaleString()}`;
@@ -233,13 +240,14 @@ export default function OrderList() {
                   <th className="p-3">Order Status</th>
                   <th className="p-3">Delivery</th>
                   <th className="p-3">Created</th>
-                  <th className="p-3"></th>
+                  <th className="p-3">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-base-200">
                 {rows.map((o, i) => {
                   const deliv = deliveries[o._id];
                   const rowCls = rowColor(o, deliv);
+                  const qid = o.quotationId?._id || o.quotationId;
                   return (
                     <tr
                       key={o._id}
@@ -272,13 +280,24 @@ export default function OrderList() {
                       <td className="p-3">
                         {o.createdAt ? new Date(o.createdAt).toLocaleDateString() : "—"}
                       </td>
-                      <td className="p-3">
-                        <Link
-                          className="link link-primary"
-                          to={`/customer/orders/${o._id}`}
-                        >
-                          View
-                        </Link>
+                     <td className="p-3">
+                        <div className="flex items-center gap-2">
+                          <Link
+                            className="link link-primary"
+                            to={`/customer/orders/${o._id}`}
+                          >
+                            View
+                          </Link>
+                          {canReorder(o) && qid && (
+                            <Link
+                              to={`/customer/orders/new?quotationId=${qid}&reorder=1`}
+                              className="px-3 py-1 rounded bg-purple-600 text-white hover:bg-purple-700"
+                              title="Place the same order again"
+                            >
+                              Re-order
+                            </Link>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
