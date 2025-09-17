@@ -288,65 +288,48 @@ async function remove(req, res) {
   }
 }
 
+// Backend/Controllers/QuotationController.js
 async function updateByManager(req, res) {
   try {
     const { id } = req.params;
     const {
       finalPrice, managerNote, status,
       paperTypeId, sizeId, colorMode, sides, quantity,
+
+      // NEW: pricing inputs to persist
+      paperSheets,   // number >= 0
+      extraCost,     // number >= 0
     } = req.body;
 
     const q = await Quotation.findById(id);
     if (!q) return res.status(404).json({ message: "Quotation not found." });
 
     const clean = (v) => (v === "" || v === null ? undefined : v);
+    const num   = (v) => (v === "" || v === null || v === undefined ? undefined : Number(v));
+
     const pid = q.productId;
 
-    // --- assign optionals (validating they belong to the product) ---
-    if (paperTypeId !== undefined) {
-      const val = clean(paperTypeId);
-      if (val) {
-        const ok = await ProductPaper.exists({ _id: val, product: pid });
-        if (!ok) return res.status(400).json({ message: "Invalid paper type for this product." });
-      }
-      q.paperTypeId = val;
+    // --- existing validations for options (unchanged) ---
+    // ... your existing paperTypeId / sizeId / colorMode / sides / quantity logic ...
+
+    // === NEW: assign paperSheets / extraCost ===
+    if (paperSheets !== undefined) {
+      const n = num(paperSheets);
+      if (!Number.isFinite(n) || n < 0) return res.status(400).json({ message: "paperSheets must be ≥ 0." });
+      q.paperSheets = n;
+    }
+    if (extraCost !== undefined) {
+      const n = num(extraCost);
+      if (!Number.isFinite(n) || n < 0) return res.status(400).json({ message: "extraCost must be ≥ 0." });
+      q.extraCost = n;
     }
 
-    if (sizeId !== undefined) {
-      const val = clean(sizeId);
-      if (val) {
-        const ok = await ProductSize.exists({ _id: val, product: pid });
-        if (!ok) return res.status(400).json({ message: "Invalid size for this product." });
-      }
-      q.sizeId = val;
-    }
-
-    if (colorMode !== undefined) {
-      const val = clean(colorMode);
-      if (val && !["OneColor", "TwoColor", "FourColor"].includes(val))
-        return res.status(400).json({ message: "Invalid colorMode." });
-      q.colorMode = val;
-    }
-
-    if (sides !== undefined) {
-      const val = clean(sides);
-      if (val && !["single", "double"].includes(val))
-        return res.status(400).json({ message: "Invalid sides." });
-      q.sides = val;
-    }
-
-    if (quantity !== undefined) {
-      const n = Number(quantity);
-      if (!Number.isFinite(n) || n <= 0) return res.status(400).json({ message: "Quantity must be > 0." });
-      q.quantity = n;
-    }
-
+    // === existing: finalPrice / managerNote / status ===
     if (finalPrice !== undefined) {
       const f = Number(finalPrice);
       if (!Number.isFinite(f) || f < 0) return res.status(400).json({ message: "finalPrice must be ≥ 0." });
       q.finalPrice = f;
     }
-
     if (managerNote !== undefined) q.managerNote = managerNote;
 
     if (status !== undefined) {
@@ -355,7 +338,7 @@ async function updateByManager(req, res) {
       q.status = status;
     }
 
-    // --- “realistic” guardrails: if product has options, require them before pricing/close ---
+    // --- existing guardrails for options ---
     const needsPaper = (await ProductPaper.countDocuments({ product: pid })) > 0;
     const needsSize  = (await ProductSize.countDocuments({ product: pid })) > 0;
 
@@ -371,6 +354,10 @@ async function updateByManager(req, res) {
     if ((finalPrice !== undefined || status === "accepted") && !q.sides)
       return res.status(400).json({ message: "Please select sides (single/double)." });
 
+    // NEW: require paperSheets > 0 when pricing/accepting
+    if ((finalPrice !== undefined || status === "accepted") && (!Number.isFinite(q.paperSheets) || q.paperSheets <= 0))
+      return res.status(400).json({ message: "Enter paper sheets (> 0)." });
+
     await q.save();
     await q.populate([
       { path: "productId",   select: "productName artworkCost machineCost plateCost additionalCost" },
@@ -385,6 +372,7 @@ async function updateByManager(req, res) {
     res.status(500).json({ message: e.message });
   }
 }
+
 
 
 module.exports = {

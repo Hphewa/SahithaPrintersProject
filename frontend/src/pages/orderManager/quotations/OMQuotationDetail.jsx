@@ -1,8 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { getQuotation, fetchProduct, updateQuotationByManager } from "../../../services/api";
+// import { getQuotation, fetchProduct, updateQuotationByManager } from "../../../services/api";
+import { getQuotation, fetchProduct, updateQuotationByManager, API_BASE } from "../../../services/api";
+
 
 const rs = (n) => `Rs. ${Number(n || 0).toLocaleString()}`;
+
+const isImageUrl = (u) => /\.(png|jpe?g)$/i.test(u || "");
+
 
 export default function OMQuotationDetail() {
   const { id } = useParams();
@@ -55,8 +60,9 @@ export default function OMQuotationDetail() {
 
         setNote(data?.managerNote || "");
 
-        setPaperSheets(0);
-        setExtraCost(0);
+        // NEW
+        setPaperSheets(Number(data?.paperSheets ?? 0));
+        setExtraCost(Number(data?.extraCost ?? 0));
 
         // if already accepted, start frozen
         setFrozen((data?.status || "pending") === "accepted");
@@ -178,6 +184,11 @@ export default function OMQuotationDetail() {
         colorMode: mColorMode || "",
         sides: mSides || "",
         managerNote: note,
+
+        // NEW: persist inputs
+        paperSheets: Number(paperSheets || 0),
+        extraCost: Number(extraCost || 0),
+
       };
 
       if (nextStatus) payload.status = nextStatus;
@@ -259,6 +270,41 @@ export default function OMQuotationDetail() {
             value={q.needDate ? new Date(q.needDate).toLocaleDateString() : "—"}
           />
           <Item label="Customer comments" value={q.comments || "—"} />
+
+            <Item
+    label="Design file"
+    value={
+      q.designFileUrl ? (
+        <div className="flex items-center gap-3">
+          <a
+            href={`${API_BASE}${q.designFileUrl}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-indigo-600 hover:underline"
+            download
+          >
+            View / Download
+          </a>
+          {isImageUrl(q.designFileUrl) && (
+            <a
+              href={`${API_BASE}${q.designFileUrl}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Open full size"
+            >
+              <img
+                src={`${API_BASE}${q.designFileUrl}`}
+                alt="Design preview"
+                className="h-12 w-12 object-cover rounded border"
+              />
+            </a>
+          )}
+        </div>
+      ) : "—"
+    }
+  />
+
+
         </Card>
 
         <Card title="Current Status">

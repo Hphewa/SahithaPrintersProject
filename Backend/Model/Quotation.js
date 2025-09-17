@@ -19,6 +19,10 @@ const QuotationSchema = new Schema(
     comments:    { type: String },
     designFileUrl: { type: String },
 
+    // Pricing inputs set by manager (persisted)
+    paperSheets: { type: Number, min: 0, default: 0 },
+    extraCost:   { type: Number, min: 0, default: 0 },
+
 
     // Manager / system
     status: { type: String, enum: ["pending", "accepted", "rejected"], default: "pending" },
