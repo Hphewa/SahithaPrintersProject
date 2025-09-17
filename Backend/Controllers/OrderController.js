@@ -21,8 +21,17 @@ const ALLOWED = {
   printing: ["ready", "cancelled"],
   ready: ["completed", "cancelled"],
   completed: [],
-  cancelled: [],
+    cancelled: ["submitted"],          // ← allow reopen
 };
+
+
+// Backend/Controllers/OrderController.js
+function isOrderManager(req) {
+  const role = req.user?.role;
+  const roles = req.user?.roles || [];
+  return role === "order_manager" || roles.includes("order_manager");
+}
+
 
 function isCustomer(req) {
   const role = req.user?.role;
@@ -181,6 +190,7 @@ async function getOne(req, res) {
 }
 
 /* ---------- PUT /api/orders/:id/status (manager) ---------- */
+// Backend/Controllers/OrderController.js
 async function updateStatus(req, res) {
   try {
     const { id } = req.params;
@@ -188,11 +198,25 @@ async function updateStatus(req, res) {
 
     const o = await Order.findById(id);
     if (!o) return res.status(404).json({ message: "Order not found" });
-    assert(
-      ALLOWED[o.status]?.includes(nextStatus),
-      `Invalid transition ${o.status} → ${nextStatus}`
-    );
 
+    assert(ALLOWED[o.status]?.includes(nextStatus),
+      `Invalid transition ${o.status} → ${nextStatus}`);
+
+    // ---- Business rules ----
+    if (nextStatus === "confirmed") {
+      assert(isOrderManager(req), "Only Order Managers can confirm orders");
+      assert(o?.payments?.advance?.verified === true,
+        "Advance payment must be verified before confirming");
+    }
+
+    if (nextStatus === "completed") {
+      // (ALLOWED already ensures you're coming from 'ready')
+      assert(o?.payments?.final?.verified === true,
+        "Final payment must be verified before completing");
+    }
+    // Allow cancelled → submitted (reopen) with same permissions as other manager actions
+
+    // ---- Persist ----
     o.status = nextStatus;
     if (etaDate) o.etaDate = new Date(etaDate);
     if (managerNote !== undefined) o.managerNote = managerNote;
@@ -204,6 +228,7 @@ async function updateStatus(req, res) {
     res.status(e.status || 500).json({ message: e.message });
   }
 }
+
 
 /* ---------- PUT /api/orders/:id/final-payment (customer) ---------- */
 // multipart field name: 'finalReceipt' — allowed when status is "ready"
@@ -247,6 +272,7 @@ async function uploadFinalPayment(req, res) {
 }
 
 /* ---------- PUT /api/orders/:id/verify-payment (manager) ---------- */
+// Backend/Controllers/OrderController.js
 async function verifyPayment(req, res) {
   try {
     const { id } = req.params;
@@ -256,15 +282,26 @@ async function verifyPayment(req, res) {
     const o = await Order.findById(id);
     if (!o) return res.status(404).json({ message: "Order not found" });
 
+    if (kind === "advance") {
+      // lock after confirm
+      assert(o.status === "submitted",
+        "Advance can only be verified while the order is SUBMITTED");
+    }
+
+    if (kind === "final") {
+      assert(o.status === "ready",
+        "Final can only be verified when the order is READY");
+      assert(o?.payments?.final?.receiptUrl,
+        "Final receipt is missing");
+    }
+
     const slot = o.payments[kind] || {};
     slot.verified = !!verified;
     slot.verifiedAt = verified ? new Date() : undefined;
 
-    if (kind === "final" && verified) {
-      o.status = "completed";
-    }
-
+    // DO NOT auto-complete here; completion goes through updateStatus.
     o.payments[kind] = slot;
+
     await o.save();
     res.json({ message: "Payment verification updated", data: o });
   } catch (e) {

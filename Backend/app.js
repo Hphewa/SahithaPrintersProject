@@ -34,8 +34,15 @@ app.get("/", (_req, res) => res.send("API running (public test mode)"));
 app.use("/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/products", productRoutes);
+
 app.use("/api/quotations", quotationRoutes);
 app.use("/api/orders", orderRoutes);
+app.use("/api/reports", require("./Routes/oReportRoutes"));
+
+
+
+
+
 app.use("/api/rawmaterials", rawMaterialRoutes);
 
 app.use("/api/tasks", taskRoutes); // <-- ADD

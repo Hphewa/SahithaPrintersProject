@@ -374,6 +374,10 @@ export async function updateQuotationByManager(id, payload) {
   return data.data ?? data;
 }
 
+export async function getMonthlyReport({ year, month }) {
+  const res = await api.get("/api/reports/monthly", { params: { year, month } });
+  return res.data?.data; // <-- important: unwrap!
+}
 
 
 /* =========================

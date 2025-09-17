@@ -10,23 +10,13 @@ const ALLOWED = {
   printing:  ["ready","cancelled"],
   ready:     ["completed","cancelled"],
   completed: [],
-  cancelled: [],
+  cancelled: ["submitted"], // ← reopen path matches backend
 };
 
-// If the backend returns bare ids after updates, keep the populated objects we already had
 function rehydrate(next, prev) {
   const out = { ...next };
-
-  const keepPopulated = (key) => {
-    const v = out[key];
-    // If missing or an id-like primitive, reuse the previous populated doc
-    if (!v || typeof v !== "object") out[key] = prev[key];
-  };
-
-  keepPopulated("customerId");
-  keepPopulated("productId");
-  keepPopulated("quotationId");
-
+  const keep = (k) => { if (!out[k] || typeof out[k] !== "object") out[k] = prev[k]; };
+  keep("customerId"); keep("productId"); keep("quotationId");
   return out;
 }
 
@@ -34,7 +24,6 @@ export default function OMOrderDetail() {
   const { id } = useParams();
   const [o, setO] = useState(null);
   const [loading, setLoading] = useState(true);
-
   const [nextStatus, setNextStatus] = useState("");
   const [note, setNote] = useState("");
 
@@ -46,15 +35,58 @@ export default function OMOrderDetail() {
         setO(data);
         setNextStatus(ALLOWED[data.status]?.[0] || "");
         setNote(data.managerNote || "");
-      } finally {
-        setLoading(false);
-      }
+      } finally { setLoading(false); }
     })();
   }, [id]);
 
+  if (loading) return <div className="p-6">Loading…</div>;
+  if (!o) return <div className="p-6">Not found</div>;
+
+  const adv = o.payments?.advance || {};
+  const fin = o.payments?.final || {};
+
+  // ----- UI guards / enables -----
+  const canVerifyAdvance = o.status === "submitted";                                    // disable after confirm
+  const canVerifyFinal   = o.status === "ready" && !!fin?.receiptUrl;                   // enable only at READY + has slip
+
+  const tryingToConfirm  = nextStatus === "confirmed";
+  const tryingToComplete = nextStatus === "completed";
+
+  const customerName =
+    (o.customerId?.first_name || "") +
+    (o.customerId?.last_name ? ` ${o.customerId.last_name}` : "") ||
+    o.customerId?.name || o.customerId?.email || "—";
+
+  // ----- Actions -----
   const onUpdate = async () => {
+    // Front-end validation & confirmations
+    if (tryingToConfirm) {
+      if (!adv.verified) {
+        alert("You must verify the ADVANCE payment before confirming.");
+        return;
+      }
+      if (!window.confirm("Confirm this order? This will lock advance verification.")) {
+        return;
+      }
+    }
+    if (tryingToComplete) {
+      if (!fin.verified) {
+        alert("You must verify the FINAL payment before completing.");
+        return;
+      }
+      // irreversible confirmation for COMPLETED
+      const ok = window.confirm(
+        [
+          "Mark this order as COMPLETED?",
+          "",
+          "This action is permanent and cannot be undone.",
+          "You will not be able to move the order back to a previous stage."
+        ].join("\n")
+      );
+      if (!ok) return;
+    }
+
     try {
-      // ETA removed: only send nextStatus + managerNote
       const updated = await updateOrderStatus(o._id, { nextStatus, managerNote: note });
       const hydrated = rehydrate(updated, o);
       setO(hydrated);
@@ -65,6 +97,15 @@ export default function OMOrderDetail() {
   };
 
   const onVerify = async (kind, verified) => {
+    // Small UX guard (backend enforces too)
+    if (kind === "advance" && !canVerifyAdvance) {
+      alert("Advance can only be (un)verified while the order is SUBMITTED.");
+      return;
+    }
+    if (kind === "final" && !canVerifyFinal) {
+      alert("Final can only be (un)verified when the order is READY and the slip is uploaded.");
+      return;
+    }
     try {
       const updated = await verifyOrderPayment(o._id, { kind, verified });
       setO(rehydrate(updated, o));
@@ -73,26 +114,11 @@ export default function OMOrderDetail() {
     }
   };
 
-  if (loading) return <div className="p-6">Loading…</div>;
-  if (!o) return <div className="p-6">Not found</div>;
-
-  const adv = o.payments?.advance || {};
-  const fin = o.payments?.final || {};
-
-  const customerName =
-    (o.customerId?.first_name || "") +
-    (o.customerId?.last_name ? ` ${o.customerId.last_name}` : "") ||
-    o.customerId?.name ||
-    o.customerId?.email ||
-    "—";
-
   return (
     <div className="p-6 space-y-5">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">Order {o.orderNo || ""}</h1>
-        <Link to="/order-manager/orders" className="text-indigo-600 hover:underline">
-          ← Back to orders
-        </Link>
+        <Link to="/order-manager/orders" className="text-indigo-600 hover:underline">← Back to orders</Link>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
@@ -100,42 +126,33 @@ export default function OMOrderDetail() {
           <Item label="Customer" value={customerName} />
           <Item label="Product" value={o.productId?.productName || "—"} />
           <Item label="Total" value={`Rs. ${o.totalPrice ?? 0}`} />
-          <Item
-            label="Delivery"
-            value={
-              o.deliveryMode === "delivery"
-                ? `Delivery — ${o.deliveryAddress || "-"}`
-                : "Pickup"
-            }
-          />
+          <Item label="Delivery" value={o.deliveryMode === "delivery" ? `Delivery — ${o.deliveryAddress || "-"}` : "Pickup"} />
           <Item label="Status" value={o.status} />
-          {/* ETA removed */}
         </Card>
 
         <Card title="Payments">
           <Section title="Advance">
-            <Row k="Amount" v={`Rs. ${adv.amount ?? 0}`} />
+            <Row k="Amount"   v={`Rs. ${adv.amount ?? 0}`} />
             <Row k="Verified" v={adv.verified ? "Yes" : "No"} />
             {adv.receiptUrl && (
-              <a
-                className="text-indigo-600 hover:underline"
-                href={`${API_BASE}${adv.receiptUrl}`}
-                target="_blank"
-                rel="noreferrer"
-              >
+              <a className="text-indigo-600 hover:underline" href={`${API_BASE}${adv.receiptUrl}`} target="_blank" rel="noreferrer">
                 View receipt
               </a>
             )}
             <div className="mt-2">
               <button
-                className="px-3 py-1 rounded bg-emerald-600 text-white mr-2"
+                className={`px-3 py-1 rounded mr-2 ${canVerifyAdvance ? "bg-emerald-600 text-white" : "bg-gray-200 text-gray-500 cursor-not-allowed"}`}
+                disabled={!canVerifyAdvance}
                 onClick={() => onVerify("advance", true)}
+                title={canVerifyAdvance ? "" : "Disabled after confirmation"}
               >
                 Mark Verified
               </button>
               <button
-                className="px-3 py-1 rounded bg-gray-300"
+                className={`px-3 py-1 rounded ${canVerifyAdvance ? "bg-gray-300" : "bg-gray-200 text-gray-500 cursor-not-allowed"}`}
+                disabled={!canVerifyAdvance}
                 onClick={() => onVerify("advance", false)}
+                title={canVerifyAdvance ? "" : "Disabled after confirmation"}
               >
                 Unverify
               </button>
@@ -145,15 +162,10 @@ export default function OMOrderDetail() {
           <div className="h-px my-3 bg-gray-200" />
 
           <Section title="Final">
-            <Row k="Amount" v={`Rs. ${fin.amount ?? 0}`} />
+            <Row k="Amount"   v={`Rs. ${fin.amount ?? 0}`} />
             <Row k="Verified" v={fin.verified ? "Yes" : "No"} />
             {fin.receiptUrl ? (
-              <a
-                className="text-indigo-600 hover:underline"
-                href={`${API_BASE}${fin.receiptUrl}`}
-                target="_blank"
-                rel="noreferrer"
-              >
+              <a className="text-indigo-600 hover:underline" href={`${API_BASE}${fin.receiptUrl}`} target="_blank" rel="noreferrer">
                 View receipt
               </a>
             ) : (
@@ -161,14 +173,18 @@ export default function OMOrderDetail() {
             )}
             <div className="mt-2">
               <button
-                className="px-3 py-1 rounded bg-emerald-600 text-white mr-2"
+                className={`px-3 py-1 rounded mr-2 ${canVerifyFinal ? "bg-emerald-600 text-white" : "bg-gray-200 text-gray-500 cursor-not-allowed"}`}
+                disabled={!canVerifyFinal}
                 onClick={() => onVerify("final", true)}
+                title={canVerifyFinal ? "" : "Enabled when READY and slip uploaded"}
               >
                 Mark Verified
               </button>
               <button
-                className="px-3 py-1 rounded bg-gray-300"
+                className={`px-3 py-1 rounded ${canVerifyFinal ? "bg-gray-300" : "bg-gray-200 text-gray-500 cursor-not-allowed"}`}
+                disabled={!canVerifyFinal}
                 onClick={() => onVerify("final", false)}
+                title={canVerifyFinal ? "" : "Enabled when READY and slip uploaded"}
               >
                 Unverify
               </button>
@@ -187,19 +203,17 @@ export default function OMOrderDetail() {
               onChange={(e) => setNextStatus(e.target.value)}
             >
               {(ALLOWED[o.status] || []).map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
+                <option key={s} value={s}>{s}</option>
               ))}
             </select>
           </div>
-          {/* ETA input removed */}
           <div className="md:col-span-2">
             <label className="block text-sm mb-1">Manager Note</label>
             <input
               className="w-full border rounded p-2"
               value={note}
               onChange={(e) => setNote(e.target.value)}
+              placeholder="Any note for this transition"
             />
           </div>
         </div>

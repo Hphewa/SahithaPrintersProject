@@ -60,6 +60,7 @@ import QuotationEdit from "../pages/customer/quotations/QuotationEdit";
 /** Order Manager quotations */
 import OMQuotationList from "../pages/orderManager/quotations/OMQuotationList";
 import OMQuotationDetail from "../pages/orderManager/quotations/OMQuotationDetail";
+import OMMonthlyReport from "../pages/orderManager/dashboards/OMMonthlyReport";
 
 /** Orders (Customer + Order Manager) */
 import OrderCreate from "../pages/customer/orders/OrderCreate";
@@ -196,6 +197,7 @@ export default function AppRoutes() {
           <Route path="/order-manager/quotations/:id" element={<OMQuotationDetail />} />
           <Route path="/order-manager/orders" element={<OMOrderList />} />
           <Route path="/order-manager/orders/:id" element={<OMOrderDetail />} />
+          <Route path="/order-manager/reports/monthly" element={<OMMonthlyReport />} />
         </Route>
       </Route>
     </Routes>
