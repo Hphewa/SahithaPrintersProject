@@ -1,43 +1,34 @@
-// Backend/Controllers/SupplyOrderController.js
 const mongoose = require("mongoose");
 const SupplyOrder = require("../Model/SupplyOrder");
 const RawMaterial = require("../Model/RawMaterial");
 const Supplier = require("../Model/Supplier");
 const SupplierMaterial = require("../Model/SupplierMaterial");
+// ADD
+const { checkMaterial } = require("./stockMonitor");
 
 /** Utility */
-function isId(x) {
-  return mongoose.isValidObjectId(x);
-}
-function isLocked(status) {
-  return status === "received" || status === "cancelled";
-}
+function isId(x) { return mongoose.isValidObjectId(x); }
+function isLocked(status) { return status === "received" || status === "cancelled"; }
 
 const ALL_STATUSES = ["pending", "confirmed", "delivered", "received", "cancelled"];
-const IM_ALLOWED = ["received"]; // (kept for compatibility, but see updateStatus below)
+const IM_ALLOWED = ["received"];
 const SUP_EDITABLE = ["confirmed", "delivered", "cancelled"];
 
-/* ---------- helper: resolve the logged-in supplier's _id ---------- */
 async function getSupplierIdFromReq(req) {
-  const personId = req.user?._id; // set by auth middleware
+  const personId = req.user?._id;
   if (!personId) return null;
   const sup = await Supplier.findOne({ person_id: personId }).select("_id").lean();
   return sup?._id || null;
 }
 
-/* ---------- transition helpers ---------- */
 function canSupplierTransition(from, to) {
   if (from === "pending" && (to === "confirmed" || to === "cancelled")) return true;
   if (from === "confirmed" && to === "delivered") return true;
-  return false; // delivered/cancelled/received: terminal for supplier
+  return false;
 }
-function imCanSetReceived(from) {
-  return from === "delivered";
-}
+function imCanSetReceived(from) { return from === "delivered"; }
 
-/* ======================================================================
- * SUPPLIER-FACING ENDPOINTS  (requireRole('supplier') at routing layer)
- * ====================================================================== */
+/* ================== SUPPLIER-FACING ================== */
 
 exports.listForSupplier = async (req, res) => {
   try {
@@ -64,10 +55,7 @@ exports.listForSupplier = async (req, res) => {
       SupplyOrder.countDocuments(filter),
     ]);
 
-    return res.json({
-      meta: { page, limit, total, pages: Math.ceil(total / limit) },
-      data: items,
-    });
+    return res.json({ meta: { page, limit, total, pages: Math.ceil(total / limit) }, data: items });
   } catch (err) {
     return res.status(500).json({ message: err.message });
   }
@@ -84,7 +72,6 @@ exports.supplierUpdateStatus = async (req, res) => {
     const supplierId = await getSupplierIdFromReq(req);
     if (!supplierId) return res.status(401).json({ message: "Unauthorized" });
 
-    // Ensure this order belongs to the logged-in supplier
     const doc = await SupplyOrder.findOne({ _id: id, supplier: supplierId });
     if (!doc) return res.status(404).json({ message: "Order not found for this supplier" });
 
@@ -94,7 +81,6 @@ exports.supplierUpdateStatus = async (req, res) => {
     if (!status && etaDate) {
       if (doc.status !== "confirmed")
         return res.status(400).json({ message: "ETA can only be updated while order is confirmed" });
-
       doc.supplierEtaDate = etaDate;
       doc.supplierEtaUpdatedAt = new Date();
       await doc.save();
@@ -102,30 +88,23 @@ exports.supplierUpdateStatus = async (req, res) => {
       if (!SUP_EDITABLE.includes(status)) {
         return res.status(403).json({ message: "Suppliers may set only confirmed/delivered/cancelled" });
       }
-
       if (!canSupplierTransition(doc.status, status)) {
         return res.status(400).json({ message: `Invalid transition ${doc.status} -> ${status}` });
       }
-
       if (doc.status === "pending" && status === "confirmed") {
-        if (!etaDate) {
-          return res.status(400).json({ message: "Confirming an order requires a delivery date (etaDate)" });
-        }
+        if (!etaDate) return res.status(400).json({ message: "Confirming an order requires a delivery date (etaDate)" });
         doc.status = "confirmed";
         doc.supplierEtaDate = etaDate;
         doc.supplierEtaUpdatedAt = new Date();
         doc.confirmedAt = new Date();
       }
-
       if (doc.status === "pending" && status === "cancelled") {
         doc.status = "cancelled";
       }
-
       if (doc.status === "confirmed" && status === "delivered") {
         doc.status = "delivered";
         doc.deliveredAt = new Date();
       }
-
       await doc.save();
     }
 
@@ -140,11 +119,8 @@ exports.supplierUpdateStatus = async (req, res) => {
   }
 };
 
-/* ======================================================================
- * INVENTORY MANAGER ENDPOINTS  (requireRole('inventory_manager') at routing)
- * ====================================================================== */
+/* ================== INVENTORY MANAGER ================== */
 
-/** GET: suppliers that can supply a given material */
 exports.suppliersForMaterial = async (req, res) => {
   try {
     const materialId = req.params.materialId;
@@ -169,7 +145,6 @@ exports.suppliersForMaterial = async (req, res) => {
   }
 };
 
-/** POST: create supply order (IM) */
 exports.create = async (req, res) => {
   try {
     const { materialId, supplierId, quantity, needDate, note } = req.body || {};
@@ -187,25 +162,13 @@ exports.create = async (req, res) => {
     if (!material) return res.status(404).json({ message: "Raw material not found" });
     if (!supplier) return res.status(404).json({ message: "Supplier not found" });
 
-    // verify the supplier actually supplies this material
-    const link = await SupplierMaterial.findOne({
-      supplier: supplierId,
-      material: materialId,
-      active: true,
-    }).lean();
-    if (!link)
-      return res.status(400).json({ message: "Selected supplier does not supply this raw material" });
+    const link = await SupplierMaterial.findOne({ supplier: supplierId, material: materialId, active: true }).lean();
+    if (!link) return res.status(400).json({ message: "Selected supplier does not supply this raw material" });
 
-    const orderedBy = req.user?._id; // IM's person _id (from auth)
+    const orderedBy = req.user?._id;
     if (!orderedBy) return res.status(401).json({ message: "Unauthorized" });
 
-    const payload = {
-      material: materialId,
-      supplier: supplierId,
-      quantity: Number(quantity),
-      note: note || "",
-      orderedBy,
-    };
+    const payload = { material: materialId, supplier: supplierId, quantity: Number(quantity), note: note || "", orderedBy };
     if (needDate) payload.needDate = new Date(needDate);
 
     const doc = await SupplyOrder.create(payload);
@@ -215,7 +178,6 @@ exports.create = async (req, res) => {
   }
 };
 
-/** GET: list ALL supply orders (IM) */
 exports.list = async (req, res) => {
   try {
     const page = Math.max(1, parseInt(req.query.page || "1", 10));
@@ -234,16 +196,12 @@ exports.list = async (req, res) => {
       SupplyOrder.countDocuments({}),
     ]);
 
-    return res.json({
-      meta: { page, limit, total, pages: Math.ceil(total / limit) },
-      data: items,
-    });
+    return res.json({ meta: { page, limit, total, pages: Math.ceil(total / limit) }, data: items });
   } catch (err) {
     return res.status(500).json({ message: err.message });
   }
 };
 
-/** GET: single order (IM) */
 exports.getOne = async (req, res) => {
   try {
     const id = req.params.id;
@@ -264,9 +222,7 @@ exports.getOne = async (req, res) => {
 
 /**
  * POST /api/supply-orders/:id/receive
- * - Increments raw material stock
- * - Updates order.receivedQty, status, receivedAt
- * - Adds a small receipt entry (optional traceability)
+ * - Increments raw material stock then re-checks alerts
  */
 exports.receive = async (req, res) => {
   try {
@@ -284,17 +240,11 @@ exports.receive = async (req, res) => {
     const order = await SupplyOrder.findById(id);
     if (!order) return res.status(404).json({ message: "Supply order not found" });
 
-    if (order.status === "cancelled") {
-      return res.status(400).json({ message: "Cannot receive a cancelled order" });
-    }
-    if (order.status !== "delivered") {
-      return res.status(400).json({ message: "Can only receive after supplier delivered" });
-    }
+    if (order.status === "cancelled") return res.status(400).json({ message: "Cannot receive a cancelled order" });
+    if (order.status !== "delivered") return res.status(400).json({ message: "Can only receive after supplier delivered" });
 
     const remaining = Math.max(0, Number(order.quantity) - Number(order.receivedQty || 0));
-    if (remaining <= 0) {
-      return res.status(400).json({ message: "Order already fully received" });
-    }
+    if (remaining <= 0) return res.status(400).json({ message: "Order already fully received" });
 
     const delta = Math.min(remaining, qty);
 
@@ -320,6 +270,9 @@ exports.receive = async (req, res) => {
 
     await order.save();
 
+    // ADD — recheck/resolve alerts for this material after stock increase
+    await checkMaterial(req.app.get("io"), order.material);
+
     const populated = await SupplyOrder.findById(order._id)
       .populate("material", "materialId name category")
       .populate("supplier", "name company_name")
@@ -331,10 +284,6 @@ exports.receive = async (req, res) => {
   }
 };
 
-/**
- * PUT quick status (IM)
- * We now **disallow** toggling to 'received' here; use POST /:id/receive instead.
- */
 exports.updateStatus = async (req, res) => {
   try {
     const id = req.params.id;
@@ -348,14 +297,12 @@ exports.updateStatus = async (req, res) => {
     const doc = await SupplyOrder.findById(id);
     if (!doc) return res.status(404).json({ message: "Supply order not found" });
 
-    // (keep other future transitions if you add them here)
     return res.json({ ok: true, data: doc });
   } catch (err) {
     return res.status(500).json({ message: err.message });
   }
 };
 
-/** PUT edit (IM) — quantity, needDate, note (blocked once locked) */
 exports.update = async (req, res) => {
   try {
     const id = req.params.id;
@@ -363,9 +310,7 @@ exports.update = async (req, res) => {
 
     const doc0 = await SupplyOrder.findById(id);
     if (!doc0) return res.status(404).json({ message: "Supply order not found" });
-    if (isLocked(doc0.status)) {
-      return res.status(400).json({ message: "Received/cancelled orders cannot be edited" });
-    }
+    if (isLocked(doc0.status)) return res.status(400).json({ message: "Received/cancelled orders cannot be edited" });
 
     const update = {};
     if (req.body.quantity != null) update.quantity = Number(req.body.quantity);
@@ -383,7 +328,6 @@ exports.update = async (req, res) => {
   }
 };
 
-/** DELETE: remove order (IM) — blocked if locked or partially received */
 exports.remove = async (req, res) => {
   try {
     const id = req.params.id;

@@ -1,31 +1,59 @@
-// Backend/app.js
+// Backend/app.js  (no .env version)
 const express = require("express");
 const mongoose = require("mongoose");
 const cors = require("cors");
 const path = require("path");
 
-// Routes
+// NEW: http + sockets + cron
+const http = require("http");
+const { Server } = require("socket.io");
+const cron = require("node-cron");
 
-const productRoutes   = require("./Routes/ProductRoutes");
-const quotationRoutes = require("./Routes/QuotationRoutes");
-const orderRoutes = require("./Routes/OrderRoutes");
+// ---------------- CONFIG (edit as needed) ----------------
+const PORT = 5000;
 
-const authRoutes      = require("./Routes/AuthRoutes");
-const userRoutes      = require("./Routes/UserRoutes");
-const rawMaterialRoutes = require("./Routes/RawMaterialRoutes");
-const taskRoutes = require("./Routes/TaskRoutes"); // <-- ADD
-const DeliveryRoutes = require("./Routes/DeliveryRoutes");
-const supplyOrderRoutes  = require("./Routes/SupplyOrderRoutes");
-const supplierMaterialRoutes = require("./Routes/SupplierMaterialRoutes");
+// DB creds (you already had these inline)
+const DB_USERNAME = "hphewa2";
+const DB_PASSWORD = "UNsCECZPII5SQ4St";
+const MONGO_URI =
+  `mongodb+srv://${DB_USERNAME}:${DB_PASSWORD}` +
+  "@cluster0.iafbgle.mongodb.net/SahithaPrintersDB?retryWrites=true&w=majority&appName=Cluster0";
 
+// ---------------- ROUTES ----------------
+const productRoutes           = require("./Routes/ProductRoutes");
+const quotationRoutes         = require("./Routes/QuotationRoutes");
+const orderRoutes             = require("./Routes/OrderRoutes");
+const authRoutes              = require("./Routes/AuthRoutes");
+const userRoutes              = require("./Routes/UserRoutes");
+const rawMaterialRoutes       = require("./Routes/RawMaterialRoutes");
+const taskRoutes              = require("./Routes/TaskRoutes");
+const DeliveryRoutes          = require("./Routes/DeliveryRoutes");
+const supplyOrderRoutes       = require("./Routes/SupplyOrderRoutes");
+const supplierMaterialRoutes  = require("./Routes/SupplierMaterialRoutes");
+const reportRoutes = require("./Routes/ReportRoutes");
 
+// NEW: stock alerts REST routes + service
+const stockAlertRoutes        = require("./Routes/StockAlertRoutes");
+const { nightlyRecheck }      = require("./Controllers/stockMonitor");
 
 const app = express();
 
 /* ------------------------- MIDDLEWARE ------------------------- */
-app.use(cors());
+// CORS: allow both CRA (3000) and Vite (5173)
+const allowedOrigins = new Set(["http://localhost:3000", "http://localhost:5173"]);
+app.use(
+  cors({
+    origin(origin, cb) {
+      // allow non-browser tools like Postman (no Origin header)
+      if (!origin) return cb(null, true);
+      if (allowedOrigins.has(origin)) return cb(null, true);
+      return cb(new Error("CORS: Origin not allowed"), false);
+    },
+    credentials: true,
+  })
+);
+
 app.use(express.json());
-// ✅ ADD THIS LINE HERE
 app.use(express.urlencoded({ extended: true }));
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
@@ -37,29 +65,39 @@ app.use("/api/products", productRoutes);
 app.use("/api/quotations", quotationRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/rawmaterials", rawMaterialRoutes);
-
-app.use("/api/tasks", taskRoutes); // <-- ADD
-
+app.use("/api/tasks", taskRoutes);
 app.use("/api/deliveries", DeliveryRoutes);
-
 app.use("/api/supply-orders", supplyOrderRoutes);
 app.use("/api/supplier-materials", supplierMaterialRoutes);
 
+// NEW: low-stock alerts endpoints
+app.use("/api/stock-alerts", stockAlertRoutes);
+app.use("/api/reports", reportRoutes);
+
+
+/* ---------------------- SOCKET.IO SETUP ----------------------- */
+const server = http.createServer(app);
+const io = new Server(server, {
+  cors: { origin: Array.from(allowedOrigins), credentials: true },
+});
+// let controllers emit with: req.app.get("io")
+app.set("io", io);
+
+io.on("connection", (_socket) => {
+  // console.log("Socket connected:", _socket.id);
+});
 
 /* ---------------------- DB CONNECTION ------------------------- */
-const DB_USERNAME = "hphewa2";
-const DB_PASSWORD = "UNsCECZPII5SQ4St";
-
-const MONGO_URI =
-  `mongodb+srv://${DB_USERNAME}:${DB_PASSWORD}` +
-  "@cluster0.iafbgle.mongodb.net/SahithaPrintersDB?retryWrites=true&w=majority&appName=Cluster0";
-
 mongoose
   .connect(MONGO_URI)
   .then(() => {
     console.log("✅ Connected to MongoDB");
-    app.listen(5000, () => {
-      console.log("🚀 Server is running on http://localhost:5000");
+
+    // Nightly 06:15 recheck (cron syntax: m h dom mon dow)
+    cron.schedule("15 6 * * *", () => nightlyRecheck(io));
+
+    server.listen(PORT, () => {
+      console.log(`🚀 Server is running on http://localhost:${PORT}`);
     });
   })
   .catch((err) => console.error("❌ MongoDB connection error:", err));

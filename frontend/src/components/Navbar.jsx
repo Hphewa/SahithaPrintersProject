@@ -1,6 +1,9 @@
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { pathForRole } from "../app/redirectByRole";
+// at top
+
+
 
 export default function Navbar() {
   const { user, logout } = useAuth();
@@ -25,6 +28,8 @@ export default function Navbar() {
             <>
               <Link className="btn btn-sm" to="/account/profile">Profile</Link>
               <button className="btn btn-sm" onClick={goDashboard}>Dashboard</button>
+
+
               <button
                 className="btn btn-sm"
                 onClick={() => {
