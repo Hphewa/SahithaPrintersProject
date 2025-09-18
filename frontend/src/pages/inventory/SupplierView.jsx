@@ -1,6 +1,7 @@
+// frontend/src/pages/inventory/SupplierView.jsx
 import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
-import api from "../../services/api";
+import api, { API_BASE } from "../../services/api";
 
 export default function SupplierView() {
   const { id } = useParams();
@@ -12,8 +13,7 @@ export default function SupplierView() {
     (async () => {
       setBusy(true); setErr("");
       try {
-        // Backend returns { ...supplier, items: [...] }
-        const resp = await api.get(`/api/users/suppliers/${id}`);
+        const resp = await api.get(`/api/users/suppliers/${id}`); // returns {...supplier, items:[]}
         setData(resp.data);
       } catch (e) {
         setErr(e?.response?.data?.message || e.message);
@@ -27,8 +27,10 @@ export default function SupplierView() {
   if (err)  return <div className="max-w-4xl mx-auto p-6 text-red-600">{err}</div>;
   if (!data) return null;
 
-  const email  = data.email || data.person_id?.usermail || "-";
-  const docUrl = data.document?.url || data.document_url || "";
+  const email   = data.email || data.person_id?.usermail || "-";
+  const docMeta = data.document || {};
+  const docPath = docMeta.url || data.document_url || "";
+  const docUrl  = docPath ? `${API_BASE}${docPath}` : "";
 
   return (
     <div className="max-w-4xl mx-auto p-6 space-y-4">
@@ -62,12 +64,15 @@ export default function SupplierView() {
           <div className="text-xs text-gray-500">Supply category</div>
           <div>{data.supply_category || "-"}</div>
         </div>
-        <div>
+
+        <div className="md:col-span-2">
           <div className="text-xs text-gray-500">Document</div>
-          {docUrl ? (
-            <a className="link" href={docUrl} target="_blank" rel="noreferrer">Open document</a>
-          ) : (
+          {!docUrl ? (
             <div>-</div>
+          ) : (
+            <a className="btn btn-sm" href={docUrl} target="_blank" rel="noreferrer">
+              Open document
+            </a>
           )}
         </div>
       </div>

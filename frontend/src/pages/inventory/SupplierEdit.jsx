@@ -1,7 +1,7 @@
-// src/pages/inventory/SupplierEdit.jsx
+// frontend/src/pages/inventory/SupplierEdit.jsx
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
-import api, { listRawMaterials } from "../../services/api";
+import api, { API_BASE, listRawMaterials } from "../../services/api";
 
 export default function SupplierEdit() {
   const { id } = useParams();
@@ -25,9 +25,8 @@ export default function SupplierEdit() {
   const [newDocument, setNewDocument] = useState(null);
 
   const [materials, setMaterials] = useState([]);
-  const [selected, setSelected] = useState({}); // { [materialId]: { price, leadTimeDays, minOrderQty } }
+  const [selected, setSelected] = useState({}); // { materialId: { price, leadTimeDays, minOrderQty } }
 
-  // Load materials + supplier
   useEffect(() => {
     (async () => {
       try {
@@ -35,8 +34,8 @@ export default function SupplierEdit() {
         setErr("");
 
         const [matsResp, supResp] = await Promise.all([
-          listRawMaterials(),                         // { ok, data: [] }
-          api.get(`/api/users/suppliers/${id}`),      // { ...supplier, items: [] }
+          listRawMaterials(),
+          api.get(`/api/users/suppliers/${id}`),
         ]);
 
         const rows = matsResp?.data || matsResp?.items || matsResp || [];
@@ -55,7 +54,6 @@ export default function SupplierEdit() {
 
         setExistingDocUrl(s.document?.url || s.document_url || "");
 
-        // Pre-select items
         const map = {};
         (s.items || []).forEach((it) => {
           map[it.material?._id || it.material] = {
@@ -73,7 +71,6 @@ export default function SupplierEdit() {
     })();
   }, [id]);
 
-  // categories for dropdown
   const categories = useMemo(() => {
     const s = new Set(
       materials.map((m) => (m.category || "").trim()).filter((c) => c.length > 0)
@@ -81,7 +78,6 @@ export default function SupplierEdit() {
     return Array.from(s).sort();
   }, [materials]);
 
-  // filter materials by the selected category
   const filteredMaterials = useMemo(() => {
     if (!form.supply_category) return [];
     return materials.filter(
@@ -89,10 +85,7 @@ export default function SupplierEdit() {
     );
   }, [materials, form.supply_category]);
 
-  // if category changes, clear selections (enforce consistency)
-  useEffect(() => {
-    setSelected({});
-  }, [form.supply_category]);
+  useEffect(() => { setSelected({}); }, [form.supply_category]);
 
   const onChange = (e) => {
     const { name, value } = e.target;
@@ -102,20 +95,14 @@ export default function SupplierEdit() {
   const toggleMaterial = (mat) => {
     setSelected((prev) => {
       const copy = { ...prev };
-      if (copy[mat._id]) {
-        delete copy[mat._id];
-      } else {
-        copy[mat._id] = { price: "", leadTimeDays: "", minOrderQty: "" };
-      }
+      if (copy[mat._id]) delete copy[mat._id];
+      else copy[mat._id] = { price: "", leadTimeDays: "", minOrderQty: "" };
       return copy;
     });
   };
 
   const onItemField = (matId, field, value) => {
-    setSelected((prev) => ({
-      ...prev,
-      [matId]: { ...prev[matId], [field]: value },
-    }));
+    setSelected((prev) => ({ ...prev, [matId]: { ...prev[matId], [field]: value } }));
   };
 
   const onSave = async (e) => {
@@ -136,7 +123,6 @@ export default function SupplierEdit() {
 
       if (!form.supply_category) throw new Error("Please select a Supply Category.");
 
-      // Build multipart form
       const fd = new FormData();
       Object.entries({
         email: form.email,
@@ -150,12 +136,8 @@ export default function SupplierEdit() {
         if (v !== undefined && v !== null) fd.append(k, v);
       });
 
-      // send items as JSON string
       fd.append("items", JSON.stringify(items));
-
-      if (newDocument) {
-        fd.append("document", newDocument); // field name must match upload.single("document")
-      }
+      if (newDocument) fd.append("document", newDocument);
 
       await api.put(`/api/users/suppliers/${id}`, fd, {
         headers: { "Content-Type": "multipart/form-data" },
@@ -178,13 +160,14 @@ export default function SupplierEdit() {
 
   if (busy) return <div className="max-w-3xl mx-auto p-6">Loading…</div>;
 
+  const absDocUrl = existingDocUrl ? `${API_BASE}${existingDocUrl}` : "";
+
   return (
     <div className="max-w-3xl mx-auto p-6">
       <h2 className="text-xl font-semibold mb-4">Edit Supplier</h2>
       {err && <div className="text-red-600 mb-3">{err}</div>}
 
       <form onSubmit={onSave} className="grid gap-4">
-        {/* Identity */}
         <div className="grid md:grid-cols-2 gap-3">
           <input className="input input-bordered" name="name" placeholder="Contact person name"
                  value={form.name} onChange={onChange} required />
@@ -200,14 +183,11 @@ export default function SupplierEdit() {
                  value={form.address} onChange={onChange} />
         </div>
 
-        {/* Document */}
         <div className="grid gap-2">
-          {existingDocUrl && (
+          {absDocUrl && (
             <div className="text-sm">
-              Current document:{" "}
-              <a className="link" href={existingDocUrl} target="_blank" rel="noreferrer">
-                {existingDocUrl}
-              </a>
+              Current document:&nbsp;
+              <a className="link" href={absDocUrl} target="_blank" rel="noreferrer">{absDocUrl}</a>
             </div>
           )}
           <input
@@ -219,7 +199,6 @@ export default function SupplierEdit() {
           <div className="text-xs text-gray-500">Max 15MB. Leave empty to keep the current document.</div>
         </div>
 
-        {/* Supply category (must match material categories) */}
         <div className="grid md:grid-cols-2 gap-3">
           <select
             className="select select-bordered"
@@ -229,17 +208,13 @@ export default function SupplierEdit() {
             required
           >
             <option value="">-- Select Supply Category --</option>
-            {categories.map((c) => (
-              <option key={c} value={c}>{c}</option>
-            ))}
+            {categories.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         </div>
 
-        {/* Materials picker */}
         {form.supply_category && (
           <div className="border rounded-lg p-3">
             <div className="mb-2 font-medium">Raw materials in “{form.supply_category}”</div>
-
             {filteredMaterials.length === 0 ? (
               <div className="text-sm text-gray-500">No raw materials found in this category.</div>
             ) : (
@@ -260,52 +235,27 @@ export default function SupplierEdit() {
                       return (
                         <tr key={m._id}>
                           <td>
-                            <input
-                              type="checkbox"
-                              className="checkbox"
-                              checked={!!sel}
-                              onChange={() => toggleMaterial(m)}
-                            />
+                            <input type="checkbox" className="checkbox" checked={!!sel}
+                                   onChange={() => toggleMaterial(m)} />
                           </td>
                           <td>
                             <div className="font-medium">{m.name}</div>
                             <div className="text-xs opacity-70">{m.description || ""}</div>
                           </td>
                           <td>
-                            <input
-                              type="number"
-                              className="input input-bordered w-full"
-                              value={sel?.price ?? ""}
-                              onChange={(e) => onItemField(m._id, "price", e.target.value)}
-                              disabled={!sel}
-                              min="0"
-                              step="0.01"
-                              placeholder="e.g. 120.00"
-                            />
+                            <input type="number" className="input input-bordered w-full"
+                                   value={sel?.price ?? ""} onChange={(e) => onItemField(m._id,"price",e.target.value)}
+                                   disabled={!sel} min="0" step="0.01" placeholder="e.g. 120.00" />
                           </td>
                           <td>
-                            <input
-                              type="number"
-                              className="input input-bordered w-full"
-                              value={sel?.leadTimeDays ?? ""}
-                              onChange={(e) => onItemField(m._id, "leadTimeDays", e.target.value)}
-                              disabled={!sel}
-                              min="0"
-                              step="1"
-                              placeholder="e.g. 7"
-                            />
+                            <input type="number" className="input input-bordered w-full"
+                                   value={sel?.leadTimeDays ?? ""} onChange={(e) => onItemField(m._id,"leadTimeDays",e.target.value)}
+                                   disabled={!sel} min="0" step="1" placeholder="e.g. 7" />
                           </td>
                           <td>
-                            <input
-                              type="number"
-                              className="input input-bordered w-full"
-                              value={sel?.minOrderQty ?? ""}
-                              onChange={(e) => onItemField(m._id, "minOrderQty", e.target.value)}
-                              disabled={!sel}
-                              min="0"
-                              step="1"
-                              placeholder="e.g. 100"
-                            />
+                            <input type="number" className="input input-bordered w-full"
+                                   value={sel?.minOrderQty ?? ""} onChange={(e) => onItemField(m._id,"minOrderQty",e.target.value)}
+                                   disabled={!sel} min="0" step="1" placeholder="e.g. 100" />
                           </td>
                         </tr>
                       );

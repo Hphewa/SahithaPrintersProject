@@ -1,11 +1,11 @@
-// Backend/Routes/UserRoutes.js
+// backend/Routes/UserRoutes.js
 const express = require("express");
 const router = express.Router();
 const U = require("../Controllers/UserControllers");
 const auth = require("../middleware/auth");
-const requireRole = require("../middleware/requireRole"); // <-- default export
-// Shared multer from middleware (you already use this for supplier docs)
-const upload = require("../middleware/upload");
+const requireRole = require("../middleware/requireRole");
+const upload = require("../middleware/upload"); // shared multer (saves under /uploads/supplierDoc)
+
 
 // === Worker-specific multer (save under /uploads/workers) ===
 const multer = require("multer");
@@ -77,7 +77,8 @@ router.put("/workers/by-person/:personId", auth, requireRole("worker"), U.update
 
 // Supplier profile (must be logged in as supplier)
 router.get("/suppliers/by-person/:personId", auth, requireRole("supplier"), U.getSupplierByPerson);
-router.put("/suppliers/by-person/:personId", auth, requireRole("supplier"), U.updateSupplierByPerson);
+// ⬇️ now accepts an optional "document" file
+router.put("/suppliers/by-person/:personId", auth, requireRole("supplier"), upload.single("document"), U.updateSupplierByPerson);
 
 // Admin profile (must be logged in as admin)
 router.get("/admins/by-person/:personId", auth, requireRole("admin"), U.getAdminByPerson);
