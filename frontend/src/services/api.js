@@ -684,4 +684,19 @@ export async function receiveSupplyOrder(id, { qty, receiptId, note, uom, factor
   return data.data || data;
 }
 
+// ---- Notifications REST ----
+export async function listNotifications({ unread = false, page = 1, limit = 20 } = {}) {
+  const resp = await api.get("/api/notifications", { params: { unread, page, limit } });
+  return resp.data.data || [];
+}
+
+export async function markNotificationRead(id) {
+  const resp = await api.patch(`/api/notifications/${id}/read`);
+  return resp.data.data;
+}
+
+export async function markAllNotificationsRead() {
+  const resp = await api.patch("/api/notifications/read-all");
+  return resp.data.updated;
+}
 

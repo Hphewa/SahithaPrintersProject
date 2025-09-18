@@ -1,18 +1,21 @@
 // Backend/Controllers/TaskController.js
-const Task   = require("../Model/Task");
-const Worker = require("../Model/Worker");
-const Order  = require("../Model/Order");
-const Quotation = require("../Model/Quotation");
+const Task      = require("../Model/Task");
+const Worker    = require("../Model/Worker");
+const Order     = require("../Model/Order");
+const Quotation = require("../Model/Quotation"); // (not used directly but OK)
+
+// --- notifications ---
+const { createAndSend } = require("../services/notificationService");
 
 const ACTIVE = new Set(["assigned", "in_progress", "blocked"]);
 const ROLE_BY_PHASE = { designing: "designer", printing: "worker", delivery: "delivery" };
 
-// ---------- helpers ----------
-const isActive = s => ACTIVE.has(s);
+/* ============================== Helpers ============================== */
+const isActive = (s) => ACTIVE.has(s);
 
 function startOfToday() {
   const d = new Date();
-  d.setHours(0,0,0,0);
+  d.setHours(0, 0, 0, 0);
   return d;
 }
 
@@ -21,7 +24,13 @@ async function readNeedDate(orderId) {
     .populate("quotationId", "needDate need_date")
     .lean();
   if (!o) return null;
-  return o.needDate || o.need_date || o.quotationId?.needDate || o.quotationId?.need_date || null;
+  return (
+    o.needDate ||
+    o.need_date ||
+    o.quotationId?.needDate ||
+    o.quotationId?.need_date ||
+    null
+  );
 }
 
 async function incWorker(workerId, { active = 0, completed = 0, total = 0 } = {}) {
@@ -31,9 +40,9 @@ async function incWorker(workerId, { active = 0, completed = 0, total = 0 } = {}
     [
       {
         $set: {
-          task_count_active:   { $max: [0, { $add: ["$task_count_active",   active   ] }] },
-          task_count_completed:{ $max: [0, { $add: ["$task_count_completed", completed] }] },
-          task_count:          { $max: [0, { $add: ["$task_count",          total    ] }] },
+          task_count_active:    { $max: [0, { $add: ["$task_count_active",   active   ] }] },
+          task_count_completed: { $max: [0, { $add: ["$task_count_completed", completed] }] },
+          task_count:           { $max: [0, { $add: ["$task_count",          total    ] }] },
         }
       }
     ]
@@ -41,9 +50,63 @@ async function incWorker(workerId, { active = 0, completed = 0, total = 0 } = {}
 }
 
 function pctFromActive(active) {
-  const p = Math.min((Number(active)||0) * 10, 100);
+  const p = Math.min((Number(active) || 0) * 10, 100);
   return Math.round(p);
 }
+
+/* ---- notifications: resolve recipients robustly (Worker -> Person) ---- */
+async function workerIdsToPersonIds(workerIds = []) {
+  if (!workerIds || workerIds.length === 0) return [];
+  const workers = await Worker.find({ _id: { $in: workerIds.filter(Boolean) } })
+    .select("person_id personId userId account person")
+    .lean();
+
+  const ids = [];
+  for (const w of workers) {
+    const candidates = [w.person_id, w.personId, w.userId, w.account, w.person];
+    for (const c of candidates) if (c) ids.push(String(c));
+  }
+  return [...new Set(ids)];
+}
+
+/**
+ * Recipients = assignee's Person + (optional) creator.
+ * - includeCreator: boolean
+ * - creatorId: Person id of current user
+ */
+async function recipientsForTask(task, { includeCreator = false, creatorId = null } = {}) {
+  const workerPeople = await workerIdsToPersonIds([task.assignedTo]);
+  const set = new Set(workerPeople);
+  if (includeCreator && creatorId) set.add(String(creatorId));
+  return [...set];
+}
+
+/* ---- notification title/message helpers ---- */
+function titleForCreate(type) {
+  if (type === "designing") return "Designing task created";
+  if (type === "printing")  return "Printing task created";
+  if (type === "delivery")  return "Delivery task created";
+  return "New task created";
+}
+
+function messageForCreate(row) {
+  if (row.type === "designing") return `Designing task “${row.title}” was created`;
+  if (row.type === "printing")  return `Printing task “${row.title}” was created`;
+  if (row.type === "delivery")  return `Delivery task “${row.title}” was created`;
+  return `“${row.title}” was created`;
+}
+
+function titleForStatus(to) {
+  const map = {
+    in_progress: "Task started",
+    done:        "Task completed",
+    blocked:     "Task blocked",
+    assigned:    "Task assigned",
+  };
+  return map[to] || "Task status updated";
+}
+
+/* ============================== Controllers ============================== */
 
 // ---------- assignees picker (role-filtered) ----------
 exports.assignees = async (req, res) => {
@@ -57,7 +120,7 @@ exports.assignees = async (req, res) => {
       .sort({ task_count_active: 1, createdAt: 1 })
       .lean();
 
-    const data = rows.map(w => ({
+    const data = rows.map((w) => ({
       _id: w._id,
       name: w.name,
       role: w.worker_role,
@@ -68,10 +131,12 @@ exports.assignees = async (req, res) => {
       avatar: w.profile_image_path || "",
     }));
     res.json({ data });
-  } catch (e) { res.status(500).json({ message: e.message }); }
+  } catch (e) {
+    res.status(500).json({ message: e.message });
+  }
 };
 
-// ---------- list ----------
+// ---------- list by order ----------
 exports.listByOrder = async (req, res) => {
   try {
     const items = await Task.find({ orderId: req.params.orderId })
@@ -79,7 +144,9 @@ exports.listByOrder = async (req, res) => {
       .sort({ createdAt: -1 })
       .lean();
     res.json({ data: items });
-  } catch (e) { res.status(500).json({ message: e.message }); }
+  } catch (e) {
+    res.status(500).json({ message: e.message });
+  }
 };
 
 // ---------- create with business rules ----------
@@ -94,7 +161,7 @@ exports.createForOrder = async (req, res) => {
       assignedTo,
       priority = "medium",
       status = "assigned",
-      dueDate
+      dueDate,
     } = req.body;
 
     if (!title)      return res.status(400).json({ message: "title is required" });
@@ -126,27 +193,22 @@ exports.createForOrder = async (req, res) => {
       }
     }
 
-   if (type === "delivery") {
-  // ✅ allow assigning delivery ONLY when the order is completed AND delivery mode is 'delivery'
-  const mode = (order.deliveryMode || order.delivery_mode || "").toLowerCase();
-  const okStatus = String(order.status || "").toLowerCase() === "completed";
-  const okMode   = mode === "delivery";
-
-  if (!okStatus || !okMode) {
-    return res
-      .status(400)
-      .json({ message: "Delivery can only be assigned when the order is COMPLETED and delivery mode is 'delivery'." });
-  }
-
-  const existsDelivery = await Task.findOne({ orderId, type: "delivery" }).lean();
-  if (existsDelivery) {
-    return res.status(409).json({ message: "Delivery task already exists for this order." });
-  }
-}
+    if (type === "delivery") {
+      const mode = (order.deliveryMode || order.delivery_mode || "").toLowerCase();
+      const okStatus = String(order.status || "").toLowerCase() === "completed";
+      const okMode   = mode === "delivery";
+      if (!okStatus || !okMode) {
+        return res.status(400).json({ message: "Delivery can only be assigned when the order is COMPLETED and delivery mode is 'delivery'." });
+      }
+      const existsDelivery = await Task.findOne({ orderId, type: "delivery" }).lean();
+      if (existsDelivery) {
+        return res.status(409).json({ message: "Delivery task already exists for this order." });
+      }
+    }
 
     // due date validation: today .. needDate (for designing/printing)
     const due = new Date(dueDate);
-    due.setHours(0,0,0,0);
+    due.setHours(0, 0, 0, 0);
     const today = startOfToday();
 
     if (due < today) return res.status(400).json({ message: "Due date cannot be in the past." });
@@ -155,8 +217,10 @@ exports.createForOrder = async (req, res) => {
       const need = await readNeedDate(orderId);
       if (need) {
         const needD = new Date(need);
-        needD.setHours(0,0,0,0);
-        if (due > needD) return res.status(400).json({ message: "Due date must be on or before the quotation need date." });
+        needD.setHours(0, 0, 0, 0);
+        if (due > needD) {
+          return res.status(400).json({ message: "Due date must be on or before the quotation need date." });
+        }
       }
     }
 
@@ -166,6 +230,24 @@ exports.createForOrder = async (req, res) => {
       dueDate: due,
       completedAt: status === "done" ? new Date() : undefined,
     });
+
+    // --- notifications: task.created ---
+    try {
+      const creatorId = req.user?.personId || req.user?._id || req.user?.id || null;
+      const userIds = await recipientsForTask(row, { includeCreator: true, creatorId });
+      if (userIds.length) {
+        await createAndSend({
+          userIds,
+          type: "task.created",
+          title: titleForCreate(row.type),
+          message: messageForCreate(row),
+          taskId: row._id,
+          orderId: row.orderId,
+          actionUrl: `/tasks/${row._id}`,
+          meta: { type: row.type, priority: row.priority, status: row.status },
+        });
+      }
+    } catch (_) { /* swallow notify error */ }
 
     // counters
     if (isActive(row.status))       await incWorker(row.assignedTo, { active: +1, total: +1 });
@@ -177,7 +259,9 @@ exports.createForOrder = async (req, res) => {
     if (row.type === "printing")   await Order.updateOne({ _id: orderId }, { $set: { status: "printing" } });
 
     res.status(201).json({ message: "Task created", data: row });
-  } catch (e) { res.status(500).json({ message: e.message }); }
+  } catch (e) {
+    res.status(500).json({ message: e.message });
+  }
 };
 
 // ---------- update (keeps counters consistent) ----------
@@ -194,12 +278,13 @@ exports.update = async (req, res) => {
     // if dueDate provided, re-validate window for prod phases
     if ("dueDate" in set && (before.type === "designing" || before.type === "printing")) {
       const due = new Date(set.dueDate);
-      due.setHours(0,0,0,0);
+      due.setHours(0, 0, 0, 0);
       const today = startOfToday();
       if (due < today) return res.status(400).json({ message: "Due date cannot be in the past." });
       const need = await readNeedDate(before.orderId);
       if (need) {
-        const needD = new Date(need); needD.setHours(0,0,0,0);
+        const needD = new Date(need);
+        needD.setHours(0, 0, 0, 0);
         if (due > needD) return res.status(400).json({ message: "Due date must be on or before the quotation need date." });
       }
       set.dueDate = due;
@@ -233,6 +318,55 @@ exports.update = async (req, res) => {
 
     const after = await Task.findByIdAndUpdate(id, { $set: set }, { new: true, runValidators: true }).lean();
 
+    // --- notifications after update ---
+    try {
+      const creatorId = req.user?.personId || req.user?._id || req.user?.id || null;
+      const userIds = await recipientsForTask(after, { includeCreator: true, creatorId });
+
+      // status change
+      if (before.status !== after.status) {
+        await createAndSend({
+          userIds,
+          type: "task.status.changed",
+          title: titleForStatus(after.status),
+          message: `“${after.title}” → ${after.status}`,
+          taskId: after._id,
+          orderId: after.orderId,
+          actionUrl: `/tasks/${after._id}`,
+          meta: { from: before.status, to: after.status },
+        });
+      }
+
+      // reassigned
+      if (String(before.assignedTo) !== String(after.assignedTo)) {
+        const oldPeople = await workerIdsToPersonIds([before.assignedTo]);
+        const newPeople = await workerIdsToPersonIds([after.assignedTo]);
+
+        if (newPeople.length) {
+          await createAndSend({
+            userIds: [...new Set([...newPeople, creatorId].filter(Boolean))],
+            type: "task.assigned",
+            title: "You were assigned a task",
+            message: `You are now assigned to “${after.title}”`,
+            taskId: after._id,
+            orderId: after.orderId,
+            actionUrl: `/tasks/${after._id}`,
+          });
+        }
+        if (oldPeople.length) {
+          await createAndSend({
+            userIds: [...new Set([...oldPeople, creatorId].filter(Boolean))],
+            type: "task.unassigned",
+            title: "Task reassigned",
+            message: `“${after.title}” has been reassigned`,
+            taskId: after._id,
+            orderId: after.orderId,
+            actionUrl: `/tasks/${after._id}`,
+          });
+        }
+      }
+    } catch (_) { /* swallow notify error */ }
+
     // counters moves
     const wasActive = isActive(before.status);
     const nowActive = isActive(after.status);
@@ -258,7 +392,9 @@ exports.update = async (req, res) => {
     }
 
     res.json({ message: "Task updated", data: after });
-  } catch (e) { res.status(500).json({ message: e.message }); }
+  } catch (e) {
+    res.status(500).json({ message: e.message });
+  }
 };
 
 // ---------- delete ----------
@@ -274,10 +410,12 @@ exports.remove = async (req, res) => {
     else if (before.status === "done") await incWorker(before.assignedTo, { completed: -1 });
 
     res.json({ message: "Task deleted" });
-  } catch (e) { res.status(500).json({ message: e.message }); }
+  } catch (e) {
+    res.status(500).json({ message: e.message });
+  }
 };
 
-// -------------------------------------------------------------------------------------------------------------------
+/* ------------------------------ For Me ------------------------------ */
 
 // resolve workerId of the logged-in person
 async function resolveWorkerId(req) {
@@ -321,6 +459,28 @@ exports.listForMe = async (req, res) => {
     });
 
     res.json({ data: rows });
+  } catch (e) {
+    res.status(500).json({ message: e.message });
+  }
+};
+
+// ---------- get one (for deep-link from bell) ----------
+exports.getOne = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const row = await Task.findById(id)
+      .populate({
+        path: "orderId",
+        populate: [
+          { path: "customerId" },
+          { path: "quotationId", populate: [{ path: "productId" }, { path: "sizeId" }, { path: "paperTypeId" }] },
+        ],
+      })
+      .populate("assignedTo")
+      .lean();
+
+    if (!row) return res.status(404).json({ message: "Task not found" });
+    res.json({ data: row });
   } catch (e) {
     res.status(500).json({ message: e.message });
   }
