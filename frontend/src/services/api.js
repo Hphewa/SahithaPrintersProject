@@ -134,18 +134,23 @@ export async function createRawMaterial(payload) {
   const { data } = await api.post(`/api/rawmaterials`, payload);
   return data;
 }
+
 export async function listRawMaterials() {
   const { data } = await api.get(`/api/rawmaterials`);
-  return data;
+  // backend returns { ok: true, data: [...] }
+  return data?.data || data?.items || [];
 }
+
 export async function getRawMaterial(id) {
   const { data } = await api.get(`/api/rawmaterials/${id}`);
-  return data;
+  return data?.data || data;
 }
+
 export async function updateRawMaterial(id, payload) {
   const { data } = await api.put(`/api/rawmaterials/${id}`, payload);
   return data;
 }
+
 export async function deleteRawMaterial(id) {
   const { data } = await api.delete(`/api/rawmaterials/${id}`);
   return data;

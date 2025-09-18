@@ -1,13 +1,13 @@
 // frontend/src/pages/inventory/InventoryDashboard.jsx
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  listStockAlerts,
-  fetchInventoryMonthly,
-} from "../../services/api";
+import { listStockAlerts, fetchInventoryMonthly } from "../../services/api";
 import { exportInventoryMonthlyPDF } from "../../reports/inventoryMonthlyPdf";
 import NotificationBell from "../../components/NotificationBell";
 import dayjs from "dayjs";
+
+// ⬇️ ADD
+import StockCategoryCharts from "../inventory/widgets/StockCategoryCharts";
 
 export default function InventoryDashboard() {
   const [alerts, setAlerts] = useState([]);
@@ -84,7 +84,7 @@ export default function InventoryDashboard() {
 
       <div className="h-4" />
 
-      {/* Low-stock summary panel (optional keep) */}
+      {/* Low-stock summary panel */}
       {!loading && !!alerts.length && (
         <div className="mb-6 rounded bg-red-600 text-white p-3">
           <div className="flex items-center gap-3">
@@ -144,6 +144,9 @@ export default function InventoryDashboard() {
           Verify material usage
         </Link>
       </div>
+
+      {/* ⬇️ NEW: charts per category */}
+      <StockCategoryCharts />
     </div>
   );
 }

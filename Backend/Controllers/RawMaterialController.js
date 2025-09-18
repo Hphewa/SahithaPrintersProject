@@ -2,8 +2,20 @@ const RawMaterial = require("../Model/RawMaterial");
 const mongoose = require("mongoose");
 const { checkMaterial } = require("./stockMonitor");
 
-const ALLOWED_UPDATES = ["name","category","description","uom","quantity","reorderLevel","brand",
-  "alertEnabled","criticalBelowPct","hysteresisPct","safeStockDays","reorderQty"];
+const ALLOWED_UPDATES = [
+  "name", "category", "description", "uom", "quantity", "reorderLevel", "brand",
+  "alertEnabled", "criticalBelowPct", "hysteresisPct", "safeStockDays", "reorderQty"
+];
+
+// 🔔 helper: broadcast a socket event to all clients
+function emitRMUpdate(app, payload) {
+  try {
+    const io = app && typeof app.get === "function" ? app.get("io") : null;
+    if (io) io.emit("inventory:rawMaterialUpdated", payload);
+  } catch (_) {
+    /* no-op */
+  }
+}
 
 const createRawMaterial = async (req, res) => {
   try {
@@ -26,6 +38,10 @@ const createRawMaterial = async (req, res) => {
     });
 
     await checkMaterial(req.app.get("io"), doc._id);
+
+    // 🔔 notify clients
+    emitRMUpdate(req.app, { type: "created", id: String(doc._id) });
+
     return res.status(201).json({ ok: true, data: doc });
   } catch (err) {
     if (err.name === "ValidationError") {
@@ -90,15 +106,26 @@ const updateRawMaterial = async (req, res) => {
     delete incoming.materialId;
     delete incoming.createdBy;
 
-    const updated = await RawMaterial.findByIdAndUpdate(id, { $set: incoming }, { new: true, runValidators: true });
+    const updated = await RawMaterial.findByIdAndUpdate(
+      id,
+      { $set: incoming },
+      { new: true, runValidators: true }
+    );
     if (!updated) return res.status(404).json({ ok: false, message: "Not found" });
 
     if (updated.quantity < 0) {
-      return res.status(409).json({ ok: false, message: "Quantity cannot be negative after update.",
-        errors: ["Quantity cannot be negative after update."] });
+      return res.status(409).json({
+        ok: false,
+        message: "Quantity cannot be negative after update.",
+        errors: ["Quantity cannot be negative after update."]
+      });
     }
 
     await checkMaterial(req.app.get("io"), updated._id);
+
+    // 🔔 notify clients
+    emitRMUpdate(req.app, { type: "updated", id: String(updated._id) });
+
     return res.json({ ok: true, data: updated });
   } catch (err) {
     if (err.name === "ValidationError") {
@@ -116,9 +143,15 @@ const updateRawMaterial = async (req, res) => {
 const deleteRawMaterial = async (req, res) => {
   try {
     const { id } = req.params;
-    if (!mongoose.Types.ObjectId.isValid(id)) return res.status(400).json({ ok: false, message: "Invalid id" });
+    if (!mongoose.Types.ObjectId.isValid(id))
+      return res.status(400).json({ ok: false, message: "Invalid id" });
+
     const result = await RawMaterial.findByIdAndDelete(id);
     if (!result) return res.status(404).json({ ok: false, message: "Not found" });
+
+    // 🔔 notify clients
+    emitRMUpdate(req.app, { type: "deleted", id: String(id) });
+
     return res.json({ ok: true, deleted: 1, id });
   } catch (err) {
     console.error("deleteRawMaterial error:", err);
