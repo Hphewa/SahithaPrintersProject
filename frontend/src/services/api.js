@@ -1,4 +1,3 @@
-
 // frontend/src/services/api.js
 // src/services/api.js
 
@@ -21,7 +20,6 @@ const api = axios.create({
 });
 
 // attach token on every request
-
 api.interceptors.request.use((config) => {
   const token =
     localStorage.getItem("token") || localStorage.getItem("sp_token");
@@ -29,9 +27,7 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-
 // auto-logout on 401
-
 api.interceptors.response.use(
   (resp) => resp,
   (error) => {
@@ -101,16 +97,12 @@ export async function getCurrentCustomerId() {
     `/api/users/customers/by-person/${u.person_id}`
   );
 
-
-  // const id =
-    // data?._id ?? data?.data?._id ?? data?.customer?._id ?? null;
-
-
   const id = data?._id ?? data?.data?._id ?? data?.customer?._id ?? null;
   if (id) localStorage.setItem("customerId", id);
   return id;
 }
 
+// ✅ keep exactly one logout() export
 export function logout() {
   try {
     localStorage.removeItem("sp_token");
@@ -136,21 +128,10 @@ export async function getCurrentCustomerIdStrict() {
   return id;
 }
 
-export function logout() {
-  try {
-    localStorage.removeItem("sp_token");
-    localStorage.removeItem("token");
-    localStorage.removeItem("sp_user");
-    localStorage.removeItem("customerId");
-  } catch {}
-}
-DinadiVersion05
-
 /* =========================
  * Workers
  * ========================= */
 export async function fetchWorkers(page = 1, limit = 50) {
-
   const { data } = await api.get(`/api/users/workers`, {
     params: { page, limit },
   });
@@ -160,7 +141,6 @@ export async function fetchWorkers(page = 1, limit = 50) {
   //   `/api/users/workers?page=${page}&limit=${limit}`
   // );
   // return data.items || [];
-
 }
 export async function fetchWorker(id) {
   const { data } = await api.get(`/api/users/workers/${id}`);
@@ -168,7 +148,6 @@ export async function fetchWorker(id) {
 }
 
 /* =========================
-
  * Raw Materials
  * ========================= */
 export async function createRawMaterial(payload) {
@@ -182,7 +161,6 @@ export async function listRawMaterials() {
 export async function getRawMaterial(id) {
   const { data } = await api.get(`/api/rawmaterials/${id}`);
   return data?.data || data;
-
 }
 export async function updateRawMaterial(id, payload) {
   const { data } = await api.put(`/api/rawmaterials/${id}`, payload);
@@ -194,9 +172,10 @@ export async function deleteRawMaterial(id) {
 }
 
 /* =========================
-
  * Products (public + admin)
  * ========================= */
+
+// ✅ keep a single pair of createProduct/uploadProductImage
 export async function createProduct(payload) {
   const { data } = await api.post(`/api/products`, payload);
   return data; // { message, productId }
@@ -212,7 +191,6 @@ export async function uploadProductImage(productId, file, alt = "") {
 }
 
 /* Newer helpers used by some pages */
-
 export async function fetchProducts(page = 1, limit = 50) {
   const { data } = await api.get(`/api/products`, { params: { page, limit } });
   return data.items || data.data || [];
@@ -221,10 +199,8 @@ export async function fetchProduct(id) {
   const { data } = await api.get(`/api/products/${id}`);
   return {
     product: data.product || data.data?.product || data,
-
     papers: data.papers || data.data?.papers || [],
     sizes: data.sizes || data.data?.sizes || [],
-
     images: data.images || data.data?.images || [],
   };
 }
@@ -236,38 +212,12 @@ export async function fetchProductForCustomer(id) {
   const { data } = await api.get(`/api/products/customer/${id}`);
   return data.data || data.product || data || null;
 }
-export async function createProduct(payload) {
-  const { data } = await api.post(`/api/products`, payload);
-  return data;
-}
-export async function uploadProductImage(productId, file, alt = "") {
-  const form = new FormData();
-  form.append("image", file);
-  if (alt) form.append("alt", alt);
-  const { data } = await api.post(`/api/products/${productId}/images`, form, {
-    headers: { "Content-Type": "multipart/form-data" },
-  });
-  return data.image;
-}
-// legacy-style helpers used by some pages
-export async function getProducts({ page = 1, limit = 20 } = {}) {
-  const { data } = await api.get(`/api/products`, { params: { page, limit } });
-  return data;
-}
-export async function getProduct(id) {
-  const { data } = await api.get(`/api/products/${id}`);
-  return data;
-}
-export async function updateProduct(id, body) {
-  const { data } = await api.put(`/api/products/${id}`, body);
-  return data;
-}
-export async function deleteProduct(id) {
-  const { data } = await api.delete(`/api/products/${id}`);
-  return data;
-}
+
+/* legacy-style helpers used by some pages — REMOVED DUPLICATES.
+   We keep only the normalized “Legacy names” block below. */
 
 /* Legacy names – kept for compatibility with ProductsList.jsx & ProductEdit.jsx */
+// ✅ keep ONE definition of getProducts/getProduct for legacy callers
 export async function getProducts({ page = 1, limit = 20 } = {}) {
   const { data } = await api.get(`/api/products`, { params: { page, limit } });
   return data; // { page, limit, total, pages, items }
@@ -277,10 +227,8 @@ export async function getProduct(id) {
   // normalize to { product, papers, sizes, images }
   return {
     product: data.product || data.data?.product || data,
-    papers:
-      data.papers || data.productPapers || data.data?.papers || [],
-    sizes:
-      data.sizes || data.productSizes || data.data?.sizes || [],
+    papers: data.papers || data.productPapers || data.data?.papers || [],
+    sizes: data.sizes || data.productSizes || data.data?.sizes || [],
     images: data.images || data.data?.images || [],
   };
 }
@@ -319,7 +267,7 @@ export async function listQuotations({ page = 1, limit = 100, status = "" } = {}
   });
   return data?.data || data?.items || [];
 }
- DinadiVersion05
+
 export async function createQuotation(payload, designFile) {
   if (designFile) {
     const form = new FormData();
@@ -345,7 +293,6 @@ export async function deleteQuotation(id) {
 }
 
 // customer edit screen
-
 export async function updateCustomerQuotation(id, payload, designFile) {
   if (designFile) {
     const form = new FormData();
@@ -363,22 +310,7 @@ export async function updateCustomerQuotation(id, payload, designFile) {
 }
 
 // order-manager price/status updates
-
-/* Order-manager quotation helpers */
-export async function listQuotations({
-  page = 1,
-  limit = 100,
-  status = "",
-} = {}) {
-  const { data } = await api.get("/api/quotations", {
-    params: { page, limit, status },
-  });
-  return data?.data || data?.items || [];
-}
-export async function getQuotation(id) {
-  const { data } = await api.get(`/api/quotations/${id}`);
-  return data?.data || data;
-}
+// ✅ avoid duplicate listQuotations/getQuotation: we already exported above
 
 export async function updateQuotation(id, payload) {
   let last;
@@ -403,7 +335,6 @@ export async function updateQuotationByManager(id, payload) {
   const { data } = await api.put(`/api/quotations/${id}/manager`, payload);
   return data?.data ?? data;
 }
- DinadiVersion05
 
 /* =========================
  * Orders
@@ -434,15 +365,6 @@ export async function createOrder({
 
 export async function listOrders({ page = 1, limit = 50, status = "", customerId = "" } = {}) {
   const { data } = await api.get(`/api/orders`, {
-
-// export async function listOrders({
-//   page = 1,
-//   limit = 50,
-//   status = "",
-//   customerId = "",
-// } = {}) {
-//   const { data } = await api.get("/api/orders", {
-
     params: { page, limit, status, customerId },
   });
   return data.data || [];
@@ -453,12 +375,6 @@ export async function getOrder(id) {
 }
 
 export async function updateOrderStatus(id, { nextStatus, etaDate, managerNote }) {
-
-// export async function updateOrderStatus(
-//   id,
-//   { nextStatus, etaDate, managerNote }
-// ) {
-
   const { data } = await api.put(`/api/orders/${id}/status`, {
     nextStatus,
     etaDate,
@@ -483,13 +399,11 @@ export async function verifyOrderPayment(id, { kind, verified }) {
   return data.data || data;
 }
 
-
 /** ⬇️ NEW: Customer cancels (deletes) an order while SUBMITTED */
 export async function deleteOrder(id) {
   const { data } = await api.delete(`/api/orders/${id}`);
   return data; // { message: "Deleted", deleted: 1 }
 }
-
 
 /* =========================
  * Owner + Tasks
@@ -507,16 +421,6 @@ export async function fetchConfirmableOrders({
 
 export async function listOrdersOwner({ status = "", page = 1, limit = 50 } = {}) {
   const { data } = await api.get(`/api/orders`, { params: { status, page, limit } });
-
-// export async function listOrdersOwner({
-//   status = "",
-//   page = 1,
-//   limit = 50,
-// } = {}) {
-//   const { data } = await api.get("/api/orders", {
-//     params: { status, page, limit },
-//   });
-
   return data?.data || [];
 }
 export async function listTasksByOrder(orderId) {
@@ -540,21 +444,13 @@ export async function createNextPhase(taskId) {
   return data?.data || data;
 }
 export async function listWorkersAll() {
-
   const { data } = await api.get(`/api/users/workers`, {
-
-  // const { data } = await api.get("/api/users/workers", {
-
     params: { page: 1, limit: 200 },
   });
   return data?.data || data?.items || [];
 }
 export async function listWorkersLite() {
-
   const { data } = await api.get(`/api/users/workers`, {
-
-  // const { data } = await api.get("/api/users/workers", {
-
     params: { page: 1, limit: 500, sort: "name" },
   });
   return (data?.data || []).map((w) => ({ _id: w._id, name: w.name }));
@@ -616,9 +512,7 @@ export async function cancelDelivery(id) {
 }
 
 /* =========================
-
  * Task usage (worker)
-
  * ========================= */
 export async function listMyTasks(params = {}) {
   const { data } = await api.get(`/api/tasks/for-me`, { params });
@@ -642,9 +536,7 @@ export async function verifyTaskUsage(usageId, { approve, note } = {}) {
 }
 
 /* =========================
-
  * Supply Orders (inventory + supplier)
-
  * ========================= */
 export async function suppliersForMaterial(materialId) {
   const { data } = await api.get(
@@ -663,7 +555,6 @@ export async function createSupplyOrder({
   const payload = { materialId, supplierId, quantity, note };
   if (needDate) payload.needDate = needDate;
   const { data } = await api.post(`/api/supply-orders`, payload);
-
   return data.data || data;
 }
 export async function listSupplyOrders({ page = 1, limit = 50 } = {}) {
@@ -688,13 +579,6 @@ export async function deleteSupplyOrder(id) {
   const { data } = await api.delete(`/api/supply-orders/${id}`);
   return data.ok ? 1 : 0;
 }
-
-// export async function listMySupplierMaterials() {
-//   const { data } = await api.get(`/api/supplier-materials/my`);
-//   return data.data || [];
-// }
-// export async function listMySupplyOrders({ page = 1, limit = 50, status = "" } = {}) {
-
 
 /* =========================
  * SUPPLIER area
@@ -753,7 +637,6 @@ export async function listMySupplyOrders({
   limit = 50,
   status = "",
 } = {}) {
-
   const { data } = await api.get(`/api/supply-orders/mine`, {
     params: { page, limit, status },
   });
@@ -770,7 +653,6 @@ export async function supplierUpdateSupplyOrderStatus(id, statusOrPayload) {
   );
   return data.data || data;
 }
-
 
 /** Payments + receiving */
 export async function uploadSupplyAdvanceReceipt(id, { amount, file }) {
@@ -806,7 +688,6 @@ export async function receiveSupplyOrder(
   id,
   { qty, receiptId, note, uom, factor } = {}
 ) {
-
   const body = { qty: Number(qty) };
   if (receiptId) body.receiptId = receiptId;
   if (note) body.note = note;
@@ -815,7 +696,6 @@ export async function receiveSupplyOrder(
   const { data } = await api.post(`/api/supply-orders/${id}/receive`, body);
   return data.data || data;
 }
-
 
 /* =========================
  * Stock Alerts
@@ -856,4 +736,3 @@ export async function fetchPaperBoardOptions() {
   const json = await res.json();
   return json?.data ?? [];
 }
-
