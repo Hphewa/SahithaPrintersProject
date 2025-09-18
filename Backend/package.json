@@ -13,6 +13,7 @@
     "bcryptjs": "^3.0.2",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
+    "dayjs": "^1.11.18",
     "dotenv": "^17.2.1",
     "express": "^5.1.0",
     "express-validator": "^7.2.1",
@@ -21,8 +22,11 @@
     "jspdf": "^3.0.1",
     "mongoose": "^8.17.1",
     "multer": "^2.0.2",
+    "node-cron": "^4.2.1",
     "nodemailer": "^7.0.5",
     "nodemon": "^3.1.10",
     "puppeteer": "^24.21.0"
+    "nodemon": "^3.1.10",
+    "socket.io": "^4.8.1"
   }
 }

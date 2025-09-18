@@ -1,0 +1,182 @@
+// Backend/Controllers/ReportController.js
+const dayjs = require("dayjs");
+const mongoose = require("mongoose");
+
+const RawMaterial = require("../Model/RawMaterial");
+const StockAlert = require("../Model/StockAlert");
+const StockTransaction = require("../Model/StockTransaction");
+
+// Parse ?month=YYYY-MM (defaults to current month)
+function monthRange(monthStr) {
+  const start = monthStr && /^\d{4}-\d{2}$/.test(monthStr)
+    ? dayjs(`${monthStr}-01`)
+    : dayjs().startOf("month");
+  const end = start.endOf("month");
+  return {
+    start: start.toDate(),
+    end: end.toDate(),
+    label: start.format("YYYY/MM"),
+    daysInMonth: end.date(),
+  };
+}
+
+// Average daily consumption per material over last 30 days
+async function avgDailyUsageLast30() {
+  const since = dayjs().subtract(30, "day").toDate();
+  const agg = await StockTransaction.aggregate([
+    { $match: { type: "consumption", createdAt: { $gte: since } } },
+    { $unwind: "$items" },
+    { $match: { "items.qty": { $lt: 0 } } },
+    {
+      $group: {
+        _id: "$items.material",
+        total: { $sum: { $multiply: ["$items.qty", -1] } }, // make positive
+      },
+    },
+  ]);
+  const m = new Map();
+  for (const row of agg) m.set(String(row._id), Number(row.total || 0) / 30);
+  return m;
+}
+
+// GET /api/reports/inventory-monthly?month=YYYY-MM
+exports.inventoryMonthly = async (req, res) => {
+  try {
+    const { month } = req.query;
+    const { start, end, label, daysInMonth } = monthRange(month);
+
+    // 1) Snapshot of all materials
+    const materials = await RawMaterial.find().lean();
+    const matsById = new Map(materials.map(m => [String(m._id), m]));
+
+    // 2) Alerts opened/closed in the month
+    const [opened, resolved] = await Promise.all([
+      StockAlert.find({ createdAt: { $gte: start, $lte: end } }).lean(),
+      StockAlert.find({ status: "resolved", updatedAt: { $gte: start, $lte: end } }).lean(),
+    ]);
+
+    // 3) Counts for charts
+    const severityCounts = { critical: 0, low: 0, atRisk: 0 };
+    const alertsByCategory = {};
+    for (const a of opened) {
+      const m = matsById.get(String(a.material)) || {};
+      const cat = m.category || "Other";
+      alertsByCategory[cat] = (alertsByCategory[cat] || 0) + 1;
+      const sev = (a.severity || "").toLowerCase();
+      if (sev === "critical") severityCounts.critical++;
+      else if (sev === "low") severityCounts.low++;
+      else if (sev === "at-risk" || sev === "atrisk") severityCounts.atRisk++;
+    }
+
+    // 4) Daily trend within the month
+    const labels = Array.from({ length: daysInMonth }, (_, i) => String(i + 1));
+    const created = Array.from({ length: daysInMonth }, () => 0);
+    const resolvedPerDay = Array.from({ length: daysInMonth }, () => 0);
+    for (const a of opened) created[dayjs(a.createdAt).date() - 1] += 1;
+    for (const a of resolved) resolvedPerDay[dayjs(a.updatedAt).date() - 1] += 1;
+
+    // 5) Category summary from snapshot
+    const catMap = {};
+    for (const m of materials) {
+      const cat = m.category || "Other";
+      if (!catMap[cat]) catMap[cat] = { category: cat, skus: 0, totalQty: 0, below: 0, critical: 0 };
+      const row = catMap[cat];
+      row.skus += 1;
+      row.totalQty += Number(m.quantity || 0);
+
+      const min = Number(m.reorderLevel || 0);
+      const qty = Number(m.quantity || 0);
+      const critEdge = Math.max(1, Math.floor(min * (m.criticalBelowPct ?? 0.5)));
+      if (qty < min) row.below += 1;
+      if (qty <= critEdge && min > 0) row.critical += 1;
+    }
+    const categorySummary = Object.values(catMap).map(r => ({
+      ...r,
+      percentBelow: r.skus ? Math.round((r.below / r.skus) * 100) : 0,
+    }));
+
+    // 6) Average usage (for Days of Cover / predictions)
+    const usageMap = await avgDailyUsageLast30();
+
+    // 7) Top at-risk (snapshot)
+    const topAtRisk = materials
+      .filter(m => {
+        const min = Number(m.reorderLevel || 0);
+        const qty = Number(m.quantity || 0);
+        if (min <= 0) return false;
+        const critEdge = Math.max(1, Math.floor(min * (m.criticalBelowPct ?? 0.5)));
+        return qty < min || qty <= critEdge;
+      })
+      .map(m => {
+        const avg = usageMap.get(String(m._id)) || 0;
+        const daysOfCover = avg > 0 ? Number(m.quantity || 0) / avg : null;
+        return {
+          materialId: m.materialId,
+          name: m.name,
+          category: m.category,
+          uom: m.uom,
+          quantity: m.quantity,
+          reorderLevel: m.reorderLevel,
+          severity:
+            (m.quantity || 0) <= Math.max(1, Math.floor((m.reorderLevel || 0) * (m.criticalBelowPct ?? 0.5)))
+              ? "critical" : "low",
+          daysOfCover,
+          reorderQty: m.reorderQty || Math.max(0, (m.reorderLevel || 0) - (m.quantity || 0)),
+        };
+      })
+      .sort((a, b) => {
+        const rank = s => (s === "critical" ? 0 : 1);
+        const r = rank(a.severity) - rank(b.severity);
+        if (r !== 0) return r;
+        const ad = a.daysOfCover ?? Infinity;
+        const bd = b.daysOfCover ?? Infinity;
+        if (ad !== bd) return ad - bd;
+        const ar = (a.quantity || 0) / Math.max(1, a.reorderLevel || 1);
+        const br = (b.quantity || 0) / Math.max(1, b.reorderLevel || 1);
+        return ar - br;
+      })
+      .slice(0, 15);
+
+    // 8) Predicted stockouts within 7 days
+    const predictedStockouts = materials
+      .map(m => {
+        const avg = usageMap.get(String(m._id)) || 0;
+        const daysOfCover = avg > 0 ? Number(m.quantity || 0) / avg : null;
+        return {
+          materialId: m.materialId,
+          name: m.name,
+          uom: m.uom,
+          quantity: m.quantity,
+          daysOfCover,
+          reorderQty: m.reorderQty || Math.max(0, (m.reorderLevel || 0) - (m.quantity || 0)),
+        };
+      })
+      .filter(r => r.daysOfCover != null && r.daysOfCover < 7)
+      .sort((a, b) => a.daysOfCover - b.daysOfCover);
+
+    // 9) KPIs
+    const kpis = {
+      totalSkus: materials.length,
+      alertsOpened: opened.length,
+      alertsResolved: resolved.length,
+      avgDaysOfCover: null, // keep null for now; you can compute a real average later
+    };
+
+    return res.json({
+      ok: true,
+      data: {
+        monthLabel: label,
+        kpis,
+        severityCounts,
+        alertsByCategory,
+        trend: { days: labels, created, resolved: resolvedPerDay },
+        categorySummary,
+        topAtRisk,
+        predictedStockouts,
+      },
+    });
+  } catch (err) {
+    console.error("inventoryMonthly error:", err);
+    return res.status(500).json({ ok: false, message: err.message || "Server error" });
+  }
+};

@@ -3,6 +3,8 @@ const Task = require("../Model/Task");
 const RawMaterial = require("../Model/RawMaterial");
 const TaskUsage = require("../Model/TaskUsage");
 const StockTransaction = require("../Model/StockTransaction");
+// ADD
+const { checkMaterial } = require("./stockMonitor");
 
 function toId(x) { return (x && x._id) ? x._id : x; }
 
@@ -145,7 +147,7 @@ exports.verifyUsage = async (req, res) => {
     const insufficient = [];
     for (const [id, need] of needs.entries()) {
       const resUpd = await RawMaterial.updateOne(
-        { _id: id, quantity: { $gte: need } },        // guard
+        { _id: id, quantity: { $gte: need } },
         { $inc: { quantity: -need } },
         { session }
       );
@@ -163,7 +165,6 @@ exports.verifyUsage = async (req, res) => {
     }
 
     if (insufficient.length) {
-      // Roll back all $inc we might have done earlier in this tx
       await session.abortTransaction(); session.endSession();
       return res.status(409).json({
         message: "Insufficient stock for one or more materials. Approval was cancelled.",
@@ -179,10 +180,7 @@ exports.verifyUsage = async (req, res) => {
       actor: u.submittedBy,
       verifiedBy: req.user?._id,
       note,
-      items: Array.from(needs.entries()).map(([id, q]) => ({
-        material: id,
-        qty: -q, // store as negative
-      })),
+      items: Array.from(needs.entries()).map(([id, q]) => ({ material: id, qty: -q })),
     }], { session });
 
     // 4) Mark usage approved
@@ -194,6 +192,10 @@ exports.verifyUsage = async (req, res) => {
 
     await session.commitTransaction();
     session.endSession();
+
+    // ADD — trigger low-stock checks for every affected material
+    const io = req.app.get("io");
+    await Promise.all(Array.from(needs.keys()).map(id => checkMaterial(io, id)));
 
     // return populated doc
     const populated = await TaskUsage.findById(u._id)
