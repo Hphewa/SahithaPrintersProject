@@ -9,28 +9,31 @@ export default function OMOrderList() {
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState("");
 
+  async function load() {
+    setLoading(true);
+    try {
+      const data = await listOrders({ page: 1, limit: 100, status });
+      setRows(data);
+    } finally {
+      setLoading(false);
+    }
+  }
+
   useEffect(() => {
-    (async () => {
-      setLoading(true);
-      try {
-        const data = await listOrders({ page: 1, limit: 100, status });
-        setRows(data);
-      } finally {
-        setLoading(false);
-      }
-    })();
+    load();
   }, [status]); // only depends on status
 
-  async function handleRemove(o) {
-    const ok = window.confirm("Are you sure you want to delete this order?");
+  async function handleDelete(orderId, orderNo) {
+    const ok = window.confirm(
+      `Remove order ${orderNo || ""}? This cannot be undone.`
+    );
     if (!ok) return;
-
     try {
-      await deleteOrder(o._id);
-      setRows((prev) => prev.filter((x) => x._id !== o._id));
+      await deleteOrder(orderId);
+      setRows((prev) => prev.filter((o) => o._id !== orderId));
     } catch (e) {
       console.error(e);
-      alert("Failed to delete order. Please try again.");
+      alert("Failed to delete order.");
     }
   }
 
@@ -70,8 +73,8 @@ export default function OMOrderList() {
                 <th className="p-3">Total</th>
                 <th className="p-3">Status</th>
                 <th className="p-3">Created</th>
-                <th className="p-3">Remove order</th> {/* NEW column */}
-                <th className="p-3"></th>
+                <th className="p-3">Open</th>
+                <th className="p-3">Remove order</th>
               </tr>
             </thead>
             <tbody>
@@ -87,18 +90,6 @@ export default function OMOrderList() {
                   <td className="p-3">
                     {o.createdAt ? new Date(o.createdAt).toLocaleDateString() : "—"}
                   </td>
-
-                  {/* NEW: always-enabled delete */}
-                  <td className="p-3">
-                    <button
-                      onClick={() => handleRemove(o)}
-                      className="px-3 py-1 rounded bg-red-600 text-white hover:bg-red-700"
-                      title="Delete this order"
-                    >
-                      Delete
-                    </button>
-                  </td>
-
                   <td className="p-3">
                     <Link
                       className="text-indigo-600 hover:underline"
@@ -106,6 +97,14 @@ export default function OMOrderList() {
                     >
                       Open
                     </Link>
+                  </td>
+                  <td className="p-3">
+                    <button
+                      onClick={() => handleDelete(o._id, o.orderNo)}
+                      className="px-3 py-1 rounded bg-red-600 text-white hover:bg-red-700"
+                    >
+                      Delete
+                    </button>
                   </td>
                 </tr>
               ))}

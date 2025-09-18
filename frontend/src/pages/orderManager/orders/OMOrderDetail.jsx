@@ -1,4 +1,3 @@
-// frontend/src/pages/orderManager/orders/OMOrderDetail.jsx
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { API_BASE, getOrder, updateOrderStatus, verifyOrderPayment } from "../../../services/api";
@@ -12,6 +11,10 @@ const ALLOWED = {
   completed: [],
   cancelled: ["submitted"], // ← reopen path matches backend
 };
+
+// 🔒 Manager can save ONLY at: submitted, ready, cancelled
+// (confirmed + designing + printing are locked; completed is naturally locked)
+const SAVE_ENABLED_AT = new Set(["submitted", "ready", "cancelled"]);
 
 function rehydrate(next, prev) {
   const out = { ...next };
@@ -46,8 +49,10 @@ export default function OMOrderDetail() {
   const fin = o.payments?.final || {};
 
   // ----- UI guards / enables -----
-  const canVerifyAdvance = o.status === "submitted";                                    // disable after confirm
-  const canVerifyFinal   = o.status === "ready" && !!fin?.receiptUrl;                   // enable only at READY + has slip
+  const canVerifyAdvance = o.status === "submitted";                  // disable after confirm
+  const canVerifyFinal   = o.status === "ready" && !!fin?.receiptUrl; // enable only at READY + has slip
+  const canSaveProgress  = SAVE_ENABLED_AT.has(String(o.status)) && (ALLOWED[o.status] || []).length > 0;
+  const lockProgressUI   = !canSaveProgress; // also freezes the select
 
   const tryingToConfirm  = nextStatus === "confirmed";
   const tryingToComplete = nextStatus === "completed";
@@ -59,6 +64,8 @@ export default function OMOrderDetail() {
 
   // ----- Actions -----
   const onUpdate = async () => {
+    if (!canSaveProgress) return;
+
     // Front-end validation & confirmations
     if (tryingToConfirm) {
       if (!adv.verified) {
@@ -74,13 +81,12 @@ export default function OMOrderDetail() {
         alert("You must verify the FINAL payment before completing.");
         return;
       }
-      // irreversible confirmation for COMPLETED
       const ok = window.confirm(
         [
           "Mark this order as COMPLETED?",
           "",
           "This action is permanent and cannot be undone.",
-          "You will not be able to move the order back to a previous stage."
+          "You will not be able to move the order back to a previous stage.",
         ].join("\n")
       );
       if (!ok) return;
@@ -97,7 +103,6 @@ export default function OMOrderDetail() {
   };
 
   const onVerify = async (kind, verified) => {
-    // Small UX guard (backend enforces too)
     if (kind === "advance" && !canVerifyAdvance) {
       alert("Advance can only be (un)verified while the order is SUBMITTED.");
       return;
@@ -198,9 +203,15 @@ export default function OMOrderDetail() {
           <div className="md:col-span-1">
             <label className="block text-sm mb-1">Next Status</label>
             <select
-              className="w-full border rounded p-2"
+              className={`w-full border rounded p-2 ${lockProgressUI ? "bg-gray-100 text-gray-500 cursor-not-allowed" : ""}`}
               value={nextStatus}
               onChange={(e) => setNextStatus(e.target.value)}
+              disabled={lockProgressUI}  // ← freeze dropdown when locked
+              title={
+                lockProgressUI
+                  ? "Changes are locked while in confirmed/designing/printing/completed."
+                  : ""
+              }
             >
               {(ALLOWED[o.status] || []).map((s) => (
                 <option key={s} value={s}>{s}</option>
@@ -215,11 +226,26 @@ export default function OMOrderDetail() {
               onChange={(e) => setNote(e.target.value)}
               placeholder="Any note for this transition"
             />
+            {lockProgressUI && (
+              <div className="mt-2 text-xs text-gray-500">
+                Status changes are disabled at this stage. Workers/Owner progress the job; you can complete it once it reaches <b>ready</b>.
+              </div>
+            )}
           </div>
         </div>
         <button
-          className="mt-3 px-4 py-2 rounded bg-indigo-600 text-white hover:bg-indigo-700"
+          className={`mt-3 px-4 py-2 rounded ${
+            canSaveProgress
+              ? "bg-indigo-600 text-white hover:bg-indigo-700"
+              : "bg-gray-200 text-gray-500 cursor-not-allowed"
+          }`}
+          disabled={!canSaveProgress}
           onClick={onUpdate}
+          title={
+            canSaveProgress
+              ? ""
+              : "Status changes are disabled during confirmed/designing/printing/completed stages."
+          }
         >
           Save Progress
         </button>
