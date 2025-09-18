@@ -13,6 +13,7 @@ import {
   LinearScale,
   Tooltip,
   Legend,
+  Title,
 } from "chart.js";
 
 dayjs.extend(isBetween);
@@ -24,7 +25,8 @@ Chart.register(
   CategoryScale,
   LinearScale,
   Tooltip,
-  Legend
+  Legend,
+  Title
 );
 
 // ---- brand colors ----
@@ -36,6 +38,7 @@ const C_RED = "#ef4444";   // critical
 const C_AMBER = "#f59e0b"; // low
 const C_TEAL = "#10b981";  // at-risk
 const C_NAVY = "rgb(31,58,138)";
+const C_INDIGO = "rgb(99,102,241)";
 
 const LEGEND = {
   legend: { position: "bottom", labels: { usePointStyle: true, boxWidth: 10, padding: 14 } },
@@ -47,10 +50,24 @@ async function chart(type, data, options = {}, w = 1000, h = 500) {
   c.width = w;
   c.height = h;
   const ctx = c.getContext("2d");
+
+  // nice vertical gradient for bars / accents
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, C_NAVY);
+  grad.addColorStop(1, C_INDIGO);
+
+  // if dataset uses "useGradient", swap backgroundColor
+  const patched = JSON.parse(JSON.stringify(data));
+  if (patched?.datasets?.length) {
+    patched.datasets = patched.datasets.map(ds =>
+      ds.useGradient ? { ...ds, backgroundColor: grad } : ds
+    );
+  }
+
   // eslint-disable-next-line no-new
   new Chart(ctx, {
     type,
-    data,
+    data: patched,
     options: {
       responsive: false,
       animation: false,
@@ -59,12 +76,23 @@ async function chart(type, data, options = {}, w = 1000, h = 500) {
       ...options,
     },
   });
+
   await new Promise((r) => setTimeout(r, 0));
   return c.toDataURL("image/png", 1.0);
 }
 
 const pct = (n, d) => (d > 0 ? Math.round((n / d) * 100) : 0);
 const maxKey = (obj) => Object.entries(obj).sort((a, b) => b[1] - a[1])[0]?.[0] || "";
+
+// helper: section title bar
+function sectionTitle(doc, x, y, w, text, fill = NAVY) {
+  doc.setFillColor(...fill);
+  doc.setTextColor(255);
+  doc.setFontSize(11);
+  doc.roundedRect(x, y, w, 24, 6, 6, "F");
+  doc.text(text, x + 10, y + 16);
+  return y + 24; // next content Y start
+}
 
 export async function exportInventoryMonthlyPDF(
   report,
@@ -121,7 +149,7 @@ export async function exportInventoryMonthlyPDF(
 
   let y = cardY + 80;
 
-  // ===== Donut card =====
+  // ===== Donut card (Alerts by Status) =====
   const sev = report.severityCounts || { critical: 0, low: 0, atRisk: 0 };
   const totalAlerts = (sev.critical || 0) + (sev.low || 0) + (sev.atRisk || 0);
   const biggest = maxKey(sev);
@@ -135,36 +163,49 @@ export async function exportInventoryMonthlyPDF(
           data: [sev.critical || 0, sev.low || 0, sev.atRisk || 0],
           backgroundColor: [C_RED, C_AMBER, C_TEAL],
           borderColor: "#ffffff",
-          borderWidth: 2,
-          hoverOffset: 2,
+          borderWidth: 5,
+          hoverBorderWidth: 3,
+          cutout: "55%", // thicker donut
         },
       ],
     },
-    { cutout: "40%", rotation: -90, plugins: LEGEND },
+    {
+      rotation: -90,
+      plugins: { ...LEGEND, title: { display: false } },
+    },
     900,
     420
   );
 
   doc.setDrawColor(GRAY_BORDER);
-  doc.roundedRect(X, y, CONTENT_W, 300, 10, 10);
+  doc.roundedRect(X, y, CONTENT_W, 320, 10, 10);
   doc.setFontSize(12);
   doc.setTextColor(0);
-  doc.text("Alerts by Status — Summary", X + 12, y + 20);
+  doc.text("Alerts by Status — Summary", X + 12, y + 22);
   doc.setFontSize(10);
   doc.setTextColor(...SLATE);
   const summaryLine = `Total ${totalAlerts} alerts. Distribution: critical ${pct(
     sev.critical || 0,
     totalAlerts
   )}%, low ${pct(sev.low || 0, totalAlerts)}%, at-risk ${pct((sev.atRisk || 0), totalAlerts)}%. The largest share was ${biggest || "—"}.`;
-  doc.text(summaryLine, X + 12, y + 36);
+  doc.text(summaryLine, X + 12, y + 38);
 
-  const donutW = 360, donutH = 220;
+  const donutW = 400, donutH = 200;
   const donutLeft = X + (CONTENT_W - donutW) / 2;
-  doc.addImage(donutImg, "PNG", donutLeft, y + 60, donutW, donutH);
+  const donutTop = y + 62;
+  doc.addImage(donutImg, "PNG", donutLeft, donutTop, donutW, donutH);
 
-  y += 320;
+  // center label on donut (visually nicer & clearer)
+  doc.setFontSize(10);
+  doc.setTextColor(...SLATE);
+  doc.text("total", donutLeft + donutW / 2, donutTop + donutH / 2 - 6, { align: "center" });
+  doc.setFontSize(16);
+  doc.setTextColor(0);
+  doc.text(String(totalAlerts), donutLeft + donutW / 2, donutTop + donutH / 2 + 12, { align: "center" });
 
-  // ===== Bar: Alerts by category =====
+  y += 340;
+
+  // ===== Bar: Alerts by category (with gradient bars)
   const cat = report.alertsByCategory || {};
   const catLabels = Object.keys(cat);
   const catValues = Object.values(cat);
@@ -174,7 +215,13 @@ export async function exportInventoryMonthlyPDF(
     {
       labels: catLabels,
       datasets: [
-        { label: "Alerts in the month", data: catValues, backgroundColor: C_NAVY, borderRadius: 8, barThickness: 34 },
+        {
+          label: "Alerts in the month",
+          data: catValues,
+          useGradient: true,      // swapped to canvas gradient inside chart()
+          borderRadius: 12,
+          barThickness: 36,
+        },
       ],
     },
     {
@@ -182,7 +229,10 @@ export async function exportInventoryMonthlyPDF(
         y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: "rgba(0,0,0,0.06)", lineWidth: 1 } },
         x: { grid: { display: false } },
       },
-      plugins: { legend: { display: false } },
+      plugins: {
+        legend: { display: false },
+        title: { display: false },
+      },
     },
     1000,
     420
@@ -198,24 +248,23 @@ export async function exportInventoryMonthlyPDF(
   y = 72; // nice top margin on page 2
 
   // ===== Monthly Metrics header (Page 2) =====
-  doc.setFillColor(...NAVY);
-  doc.setTextColor(255);
-  doc.setFontSize(12);
-  doc.roundedRect(X, y, CONTENT_W, 24, 6, 6, "F");
-  doc.text(`Monthly Metrics — ${report.monthLabel}`, X + 10, y + 16);
+  y = sectionTitle(doc, X, y, CONTENT_W, `Monthly Metrics — ${report.monthLabel}`, NAVY);
 
-  // rollups
+  // rollups for tables
+  const k2 = report.kpis || {};
   const catSummary = report.categorySummary || [];
   const belowTotal = catSummary.reduce((s, r) => s + (r.below || 0), 0);
   const criticalTotal = catSummary.reduce((s, r) => s + (r.critical || 0), 0);
   const predictedCnt = (report.predictedStockouts || []).length;
 
-  // Inventory table
+  // ===== Inventory Overview (table)
+  y += 10;
+  y = sectionTitle(doc, X, y, CONTENT_W, "Inventory Overview", [30, 64, 175]);
   autoTable(doc, {
-    startY: y + 30,
-    head: [["Inventory", "Value"]],
+    startY: y + 8,
+    head: [["Metric", "Value"]],
     body: [
-      ["Total SKUs", String(k.totalSkus ?? "—")],
+      ["Total SKUs", String(k2.totalSkus ?? "—")],
       ["Below Min (snapshot)", String(belowTotal)],
       ["Critical (snapshot)", String(criticalTotal)],
       ["Predicted stockouts (< 7 days)", String(predictedCnt)],
@@ -226,14 +275,16 @@ export async function exportInventoryMonthlyPDF(
     theme: "striped",
     margin: { left: X, right: X },
   });
+  y = (doc.lastAutoTable?.finalY || y) + 16;
 
-  // Alerts table
+  // ===== Alerts Overview (table)
+  y = sectionTitle(doc, X, y, CONTENT_W, "Alerts Overview", [234, 88, 12]);
   autoTable(doc, {
-    startY: (doc.lastAutoTable?.finalY || y) + 12,
-    head: [["Alerts", "Value"]],
+    startY: y + 8,
+    head: [["Metric", "Value"]],
     body: [
-      ["Opened (this month)", String(k.alertsOpened ?? "—")],
-      ["Resolved (this month)", String(k.alertsResolved ?? "—")],
+      ["Opened (this month)", String(k2.alertsOpened ?? "—")],
+      ["Resolved (this month)", String(k2.alertsResolved ?? "—")],
       ["Critical share", `${pct(sev.critical || 0, totalAlerts)}%`],
       ["Low + At-risk share", `${pct((sev.low || 0) + (sev.atRisk || 0), totalAlerts)}%`],
     ],
@@ -243,10 +294,12 @@ export async function exportInventoryMonthlyPDF(
     theme: "striped",
     margin: { left: X, right: X },
   });
+  y = (doc.lastAutoTable?.finalY || y) + 20;
 
-  // ===== Detailed tables (continue on page 2) =====
+  // ===== Category Snapshot (table)
+  y = sectionTitle(doc, X, y, CONTENT_W, "Category Snapshot", [17, 94, 89]); // teal-ish
   autoTable(doc, {
-    startY: (doc.lastAutoTable?.finalY || y) + 20,
+    startY: y + 8,
     head: [["Category", "SKUs", "Total Qty", "Below Min", "Critical", "% Below"]],
     body: catSummary.map((r) => [
       r.category, r.skus, r.totalQty, r.below, r.critical,
@@ -257,9 +310,12 @@ export async function exportInventoryMonthlyPDF(
     theme: "striped",
     margin: { left: X, right: X },
   });
+  y = (doc.lastAutoTable?.finalY || y) + 20;
 
+  // ===== Top At-Risk Items (table)
+  y = sectionTitle(doc, X, y, CONTENT_W, "Top At-Risk Items", [234, 88, 12]); // orange
   autoTable(doc, {
-    startY: (doc.lastAutoTable?.finalY || y) + 20,
+    startY: y + 8,
     head: [["ID", "Name", "Category", "UOM", "Qty", "Reorder", "Severity", "Days cover", "Suggested Order"]],
     body: (report.topAtRisk || []).map((r) => [
       r.materialId, r.name, r.category, r.uom, r.quantity, r.reorderLevel,
@@ -270,9 +326,12 @@ export async function exportInventoryMonthlyPDF(
     theme: "striped",
     margin: { left: X, right: X },
   });
+  y = (doc.lastAutoTable?.finalY || y) + 20;
 
+  // ===== Predicted Stockouts (table)
+  y = sectionTitle(doc, X, y, CONTENT_W, "Predicted Stockouts (Next 7 Days)", [16, 185, 129]); // green
   autoTable(doc, {
-    startY: (doc.lastAutoTable?.finalY || y) + 20,
+    startY: y + 8,
     head: [["ID", "Name", "UOM", "Qty", "Days cover", "Suggested Reorder"]],
     body: (report.predictedStockouts || []).map((r) => [
       r.materialId, r.name, r.uom, r.quantity, r.daysOfCover ?? "—", r.reorderQty ?? 0,
