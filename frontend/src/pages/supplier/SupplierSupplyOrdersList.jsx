@@ -1,11 +1,20 @@
 // frontend/src/pages/supplier/SupplierSupplyOrdersList.jsx
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { listMySupplyOrders, supplierUpdateSupplyOrderStatus } from "../../services/api";
+import {
+  listMySupplyOrders,
+  supplierUpdateSupplyOrderStatus,
+  supplierVerifySupplyPayment,
+  API_BASE,
+} from "../../services/api";
 import { Link } from "react-router-dom";
 
-function formatDate(d) {
-  if (!d) return "-";
-  try { return new Date(d).toLocaleDateString(); } catch { return "-"; }
+function formatDate(d) { if (!d) return "-"; try { return new Date(d).toLocaleDateString(); } catch { return "-"; } }
+function fmtLKR(n) { return typeof n === "number" && isFinite(n) ? new Intl.NumberFormat("en-LK",{style:"currency",currency:"LKR"}).format(n) : "-"; }
+
+// Normalize relative URLs to absolute (e.g., "/uploads/...") using API_BASE
+function absUrl(u) {
+  if (!u) return null;
+  try { return new URL(u).href; } catch { return `${API_BASE.replace(/\/$/, "")}${u.startsWith("/") ? "" : "/"}${u}`; }
 }
 
 export default function SupplierSupplyOrdersList() {
@@ -14,8 +23,10 @@ export default function SupplierSupplyOrdersList() {
   const [err, setErr] = useState("");
   const [q, setQ] = useState("");
 
-  // ETA modals
-  const [confirmModal, setConfirmModal] = useState({ open: false, order: null, eta: "" });
+  // Confirm modal (with unitPrice + paymentMode + ETA)
+  const [confirmModal, setConfirmModal] = useState({
+    open: false, order: null, eta: "", unitPrice: "", paymentMode: "advance", advancePercent: 50
+  });
   const [etaModal, setEtaModal] = useState({ open: false, order: null, eta: "" });
 
   const load = useCallback(async () => {
@@ -35,17 +46,23 @@ export default function SupplierSupplyOrdersList() {
     const t = q.trim().toLowerCase();
     if (!t) return rows;
     return rows.filter(r =>
-      [
-        r.material?.materialId, r.material?.name, r.material?.category,
-        r.status, r.orderedBy?.usermail
-      ].filter(Boolean).some(x => String(x).toLowerCase().includes(t))
+      [ r.material?.materialId, r.material?.name, r.material?.category, r.status, r.orderedBy?.usermail ]
+        .filter(Boolean).some(x => String(x).toLowerCase().includes(t))
     );
   }, [rows, q]);
 
-  async function doConfirm(order, eta) {
-    await supplierUpdateSupplyOrderStatus(order._id, { status: "confirmed", etaDate: eta });
+  async function doConfirm() {
+    const o = confirmModal.order;
+    const payload = {
+      status: "confirmed",
+      etaDate: confirmModal.eta,
+      unitPrice: Number(confirmModal.unitPrice),
+      paymentMode: confirmModal.paymentMode,
+      advancePercent: Number(confirmModal.advancePercent || 50),
+    };
+    await supplierUpdateSupplyOrderStatus(o._id, payload);
+    setConfirmModal({ open: false, order: null, eta: "", unitPrice: "", paymentMode: "advance", advancePercent: 50 });
     await load();
-    setConfirmModal({ open: false, order: null, eta: "" });
   }
   async function doDeliver(order) {
     await supplierUpdateSupplyOrderStatus(order._id, { status: "delivered" });
@@ -57,8 +74,19 @@ export default function SupplierSupplyOrdersList() {
   }
   async function doChangeEta(order, eta) {
     await supplierUpdateSupplyOrderStatus(order._id, { etaDate: eta });
-    await load();
     setEtaModal({ open: false, order: null, eta: "" });
+    await load();
+  }
+
+  // NEW: simple verify/reject — does NOT open the receipt
+  async function verify(kind, order, ok = true) {
+    // Optional confirmation; remove if you don't want prompts
+    const label = kind === "advance" ? "advance" : "final";
+    const msg = ok ? `Mark ${label} payment as VERIFIED?` : `Mark ${label} payment as NOT verified?`;
+    if (!window.confirm(msg)) return;
+
+    await supplierVerifySupplyPayment(order._id, kind, ok);
+    await load();
   }
 
   return (
@@ -93,9 +121,10 @@ export default function SupplierSupplyOrdersList() {
                 <th className="px-3 py-2">Material</th>
                 <th className="px-3 py-2">Qty</th>
                 <th className="px-3 py-2">Need by</th>
+                <th className="px-3 py-2">Price</th>
+                <th className="px-3 py-2">Payment</th>
                 <th className="px-3 py-2">Status</th>
-                <th className="px-3 py-2">Ordered by</th>
-                <th className="px-3 py-2 w-[26rem] text-right">Actions</th>
+                <th className="px-3 py-2 w-[30rem] text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -103,7 +132,13 @@ export default function SupplierSupplyOrdersList() {
                 const canConfirm  = r.status === "pending";
                 const canDeliver  = r.status === "confirmed";
                 const canCancel   = r.status === "pending";
-                const canEditEta  = r.status === "confirmed"; // change ETA while confirmed
+                const canEditEta  = r.status === "confirmed";
+
+                const unit = r.unitPrice ?? r.initialUnitPrice ?? null;
+                const total = unit != null ? Number(r.quantity || 0) * unit : null;
+
+                const adv = r.advancePayment;
+                const fin = r.finalPayment;
 
                 return (
                   <tr key={r._id} className="border-t">
@@ -114,11 +149,97 @@ export default function SupplierSupplyOrdersList() {
                     <td className="px-3 py-2">{r.quantity}</td>
                     <td className="px-3 py-2">{formatDate(r.needDate)}</td>
                     <td className="px-3 py-2">
+                      <div>{unit != null ? fmtLKR(unit) : "-"}</div>
+                      <div className="text-xs text-gray-500">{total != null ? <>Total {fmtLKR(total)}</> : "-"}</div>
+                    </td>
+
+                    {/* PAYMENT CELL */}
+                    <td className="px-3 py-2">
+                      <div className="text-xs">
+                        Mode: <b>{r.paymentMode || "advance"}</b>
+                        {r.paymentMode === "advance" ? <> ({r.advancePercent || 50}%)</> : null}
+                      </div>
+
+                      {/* Advance */}
+                      <div className="text-xs mt-1">
+                        Advance:&nbsp;
+                        {adv?.amount != null ? <b>{fmtLKR(adv.amount)}</b> : "—"}
+                        {adv?.receipt?.url ? (
+                          <a
+                            className="link ml-2"
+                            href={absUrl(adv.receipt.url)}
+                            target="_blank"
+                            rel="noreferrer"
+                            title={adv?.receipt?.originalname || "Advance receipt"}
+                          >
+                            View receipt
+                          </a>
+                        ) : null}
+                        {adv?.verified ? (
+                          <span className="ml-2 text-green-700">(verified)</span>
+                        ) : adv?.amount != null ? (
+                          <>
+                            <button
+                              className="btn btn-ghost btn-xs ml-2"
+                              onClick={() => verify("advance", r, true)}
+                              title="Mark as verified"
+                            >
+                              Verify
+                            </button>
+                            <button
+                              className="btn btn-ghost btn-xs ml-1"
+                              onClick={() => verify("advance", r, false)}
+                              title="Mark as not verified"
+                            >
+                              Reject
+                            </button>
+                          </>
+                        ) : null}
+                      </div>
+
+                      {/* Final */}
+                      <div className="text-xs mt-1">
+                        Final:&nbsp;
+                        {fin?.amount != null ? <b>{fmtLKR(fin.amount)}</b> : "—"}
+                        {fin?.receipt?.url ? (
+                          <a
+                            className="link ml-2"
+                            href={absUrl(fin.receipt.url)}
+                            target="_blank"
+                            rel="noreferrer"
+                            title={fin?.receipt?.originalname || "Final receipt"}
+                          >
+                            View receipt
+                          </a>
+                        ) : null}
+                        {fin?.verified ? (
+                          <span className="ml-2 text-green-700">(verified)</span>
+                        ) : fin?.amount != null ? (
+                          <>
+                            <button
+                              className="btn btn-ghost btn-xs ml-2"
+                              onClick={() => verify("final", r, true)}
+                              title="Mark as verified"
+                            >
+                              Verify
+                            </button>
+                            <button
+                              className="btn btn-ghost btn-xs ml-1"
+                              onClick={() => verify("final", r, false)}
+                              title="Mark as not verified"
+                            >
+                              Reject
+                            </button>
+                          </>
+                        ) : null}
+                      </div>
+                    </td>
+
+                    <td className="px-3 py-2">
                       <div className="flex flex-col gap-1">
                         <span className="inline-flex w-fit items-center px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-700">
                           {r.status}
                         </span>
-                        {/* Show supplier ETA if available */}
                         <span className="text-xs text-gray-600">
                           ETA: {formatDate(r.supplierEtaDate)}
                           {r.supplierEtaUpdatedAt ? (
@@ -127,28 +248,28 @@ export default function SupplierSupplyOrdersList() {
                         </span>
                       </div>
                     </td>
-                    <td className="px-3 py-2">{r.orderedBy?.usermail}</td>
 
                     <td className="px-3 py-2">
                       <div className="flex gap-2 justify-end flex-wrap">
                         <button
                           className="btn btn-xs"
                           onClick={() => setConfirmModal({
-                            open: true,
-                            order: r,
-                            eta: (r.supplierEtaDate ? String(r.supplierEtaDate).slice(0,10) : "")
+                            open: true, order: r,
+                            eta: (r.supplierEtaDate ? String(r.supplierEtaDate).slice(0,10) : ""),
+                            unitPrice: r.unitPrice ?? r.initialUnitPrice ?? "",
+                            paymentMode: r.paymentMode || "advance",
+                            advancePercent: r.advancePercent || 50,
                           })}
                           disabled={!canConfirm}
-                          title={canConfirm ? "" : "Only available when order is pending"}
                         >
-                          Confirm order
+                          Confirm + terms
                         </button>
 
                         <button
                           className="btn btn-xs btn-outline"
                           onClick={() => doDeliver(r)}
                           disabled={!canDeliver}
-                          title={canDeliver ? "" : "Only available after you confirm"}
+                          title={canDeliver ? "" : "Only after you confirm"}
                         >
                           Mark delivered
                         </button>
@@ -157,22 +278,20 @@ export default function SupplierSupplyOrdersList() {
                           className="btn btn-xs btn-error"
                           onClick={() => doCancel(r)}
                           disabled={!canCancel}
-                          title={canCancel ? "" : "You cannot cancel after confirming or delivering"}
                         >
-                          Cancel order
+                          Cancel
                         </button>
 
                         {canEditEta && (
                           <button
                             className="btn btn-xs btn-ghost"
                             onClick={() => setEtaModal({
-                              open: true,
-                              order: r,
+                              open: true, order: r,
                               eta: (r.supplierEtaDate ? String(r.supplierEtaDate).slice(0,10) : "")
                             })}
                             title="Change promised delivery date"
                           >
-                            Change delivery date
+                            Change ETA
                           </button>
                         )}
                       </div>
@@ -185,30 +304,59 @@ export default function SupplierSupplyOrdersList() {
         </div>
       )}
 
-      {/* Confirm modal (requires ETA) */}
+      {/* Confirm modal: price + payment mode + ETA */}
       {confirmModal.open && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
           <div className="bg-white rounded-lg max-w-md w-full p-4">
             <h3 className="text-lg font-semibold mb-3">Confirm order</h3>
-            <p className="text-sm mb-3">
-              Please provide your <strong>promised delivery date (ETA)</strong> for this order.
-            </p>
+
+            <label className="text-xs block mb-1">Promised delivery date (ETA)</label>
             <input
               type="date"
-              className="input input-bordered w-full"
+              className="input input-bordered w-full mb-3"
               value={confirmModal.eta}
               onChange={(e) => setConfirmModal(s => ({ ...s, eta: e.target.value }))}
             />
+
+            <label className="text-xs block mb-1">Unit price</label>
+            <input
+              type="number"
+              min="0"
+              className="input input-bordered w-full mb-3"
+              value={confirmModal.unitPrice}
+              onChange={(e) => setConfirmModal(s => ({ ...s, unitPrice: e.target.value }))}
+            />
+
+            <label className="text-xs block mb-1">Payment mode</label>
+            <select
+              className="select select-bordered w-full"
+              value={confirmModal.paymentMode}
+              onChange={(e) => setConfirmModal(s => ({ ...s, paymentMode: e.target.value }))}
+            >
+              <option value="advance">Advance (50% by default)</option>
+              <option value="full">Request full amount up-front</option>
+            </select>
+
+            {confirmModal.paymentMode === "advance" && (
+              <div className="mt-3">
+                <label className="text-xs block mb-1">Advance percent</label>
+                <input
+                  type="number"
+                  min="1"
+                  max="100"
+                  className="input input-bordered w-full"
+                  value={confirmModal.advancePercent}
+                  onChange={(e) => setConfirmModal(s => ({ ...s, advancePercent: e.target.value }))}
+                />
+              </div>
+            )}
+
             <div className="mt-4 flex justify-end gap-2">
-              <button className="btn btn-ghost" onClick={() => setConfirmModal({ open:false, order:null, eta:"" })}>
+              <button className="btn btn-ghost" onClick={() => setConfirmModal({ open:false, order:null, eta:"", unitPrice:"", paymentMode:"advance", advancePercent:50 })}>
                 Cancel
               </button>
-              <button
-                className="btn btn-primary"
-                onClick={() => doConfirm(confirmModal.order, confirmModal.eta)}
-                disabled={!confirmModal.eta}
-              >
-                Confirm with ETA
+              <button className="btn btn-primary" disabled={!confirmModal.eta || confirmModal.unitPrice === ""} onClick={doConfirm}>
+                Confirm with terms
               </button>
             </div>
           </div>
@@ -230,11 +378,7 @@ export default function SupplierSupplyOrdersList() {
               <button className="btn btn-ghost" onClick={() => setEtaModal({ open:false, order:null, eta:"" })}>
                 Cancel
               </button>
-              <button
-                className="btn btn-primary"
-                onClick={() => doChangeEta(etaModal.order, etaModal.eta)}
-                disabled={!etaModal.eta}
-              >
+              <button className="btn btn-primary" onClick={() => doChangeEta(etaModal.order, etaModal.eta)} disabled={!etaModal.eta}>
                 Update ETA
               </button>
             </div>

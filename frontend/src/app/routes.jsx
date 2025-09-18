@@ -18,6 +18,7 @@ import WorkerDashboard from "../pages/dashboards/WorkerDashboard";
 import DeliveryDashboard from "../pages/dashboards/DeliveryDashboard";
 import SupplierSupplyOrdersList from "../pages/supplier/SupplierSupplyOrdersList";
 
+// single profile component for all roles
 import AccountProfile from "../pages/AccountProfile";
 
 /** Owner – workers & orders */
@@ -89,6 +90,7 @@ export default function AppRoutes() {
       {/* Generic protected routes */}
       <Route element={<ProtectedRoute />}>
         <Route path="/customer" element={<CustomerDashboard />} />
+        {/* Directly use the single profile page */}
         <Route path="/account/profile" element={<AccountProfile />} />
       </Route>
 
@@ -114,14 +116,11 @@ export default function AppRoutes() {
       <Route element={<ProtectedRoute />}>
         <Route element={<RoleRoute allow={["supplier"]} />}>
           <Route path="/supplier" element={<SupplierDashboard />} />
-          <Route
-            path="/supplier/supply-orders"
-            element={<SupplierSupplyOrdersList />}
-          />
+          <Route path="/supplier/supply-orders" element={<SupplierSupplyOrdersList />} />
         </Route>
       </Route>
 
-      {/* Workers & Designers share the same dashboard and task page */}
+      {/* Workers & Designers */}
       <Route element={<ProtectedRoute />}>
         <Route element={<RoleRoute allow={["worker", "designer"]} />}>
           <Route path="/work" element={<WorkerDashboard />} />
@@ -137,7 +136,7 @@ export default function AppRoutes() {
         </Route>
       </Route>
 
-      {/* Owner – workers management + deliveries + confirm orders */}
+      {/* Owner – workers & deliveries */}
       <Route element={<ProtectedRoute />}>
         <Route element={<RoleRoute allow={["owner"]} />}>
           <Route path="/owner/workers" element={<WorkersList />} />
@@ -150,26 +149,22 @@ export default function AppRoutes() {
         </Route>
       </Route>
 
-      {/* Inventory – suppliers, raw materials, products, supply orders */}
+      {/* Inventory */}
       <Route element={<ProtectedRoute />}>
         <Route element={<RoleRoute allow={["inventory_manager"]} />}>
-          {/* Suppliers */}
           <Route path="/inventory/suppliers" element={<SuppliersList />} />
           <Route path="/inventory/suppliers/new" element={<SupplierCreate />} />
           <Route path="/inventory/suppliers/:id" element={<SupplierEdit />} />
           <Route path="/inventory/suppliers/:id/view" element={<SupplierView />} />
 
-          {/* Raw materials */}
           <Route path="/inventory/raw-materials" element={<RawMaterialsList />} />
           <Route path="/inventory/raw-materials/new" element={<RawMaterialCreate />} />
           <Route path="/inventory/raw-materials/:id" element={<RawMaterialEdit />} />
 
-          {/* Products */}
           <Route path="/inventory/products" element={<ProductsList />} />
           <Route path="/inventory/products/new" element={<ProductCreate />} />
           <Route path="/inventory/products/:id" element={<ProductEdit />} />
 
-          {/* Supply orders */}
           <Route path="/inventory/supply-orders" element={<SupplyOrdersList />} />
           <Route path="/inventory/supply-orders/new" element={<SupplyOrderCreate />} />
           <Route path="/inventory/supply-orders/:id" element={<SupplyOrderDetail />} />
@@ -179,9 +174,8 @@ export default function AppRoutes() {
         </Route>
       </Route>
 
-      {/* Protected area: modules by role (unchanged) */}
+      {/* Customer & Order Manager areas */}
       <Route element={<ProtectedRoute />}>
-        {/* Customer: quotations + orders */}
         <Route element={<RoleRoute allow={["customer"]} />}>
           <Route path="/customer/quotations" element={<QuotationList />} />
           <Route path="/customer/quotations/new" element={<QuotationCreate />} />
@@ -193,7 +187,6 @@ export default function AppRoutes() {
           <Route path="/customer/orders/:id" element={<OrderDetail />} />
         </Route>
 
-        {/* Order Manager: quotations + orders */}
         <Route element={<RoleRoute allow={["order_manager"]} />}>
           <Route path="/order-manager/quotations" element={<OMQuotationList />} />
           <Route path="/order-manager/quotations/:id" element={<OMQuotationDetail />} />

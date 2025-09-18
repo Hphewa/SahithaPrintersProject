@@ -8,6 +8,12 @@ import {
   createSupplyOrder,
 } from "../../services/api";
 
+// LKR currency formatter (adjust if you use a different currency)
+const fmtLKR = (n) =>
+  typeof n === "number" && isFinite(n)
+    ? new Intl.NumberFormat("en-LK", { style: "currency", currency: "LKR" }).format(n)
+    : "-";
+
 export default function SupplyOrderCreate() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -31,6 +37,14 @@ export default function SupplyOrderCreate() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
+  // helper: sort suppliers by price (ascending; nulls last)
+  const sortByCheapest = (arr) =>
+    (arr || []).slice().sort((a, b) => {
+      const ax = a?.price ?? Number.POSITIVE_INFINITY;
+      const bx = b?.price ?? Number.POSITIVE_INFINITY;
+      return ax - bx;
+    });
+
   // Load preset material OR materials list
   useEffect(() => {
     (async () => {
@@ -43,7 +57,11 @@ export default function SupplyOrderCreate() {
           setMat(m);
 
           const s = await suppliersForMaterial(presetMaterialId);
-          setSuppliers(s || []);
+          const sorted = sortByCheapest(s);
+          setSuppliers(sorted);
+
+          // auto-select the cheapest supplier (if available)
+          if (sorted.length) setSupplierId(sorted[0].supplierId);
         } else {
           // Flow B: start empty, offer material dropdown
           const res = await listRawMaterials();
@@ -68,7 +86,7 @@ export default function SupplyOrderCreate() {
       const quick = materials.find((x) => x._id === id);
       setMat(quick || null);
 
-      // in case list didn’t include all fields, fetch full record
+      // ensure full record
       if (!quick?.materialId || !quick?.category) {
         const res = await getRawMaterial(id);
         const m = res?.data || res;
@@ -76,7 +94,11 @@ export default function SupplyOrderCreate() {
       }
 
       const s = await suppliersForMaterial(id);
-      setSuppliers(s || []);
+      const sorted = sortByCheapest(s);
+      setSuppliers(sorted);
+
+      // auto-select cheapest when material changes
+      if (sorted.length) setSupplierId(sorted[0].supplierId);
     } catch (e) {
       setErr(e?.response?.data?.message || e.message);
     }
@@ -95,6 +117,21 @@ export default function SupplyOrderCreate() {
       </span>
     );
   }, [mat]);
+
+  // --- NEW: pricing calculations (recompute whenever supplier or quantity changes)
+  const selectedSupplier = useMemo(
+    () => suppliers.find((s) => s.supplierId === supplierId) || null,
+    [suppliers, supplierId]
+  );
+  const unitPrice = selectedSupplier?.price ?? null;
+  const qtyNum = useMemo(() => {
+    const n = Number(quantity);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  }, [quantity]);
+
+  const totalCost = unitPrice != null ? qtyNum * unitPrice : null;
+  const advancePayment = totalCost != null ? totalCost / 2 : null;
+  // --- END NEW
 
   const onSubmit = async (e) => {
     e.preventDefault();
@@ -124,11 +161,7 @@ export default function SupplyOrderCreate() {
   return (
     <div className="max-w-3xl mx-auto px-4 py-8">
       <h1 className="text-2xl font-semibold mb-1">Create Supply Order</h1>
-      {err && (
-        <div className="my-3 text-sm text-red-600">
-          {err}
-        </div>
-      )}
+      {err && <div className="my-3 text-sm text-red-600">{err}</div>}
 
       <form onSubmit={onSubmit} className="space-y-5">
         {/* Raw material selector (only shown when NOT preset) */}
@@ -158,35 +191,19 @@ export default function SupplyOrderCreate() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div>
               <label className="block text-sm font-medium mb-1">Material ID</label>
-              <input
-                className="input input-bordered w-full"
-                value={mat.materialId || ""}
-                disabled
-                readOnly
-              />
+              <input className="input input-bordered w-full" value={mat.materialId || ""} disabled readOnly />
             </div>
             <div>
               <label className="block text-sm font-medium mb-1">Name</label>
-              <input
-                className="input input-bordered w-full"
-                value={mat.name || ""}
-                disabled
-                readOnly
-              />
+              <input className="input input-bordered w-full" value={mat.name || ""} disabled readOnly />
             </div>
             <div>
               <label className="block text-sm font-medium mb-1">Category</label>
-              <input
-                className="input input-bordered w-full"
-                value={mat.category || ""}
-                disabled
-                readOnly
-              />
+              <input className="input input-bordered w-full" value={mat.category || ""} disabled readOnly />
             </div>
 
             <div className="md:col-span-3 text-sm text-gray-600">
-              Current Qty: <b>{mat.quantity ?? 0}</b> • Reorder Level:{" "}
-              <b>{mat.reorderLevel ?? 0}</b> {stockBadge}
+              Current Qty: <b>{mat.quantity ?? 0}</b> • Reorder Level: <b>{mat.reorderLevel ?? 0}</b> {stockBadge}
             </div>
           </div>
         )}
@@ -202,16 +219,66 @@ export default function SupplyOrderCreate() {
               onChange={(e) => setSupplierId(e.target.value)}
             >
               <option value="">{!mat ? "Select a material first" : "-- Select supplier --"}</option>
-              {suppliers.map((s) => (
+              {suppliers.map((s, idx) => (
                 <option key={s.supplierId} value={s.supplierId}>
-                  {s.supplierName} {s.company_name ? `• ${s.company_name}` : ""}
+                  {s.supplierName}
+                  {s.company_name ? ` • ${s.company_name}` : ""}
+                  {s.price != null
+                    ? ` — ${fmtLKR(s.price)}${mat?.uom ? ` / ${mat.uom}` : ""}${
+                        idx === 0 ? " (lowest)" : ""
+                      }`
+                    : ""}
                 </option>
               ))}
             </select>
-            {mat && suppliers.length === 0 && (
-              <p className="mt-1 text-xs text-red-600">
-                No suppliers linked to this material. Link a supplier first.
-              </p>
+
+            {/* Mini comparison table (optional but handy) */}
+            {mat && suppliers.length > 0 && (
+              <div className="mt-3 border rounded overflow-auto">
+                <table className="min-w-full text-xs">
+                  <thead className="bg-gray-50">
+                    <tr className="text-left">
+                      <th className="px-3 py-2">Supplier</th>
+                      <th className="px-3 py-2">Unit price</th>
+                      <th className="px-3 py-2">Lead time</th>
+                      <th className="px-3 py-2">Min order</th>
+                      <th className="px-3 py-2">Pick</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {suppliers.map((s, idx) => {
+                      const cheapest = idx === 0 && s.price != null;
+                      return (
+                        <tr key={s.supplierId} className={cheapest ? "bg-green-50" : ""}>
+                          <td className="px-3 py-2">
+                            <div className="font-medium">{s.supplierName}</div>
+                            <div className="text-[11px] text-gray-500">{s.company_name || "-"}</div>
+                          </td>
+                          <td className="px-3 py-2">
+                            {s.price != null ? `${fmtLKR(s.price)}${mat?.uom ? ` / ${mat.uom}` : ""}` : "-"}
+                            {cheapest ? (
+                              <span className="ml-2 text-[10px] px-2 py-0.5 rounded-full bg-green-100 text-green-700">
+                                Lowest
+                              </span>
+                            ) : null}
+                          </td>
+                          <td className="px-3 py-2">{s.leadTimeDays != null ? `${s.leadTimeDays} day(s)` : "-"}</td>
+                          <td className="px-3 py-2">{s.minOrderQty != null ? s.minOrderQty : "-"}</td>
+                          <td className="px-3 py-2">
+                            <button
+                              type="button"
+                              className={`btn btn-xs ${supplierId === s.supplierId ? "btn-primary" : ""}`}
+                              onClick={() => setSupplierId(s.supplierId)}
+                            >
+                              {supplierId === s.supplierId ? "Selected" : "Choose"}
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             )}
           </div>
 
@@ -225,6 +292,29 @@ export default function SupplyOrderCreate() {
               onChange={(e) => setQuantity(e.target.value)}
               placeholder="e.g. 25"
             />
+            {/* NEW: pricing summary under quantity */}
+            <div className="mt-3 text-sm bg-gray-50 rounded p-3">
+              <div className="flex items-center justify-between">
+                <span className="text-gray-600">Unit price</span>
+                <span className="font-medium">
+                  {unitPrice != null ? fmtLKR(unitPrice) : "-"}
+                  {mat?.uom ? ` / ${mat.uom}` : ""}
+                </span>
+              </div>
+              <div className="flex items-center justify-between mt-1">
+                <span className="text-gray-600">Total cost</span>
+                <span className="font-semibold">{totalCost != null ? fmtLKR(totalCost) : "-"}</span>
+              </div>
+              <div className="flex items-center justify-between mt-1">
+                <span className="text-gray-600">Advance (50%)</span>
+                <span className="font-semibold">{advancePayment != null ? fmtLKR(advancePayment) : "-"}</span>
+              </div>
+              {selectedSupplier?.minOrderQty != null && qtyNum > 0 && qtyNum < selectedSupplier.minOrderQty && (
+                <div className="mt-2 text-xs text-amber-700">
+                  Note: supplier’s minimum order qty is {selectedSupplier.minOrderQty}.
+                </div>
+              )}
+            </div>
           </div>
         </div>
 

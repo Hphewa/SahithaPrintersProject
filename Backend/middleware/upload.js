@@ -9,9 +9,11 @@ const storage = multer.diskStorage({
   destination: (_req, file, cb) => {
     const map = {
       designFile: "designs",
-      document: "supplierDoc",        // folder: Backend/uploads/supplierDoc
+      document: "supplierDoc",
       finalReceipt: "receipts",
       advanceReceipt: "receipts",
+      supplyAdvanceReceipt: "receipts", // NEW: supply-order receipts
+      supplyFinalReceipt: "receipts",   // NEW: supply-order receipts
       image: "products",
     };
     const sub = map[file.fieldname] || "misc";
