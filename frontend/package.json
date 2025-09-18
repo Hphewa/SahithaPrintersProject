@@ -21,8 +21,6 @@
     "html2pdf.js": "^0.10.3",
     "jspdf": "^2.5.2",
     "jspdf-autotable": "^3.8.4",
-    "jspdf": "^2.5.2",
-    "jspdf-autotable": "^3.8.4",
     "lucide-react": "^0.539.0",
     "print": "^1.2.0",
     "quill": "^2.0.3",

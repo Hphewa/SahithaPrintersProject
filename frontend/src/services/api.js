@@ -1,3 +1,4 @@
+// frontend/src/services/api.js
 import axios from "axios";
 
 /* =========================
@@ -12,24 +13,12 @@ export const SOCKET_URL =
 /* =========================
  * Axios instance (+ token)
  * ========================= */
-const api = axios.create({ baseURL: API_BASE });
-
 const api = axios.create({
   baseURL: API_BASE,
   // headers: { "Content-Type": "application/json" },
 });
 
-function authFetch(path, options = {}) {
-  const token = localStorage.getItem("token");
-  const headers = {
-    ...(options.headers || {}),
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
-  return fetch(API_BASE + path, { ...options, headers });
-}
-
-
-// after creating the axios instance `api = axios.create(...)`
+// attach token on every request
 api.interceptors.request.use((config) => {
   const token =
     localStorage.getItem("token") || localStorage.getItem("sp_token");
@@ -37,6 +26,7 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// auto-logout on 401
 api.interceptors.response.use(
   (resp) => resp,
   (error) => {
@@ -58,7 +48,9 @@ api.interceptors.response.use(
 
 export default api;
 
-/* Small fetch helper used by a few endpoints (keeps cookies) */
+/* =========================
+ * Small helpers
+ * ========================= */
 async function fetchJSON(path, options = {}) {
   const token =
     localStorage.getItem("token") || localStorage.getItem("sp_token");
@@ -81,7 +73,7 @@ async function fetchJSON(path, options = {}) {
 }
 
 /* =========================
- * Auth helpers
+ * Auth / Session helpers
  * ========================= */
 export function getCurrentUser() {
   try {
@@ -103,7 +95,10 @@ export async function getCurrentCustomerId() {
   const { data } = await api.get(
     `/api/users/customers/by-person/${u.person_id}`
   );
-  const id = data?._id ?? data?.data?._id ?? data?.customer?._id ?? null;
+
+  const id =
+    data?._id ?? data?.data?._id ?? data?.customer?._id ?? null;
+
   if (id) localStorage.setItem("customerId", id);
   return id;
 }
@@ -135,7 +130,9 @@ export function logout() {
  * Workers
  * ========================= */
 export async function fetchWorkers(page = 1, limit = 50) {
-  const { data } = await api.get(`/api/users/workers`, { params: { page, limit }});
+  const { data } = await api.get(`/api/users/workers`, {
+    params: { page, limit },
+  });
   return data.items || data.data || [];
 }
 export async function fetchWorker(id) {
@@ -150,23 +147,18 @@ export async function createRawMaterial(payload) {
   const { data } = await api.post(`/api/rawmaterials`, payload);
   return data;
 }
-
 export async function listRawMaterials() {
   const { data } = await api.get(`/api/rawmaterials`);
-  // backend returns { ok: true, data: [...] }
   return data?.data || data?.items || [];
 }
-
 export async function getRawMaterial(id) {
   const { data } = await api.get(`/api/rawmaterials/${id}`);
   return data?.data || data;
 }
-
 export async function updateRawMaterial(id, payload) {
   const { data } = await api.put(`/api/rawmaterials/${id}`, payload);
   return data;
 }
-
 export async function deleteRawMaterial(id) {
   const { data } = await api.delete(`/api/rawmaterials/${id}`);
   return data;
@@ -209,7 +201,7 @@ export async function uploadProductImage(productId, file, alt = "") {
   });
   return data.image;
 }
-// old-name helpers some pages import
+// legacy-style helpers used by some pages
 export async function getProducts({ page = 1, limit = 20 } = {}) {
   const { data } = await api.get(`/api/products`, { params: { page, limit } });
   return data;
@@ -241,6 +233,17 @@ export async function fetchQuotation(id) {
   const { data } = await api.get(`/api/quotations/${id}`);
   return data.data || data.quotation || data || null;
 }
+// alias used in several components
+export async function getQuotation(id) {
+  const { data } = await api.get(`/api/quotations/${id}`);
+  return data?.data || data;
+}
+export async function listQuotations({ page = 1, limit = 100, status = "" } = {}) {
+  const { data } = await api.get(`/api/quotations`, {
+    params: { page, limit, status },
+  });
+  return data?.data || data?.items || [];
+}
 export async function createQuotation(payload, designFile) {
   if (designFile) {
     const form = new FormData();
@@ -264,7 +267,7 @@ export async function deleteQuotation(id) {
   const { data } = await api.delete(`/api/quotations/${id}`);
   return data.deleted ?? (data.success ? 1 : 0);
 }
-// used by customer edit screen
+// customer edit screen
 export async function updateCustomerQuotation(id, payload, designFile) {
   if (designFile) {
     const form = new FormData();
@@ -280,7 +283,7 @@ export async function updateCustomerQuotation(id, payload, designFile) {
   const { data } = await api.put(`/api/quotations/${id}`, payload);
   return data.data || data;
 }
-// order-manager: update price and/or status (this was missing)
+// order-manager price/status updates
 export async function updateQuotation(id, payload) {
   let last;
 
@@ -301,14 +304,17 @@ export async function updateQuotation(id, payload) {
 
   return last;
 }
-
-
+// explicit endpoint used by your OMQuotationDetail
+export async function updateQuotationByManager(id, payload) {
+  const { data } = await api.put(`/api/quotations/${id}/manager`, payload);
+  return data?.data ?? data;
+}
 
 /* =========================
  * Orders
  * ========================= */
 export async function getBankAccounts() {
-  const { data } = await api.get("/api/orders/bank-accounts");
+  const { data } = await api.get(`/api/orders/bank-accounts`);
   return data.data || [];
 }
 export async function createOrder({
@@ -325,13 +331,15 @@ export async function createOrder({
     form.append("deliveryAddress", deliveryAddress || "");
   if (advanceAmount != null) form.append("advanceAmount", advanceAmount);
   if (advanceReceipt) form.append("advanceReceipt", advanceReceipt);
-  const { data } = await api.post("/api/orders", form, {
+  const { data } = await api.post(`/api/orders`, form, {
     headers: { "Content-Type": "multipart/form-data" },
   });
   return data.data || data;
 }
 export async function listOrders({ page = 1, limit = 50, status = "", customerId = "" } = {}) {
-  const { data } = await api.get("/api/orders", { params: { page, limit, status, customerId }});
+  const { data } = await api.get(`/api/orders`, {
+    params: { page, limit, status, customerId },
+  });
   return data.data || [];
 }
 export async function getOrder(id) {
@@ -339,7 +347,11 @@ export async function getOrder(id) {
   return data.data || data;
 }
 export async function updateOrderStatus(id, { nextStatus, etaDate, managerNote }) {
-  const { data } = await api.put(`/api/orders/${id}/status`, { nextStatus, etaDate, managerNote });
+  const { data } = await api.put(`/api/orders/${id}/status`, {
+    nextStatus,
+    etaDate,
+    managerNote,
+  });
   return data.data || data;
 }
 export async function uploadFinalReceipt(id, { amount, file }) {
@@ -352,19 +364,32 @@ export async function uploadFinalReceipt(id, { amount, file }) {
   return data.data || data;
 }
 export async function verifyOrderPayment(id, { kind, verified }) {
-  const { data } = await api.put(`/api/orders/${id}/verify-payment`, { kind, verified });
+  const { data } = await api.put(`/api/orders/${id}/verify-payment`, {
+    kind,
+    verified,
+  });
   return data.data || data;
+}
+export async function deleteOrder(id) {
+  const { data } = await api.delete(`/api/orders/${id}`);
+  return data;
 }
 
 /* =========================
  * Owner + Tasks
  * ========================= */
-export async function fetchConfirmableOrders({ page = 1, limit = 50, statuses = "submitted,confirmed" } = {}) {
-  const { data } = await api.get("/api/orders/confirmables", { params: { page, limit, statuses } });
+export async function fetchConfirmableOrders({
+  page = 1,
+  limit = 50,
+  statuses = "submitted,confirmed",
+} = {}) {
+  const { data } = await api.get(`/api/orders/confirmables`, {
+    params: { page, limit, statuses },
+  });
   return data;
 }
 export async function listOrdersOwner({ status = "", page = 1, limit = 50 } = {}) {
-  const { data } = await api.get("/api/orders", { params: { status, page, limit } });
+  const { data } = await api.get(`/api/orders`, { params: { status, page, limit } });
   return data?.data || [];
 }
 export async function listTasksByOrder(orderId) {
@@ -388,12 +413,16 @@ export async function createNextPhase(taskId) {
   return data?.data || data;
 }
 export async function listWorkersAll() {
-  const { data } = await api.get("/api/users/workers", { params: { page: 1, limit: 200 } });
+  const { data } = await api.get(`/api/users/workers`, {
+    params: { page: 1, limit: 200 },
+  });
   return data?.data || data?.items || [];
 }
 export async function listWorkersLite() {
-  const { data } = await api.get("/api/users/workers", { params: { page: 1, limit: 500, sort: "name" } });
-  return (data?.data || []).map(w => ({ _id: w._id, name: w.name }));
+  const { data } = await api.get(`/api/users/workers`, {
+    params: { page: 1, limit: 500, sort: "name" },
+  });
+  return (data?.data || []).map((w) => ({ _id: w._id, name: w.name }));
 }
 export async function fetchAssigneesByType(type) {
   const { data } = await api.get(`/api/tasks/assignees`, { params: { type } });
@@ -449,10 +478,10 @@ export async function cancelDelivery(id) {
 }
 
 /* =========================
- * Tasks usage
+ * Task usage
  * ========================= */
 export async function listMyTasks(params = {}) {
-  const { data } = await api.get("/api/tasks/for-me", { params });
+  const { data } = await api.get(`/api/tasks/for-me`, { params });
   return data?.data || [];
 }
 export async function submitTaskUsage(taskId, payload) {
@@ -510,11 +539,16 @@ export async function listMySupplierMaterials() {
   return data.data || [];
 }
 export async function listMySupplyOrders({ page = 1, limit = 50, status = "" } = {}) {
-  const { data } = await api.get(`/api/supply-orders/mine`, { params: { page, limit, status } });
+  const { data } = await api.get(`/api/supply-orders/mine`, {
+    params: { page, limit, status },
+  });
   return data.data || [];
 }
 export async function supplierUpdateSupplyOrderStatus(id, statusOrPayload) {
-  const payload = typeof statusOrPayload === "string" ? { status: statusOrPayload } : statusOrPayload || {};
+  const payload =
+    typeof statusOrPayload === "string"
+      ? { status: statusOrPayload }
+      : statusOrPayload || {};
   const { data } = await api.put(`/api/supply-orders/${id}/supplier-status`, payload);
   return data.data || data;
 }
@@ -548,12 +582,15 @@ export async function resolveAlert(id) {
 }
 
 /* =========================
- * Reports (Monthly ONLY)
+ * Reports
  * ========================= */
+export async function getMonthlyReport({ year, month }) {
+  const res = await api.get(`/api/reports/monthly`, { params: { year, month } });
+  return res.data?.data;
+}
 export async function fetchInventoryMonthly(month /* "YYYY-MM" */) {
   const params = month ? { month } : {};
   const { data } = await api.get(`/api/reports/inventory-monthly`, { params });
-  // backend returns { ok: true, data: {...} }
   return data;
 }
 export async function fetchPaperBoardOptions() {
