@@ -1,5 +1,3 @@
-// Backend/Controllers/OrderController.js
-
 const Order = require("../Model/Order");
 const Quotation = require("../Model/Quotation");
 const Customer = require("../Model/Customer");
@@ -21,7 +19,7 @@ const ALLOWED = {
   printing: ["ready", "cancelled"],
   ready: ["completed", "cancelled"],
   completed: [],
-    cancelled: ["submitted"],          // ← allow reopen
+  cancelled: ["submitted"],          // ← allow reopen
 };
 
 
@@ -82,13 +80,7 @@ async function create(req, res) {
       }
     }
 
-    // Prevent duplicate
-    // const existing = await Order.findOne({ quotationId: q._id });
-    // assert(!existing, "An order already exists for this quotation");
-
     // Allow re-order only if no ACTIVE order exists for this quotation
-    // Active = not completed and not cancelled
-    // Prevent duplicate **active** orders only
     const active = await Order.findOne({
       quotationId: q._id,
       status: { $nin: ["completed", "cancelled"] },
@@ -190,7 +182,6 @@ async function getOne(req, res) {
 }
 
 /* ---------- PUT /api/orders/:id/status (manager) ---------- */
-// Backend/Controllers/OrderController.js
 async function updateStatus(req, res) {
   try {
     const { id } = req.params;
@@ -210,11 +201,9 @@ async function updateStatus(req, res) {
     }
 
     if (nextStatus === "completed") {
-      // (ALLOWED already ensures you're coming from 'ready')
       assert(o?.payments?.final?.verified === true,
         "Final payment must be verified before completing");
     }
-    // Allow cancelled → submitted (reopen) with same permissions as other manager actions
 
     // ---- Persist ----
     o.status = nextStatus;
@@ -272,7 +261,6 @@ async function uploadFinalPayment(req, res) {
 }
 
 /* ---------- PUT /api/orders/:id/verify-payment (manager) ---------- */
-// Backend/Controllers/OrderController.js
 async function verifyPayment(req, res) {
   try {
     const { id } = req.params;
@@ -291,8 +279,12 @@ async function verifyPayment(req, res) {
     if (kind === "final") {
       assert(o.status === "ready",
         "Final can only be verified when the order is READY");
-      assert(o?.payments?.final?.receiptUrl,
-        "Final receipt is missing");
+
+      // 👇 NEW: For delivery orders, a final receipt is required.
+      // For pickup orders, allow verifying without a slip.
+      if (o.deliveryMode === "delivery") {
+        assert(o?.payments?.final?.receiptUrl, "Final receipt is missing");
+      }
     }
 
     const slot = o.payments[kind] || {};

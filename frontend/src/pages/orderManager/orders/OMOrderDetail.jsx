@@ -1,3 +1,4 @@
+// frontend/src/pages/orderManager/orders/OMOrderDetail.jsx
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { API_BASE, getOrder, updateOrderStatus, verifyOrderPayment } from "../../../services/api";
@@ -47,10 +48,16 @@ export default function OMOrderDetail() {
 
   const adv = o.payments?.advance || {};
   const fin = o.payments?.final || {};
+  const isPickup = String(o.deliveryMode) === "pickup";
+
+  // 💰 Always-visible amounts
+  const expectedAdvance = Number(adv?.amount || 0);
+  const expectedFinal = Math.max(0, Number(o.totalPrice || 0) - expectedAdvance);
 
   // ----- UI guards / enables -----
-  const canVerifyAdvance = o.status === "submitted";                  // disable after confirm
-  const canVerifyFinal   = o.status === "ready" && !!fin?.receiptUrl; // enable only at READY + has slip
+  const canVerifyAdvance = o.status === "submitted"; // disable after confirm
+  // READY + (pickup OR has slip)
+  const canVerifyFinal   = o.status === "ready" && (isPickup || !!fin?.receiptUrl);
   const canSaveProgress  = SAVE_ENABLED_AT.has(String(o.status)) && (ALLOWED[o.status] || []).length > 0;
   const lockProgressUI   = !canSaveProgress; // also freezes the select
 
@@ -66,7 +73,6 @@ export default function OMOrderDetail() {
   const onUpdate = async () => {
     if (!canSaveProgress) return;
 
-    // Front-end validation & confirmations
     if (tryingToConfirm) {
       if (!adv.verified) {
         alert("You must verify the ADVANCE payment before confirming.");
@@ -108,7 +114,10 @@ export default function OMOrderDetail() {
       return;
     }
     if (kind === "final" && !canVerifyFinal) {
-      alert("Final can only be (un)verified when the order is READY and the slip is uploaded.");
+      const msg = isPickup
+        ? "Final can be verified only when the order is READY."
+        : "Final can only be (un)verified when the order is READY and the slip is uploaded.";
+      alert(msg);
       return;
     }
     try {
@@ -137,7 +146,8 @@ export default function OMOrderDetail() {
 
         <Card title="Payments">
           <Section title="Advance">
-            <Row k="Amount"   v={`Rs. ${adv.amount ?? 0}`} />
+            {/* Always show expected advance amount */}
+            <Row k="Amount"   v={`Rs. ${expectedAdvance}`} />
             <Row k="Verified" v={adv.verified ? "Yes" : "No"} />
             {adv.receiptUrl && (
               <a className="text-indigo-600 hover:underline" href={`${API_BASE}${adv.receiptUrl}`} target="_blank" rel="noreferrer">
@@ -167,21 +177,32 @@ export default function OMOrderDetail() {
           <div className="h-px my-3 bg-gray-200" />
 
           <Section title="Final">
-            <Row k="Amount"   v={`Rs. ${fin.amount ?? 0}`} />
+            {/* Always show expected final = total - advance */}
+            <Row k="Amount"   v={`Rs. ${expectedFinal}`} />
             <Row k="Verified" v={fin.verified ? "Yes" : "No"} />
             {fin.receiptUrl ? (
               <a className="text-indigo-600 hover:underline" href={`${API_BASE}${fin.receiptUrl}`} target="_blank" rel="noreferrer">
                 View receipt
               </a>
             ) : (
-              <div className="text-sm text-gray-600">Awaiting customer upload</div>
+              <div className="text-sm text-gray-600">
+                {isPickup
+                  ? "Cash on pickup — receipt not required for verification."
+                  : "Awaiting customer upload"}
+              </div>
             )}
             <div className="mt-2">
               <button
                 className={`px-3 py-1 rounded mr-2 ${canVerifyFinal ? "bg-emerald-600 text-white" : "bg-gray-200 text-gray-500 cursor-not-allowed"}`}
                 disabled={!canVerifyFinal}
                 onClick={() => onVerify("final", true)}
-                title={canVerifyFinal ? "" : "Enabled when READY and slip uploaded"}
+                title={
+                  canVerifyFinal
+                    ? ""
+                    : isPickup
+                      ? "Enabled when order is READY."
+                      : "Enabled when READY and slip uploaded"
+                }
               >
                 Mark Verified
               </button>
@@ -189,7 +210,13 @@ export default function OMOrderDetail() {
                 className={`px-3 py-1 rounded ${canVerifyFinal ? "bg-gray-300" : "bg-gray-200 text-gray-500 cursor-not-allowed"}`}
                 disabled={!canVerifyFinal}
                 onClick={() => onVerify("final", false)}
-                title={canVerifyFinal ? "" : "Enabled when READY and slip uploaded"}
+                title={
+                  canVerifyFinal
+                    ? ""
+                    : isPickup
+                      ? "Enabled when order is READY."
+                      : "Enabled when READY and slip uploaded"
+                }
               >
                 Unverify
               </button>
@@ -206,7 +233,7 @@ export default function OMOrderDetail() {
               className={`w-full border rounded p-2 ${lockProgressUI ? "bg-gray-100 text-gray-500 cursor-not-allowed" : ""}`}
               value={nextStatus}
               onChange={(e) => setNextStatus(e.target.value)}
-              disabled={lockProgressUI}  // ← freeze dropdown when locked
+              disabled={lockProgressUI}
               title={
                 lockProgressUI
                   ? "Changes are locked while in confirmed/designing/printing/completed."
