@@ -8,8 +8,8 @@ const Quotation = require("../Model/Quotation"); // (not used directly but OK)
 const { createAndSend } = require("../services/notificationService");
 
 // === NEW: models for the usage flow ===
-const TaskUsage   = require("../Model/TaskUsage");      // <-- ensure path
-const RawMaterial = require("../Model/RawMaterial");    // <-- you already have this model
+const TaskUsage   = require("../Model/TaskUsage");      // ensure path exists
+const RawMaterial = require("../Model/RawMaterial");
 
 const ACTIVE = new Set(["assigned", "in_progress", "blocked"]);
 const ROLE_BY_PHASE = { designing: "designer", printing: "worker", delivery: "delivery" };
@@ -113,7 +113,7 @@ function titleForStatus(to) {
 /* ============================== Controllers ============================== */
 
 // ---------- assignees picker (role-filtered) ----------
-exports.assignees = async (req, res) => {
+async function assigneesHandler(req, res) {
   try {
     const { type } = req.query; // designing | printing | delivery
     if (!type) return res.status(400).json({ message: "type is required" });
@@ -138,7 +138,10 @@ exports.assignees = async (req, res) => {
   } catch (e) {
     res.status(500).json({ message: e.message });
   }
-};
+}
+exports.assignees = assigneesHandler;
+// alias for code that expects this name
+exports.listAssigneesByType = assigneesHandler;
 
 // ---------- list by order ----------
 exports.listByOrder = async (req, res) => {
@@ -198,14 +201,12 @@ exports.createForOrder = async (req, res) => {
     }
 
     if (type === "delivery") {
-
       const mode = (order.deliveryMode || order.delivery_mode || "").toLowerCase();
       const okStatus = String(order.status || "").toLowerCase() === "completed";
       const okMode   = mode === "delivery";
       if (!okStatus || !okMode) {
         return res.status(400).json({ message: "Delivery can only be assigned when the order is COMPLETED and delivery mode is 'delivery'." });
       }
-
       const existsDelivery = await Task.findOne({ orderId, type: "delivery" }).lean();
       if (existsDelivery) {
         return res.status(409).json({ message: "Delivery task already exists for this order." });
@@ -216,7 +217,6 @@ exports.createForOrder = async (req, res) => {
     const due = new Date(dueDate);
     due.setHours(0, 0, 0, 0);
     const today = startOfToday();
-
     if (due < today) return res.status(400).json({ message: "Due date cannot be in the past." });
 
     if (type === "designing" || type === "printing") {
@@ -273,7 +273,7 @@ exports.createForOrder = async (req, res) => {
 // ---------- update (keeps counters consistent) ----------
 exports.update = async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = req.params.id || req.params.taskId;
     const before = await Task.findById(id).lean();
     if (!before) return res.status(404).json({ message: "Task not found" });
 
@@ -406,7 +406,7 @@ exports.update = async (req, res) => {
 // ---------- delete ----------
 exports.remove = async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = req.params.id || req.params.taskId;
     const before = await Task.findById(id).lean();
     if (!before) return res.status(404).json({ message: "Task not found" });
 
@@ -482,7 +482,7 @@ exports.listForMe = async (req, res) => {
 // GET /api/tasks/:id/usage  (worker can view what they submitted)
 exports.getUsage = async (req, res) => {
   try {
-    const taskId = req.params.id;
+    const taskId = req.params.id || req.params.taskId;
     let u = await TaskUsage.findOne({ task: taskId })
       .populate("items.material", "materialId name uom")
       .populate("submittedBy", "usermail")
@@ -496,13 +496,9 @@ exports.getUsage = async (req, res) => {
 };
 
 // POST /api/tasks/:id/usage  (worker submit or edit)
-// Rules:
-//  - Task must be DONE
-//  - If an existing record is APPROVED -> reject edits
-//  - Otherwise upsert items & note, status => 'pending'
 exports.submitUsage = async (req, res) => {
   try {
-    const { id: taskId } = req.params;
+    const taskId = req.params.id || req.params.taskId;
     const { items = [], note = "" } = req.body || {};
 
     if (!Array.isArray(items) || items.length === 0) {
@@ -581,6 +577,10 @@ exports.usageInbox = async (req, res) => {
       .lean();
 
     res.json({ data: rows });
+  } catch (e) {
+    res.status(500).json({ message: e.message });
+  }
+};
 
 // ---------- get one (for deep-link from bell) ----------
 exports.getOne = async (req, res) => {
@@ -599,16 +599,13 @@ exports.getOne = async (req, res) => {
 
     if (!row) return res.status(404).json({ message: "Task not found" });
     res.json({ data: row });
-
   } catch (e) {
     res.status(500).json({ message: e.message });
   }
 };
 
-
 // PUT /api/tasks/usage/:usageId/verify  (inventory manager)
 // body: { approve: boolean, note?: string }
-// - On approve: deduct stock (sum per material) in a transaction
 exports.verifyUsage = async (req, res) => {
   const session = await RawMaterial.startSession();
   session.startTransaction();

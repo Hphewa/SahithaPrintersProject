@@ -1,3 +1,4 @@
+// frontend/src/pages/worker/TaskUsageModal.jsx
 import { useEffect, useMemo, useState } from "react";
 import {
   listRawMaterials,
@@ -20,9 +21,9 @@ export default function TaskUsageModal({ open, task, onClose, onSaved }) {
     (async () => {
       setLoading(true);
       try {
-        // load materials for dropdown
+        // ✅ load materials for dropdown (this already returns an array)
         const mres = await listRawMaterials();
-        const list = mres?.data || [];
+        const list = Array.isArray(mres) ? mres : (mres?.data || []);
         setMaterials(list);
 
         // load existing usage (if any)
@@ -52,8 +53,12 @@ export default function TaskUsageModal({ open, task, onClose, onSaved }) {
   function setItem(i, patch) {
     setItems((arr) => arr.map((row, idx) => (idx === i ? { ...row, ...patch } : row)));
   }
-  function addRow() { setItems((arr) => [...arr, { material: "", qty: "" }]); }
-  function removeRow(i) { setItems((arr) => arr.filter((_, idx) => idx !== i)); }
+  function addRow() {
+    setItems((arr) => [...arr, { material: "", qty: "" }]);
+  }
+  function removeRow(i) {
+    setItems((arr) => arr.filter((_, idx) => idx !== i));
+  }
 
   const cleanItems = useMemo(
     () => items.filter((r) => r.material && Number(r.qty) > 0),
@@ -63,7 +68,7 @@ export default function TaskUsageModal({ open, task, onClose, onSaved }) {
   async function onSubmit(e) {
     e.preventDefault();
     if (!task?._id) return;
-    if (!cleanItems.length) return alert("Add at least one material with a quantity.");
+    if (!cleanItems.length) return alert("Add at least one material with a quantity > 0.");
 
     try {
       setSaving(true);
@@ -71,7 +76,7 @@ export default function TaskUsageModal({ open, task, onClose, onSaved }) {
         items: cleanItems.map((r) => ({ material: r.material, qty: Number(r.qty) })),
         note,
       });
-      if (onSaved) onSaved();
+      onSaved && onSaved();
       onClose();
     } catch (e) {
       alert(e?.response?.data?.message || e.message);
@@ -89,7 +94,9 @@ export default function TaskUsageModal({ open, task, onClose, onSaved }) {
       <form className="bg-white rounded-lg w-full max-w-2xl p-4" onSubmit={onSubmit}>
         <div className="flex items-center justify-between mb-2">
           <h3 className="text-lg font-semibold">{title}</h3>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>Close</button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
+            Close
+          </button>
         </div>
 
         {loading ? (
@@ -98,14 +105,24 @@ export default function TaskUsageModal({ open, task, onClose, onSaved }) {
           <>
             <div className="text-xs text-gray-600 mb-3">
               Status:{" "}
-              <span className={`badge ${
-                status === "approved" ? "badge-success" :
-                status === "rejected" ? "badge-warning" :
-                status === "pending"  ? "badge-info" : "badge-ghost"
-              }`}>
+              <span
+                className={`badge ${
+                  status === "approved"
+                    ? "badge-success"
+                    : status === "rejected"
+                    ? "badge-warning"
+                    : status === "pending"
+                    ? "badge-info"
+                    : "badge-ghost"
+                }`}
+              >
                 {status || "draft"}
               </span>
-              {locked && <span className="ml-2 text-red-600">Approved by inventory – edits are locked.</span>}
+              {locked && (
+                <span className="ml-2 text-red-600">
+                  Approved by inventory – edits are locked.
+                </span>
+              )}
               {!locked && status === "pending" && (
                 <span className="ml-2">You can update until it is approved.</span>
               )}
@@ -142,7 +159,11 @@ export default function TaskUsageModal({ open, task, onClose, onSaved }) {
                   </div>
                   <div className="col-span-1 text-right">
                     {!locked && (
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => removeRow(idx)}>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => removeRow(idx)}
+                      >
                         ✕
                       </button>
                     )}
@@ -153,7 +174,9 @@ export default function TaskUsageModal({ open, task, onClose, onSaved }) {
 
             {!locked && (
               <div className="mt-2">
-                <button type="button" className="btn btn-sm" onClick={addRow}>+ Add item</button>
+                <button type="button" className="btn btn-sm" onClick={addRow}>
+                  + Add item
+                </button>
               </div>
             )}
 
@@ -170,7 +193,9 @@ export default function TaskUsageModal({ open, task, onClose, onSaved }) {
             </div>
 
             <div className="mt-4 flex justify-end gap-2">
-              <button type="button" className="btn" onClick={onClose}>Cancel</button>
+              <button type="button" className="btn" onClick={onClose}>
+                Cancel
+              </button>
               <button className="btn btn-primary" disabled={saving || locked}>
                 {saving ? "Saving…" : "Save usage"}
               </button>

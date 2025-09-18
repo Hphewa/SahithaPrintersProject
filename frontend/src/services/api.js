@@ -715,6 +715,7 @@ export async function snoozeAlert(id, minutes = 60) {
 }
 export async function resolveAlert(id) {
   return fetchJSON(`/api/stock-alerts/${id}/resolve`, { method: "POST" });
+}
 
 // ---- Notifications REST ----
 export async function listNotifications({ unread = false, page = 1, limit = 20 } = {}) {
