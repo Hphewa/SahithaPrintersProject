@@ -1,4 +1,3 @@
-// frontend/src/pages/customer/quotations/QuotationDetail.jsx
 import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { fetchQuotation, API_BASE } from "../../../services/api";
@@ -23,6 +22,15 @@ export default function QuotationDetail() {
     })();
   }, [id]);
 
+  const fmtMoney = (n) =>
+    typeof n === "number" ? `Rs. ${n.toLocaleString("en-LK")}` : "—";
+
+  // Only show price when accepted
+  const finalPriceDisplay =
+    q?.status === "accepted" && typeof q?.finalPrice === "number"
+      ? fmtMoney(q.finalPrice)
+      : "—";
+
   if (loading) return <div className="p-6">Loading…</div>;
   if (!q) return <div className="p-6">Not found</div>;
 
@@ -43,13 +51,23 @@ export default function QuotationDetail() {
           <Item label="Quantity" value={q.quantity} />
           <Item label="Color Mode" value={q.colorMode} />
           <Item label="Sides" value={q.sides} />
-          <Item label="Need Date" value={q.needDate ? new Date(q.needDate).toLocaleDateString() : "—"} />
+          <Item
+            label="Need Date"
+            value={q.needDate ? new Date(q.needDate).toLocaleDateString() : "—"}
+          />
           <Item label="Status" value={q.status} />
-          <Item label="Final Price" value={q.finalPrice != null ? `Rs. ${q.finalPrice}` : "—"} />
+          <Item label="Final Price" value={finalPriceDisplay} />
         </Card>
 
         <Card title="Options">
-          <Item label="Paper" value={q.paperTypeId ? `${q.paperTypeId.paperType} (Rs. ${q.paperTypeId.paperPrice})` : "—"} />
+          <Item
+            label="Paper"
+            value={
+              q.paperTypeId
+                ? `${q.paperTypeId.paperType} (Rs. ${q.paperTypeId.paperPrice})`
+                : "—"
+            }
+          />
           <Item label="Size" value={q.sizeId?.size || "—"} />
         </Card>
 
@@ -64,7 +82,8 @@ export default function QuotationDetail() {
             <a
               className="text-indigo-600 hover:underline"
               href={`${API_BASE}${q.designFileUrl}`}
-              target="_blank" rel="noreferrer"
+              target="_blank"
+              rel="noreferrer"
             >
               Download / View
             </a>

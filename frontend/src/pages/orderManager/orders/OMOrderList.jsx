@@ -1,7 +1,6 @@
-// frontend/src/pages/orderManager/orders/OMOrderList.jsx
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { listOrders } from "../../../services/api";
+import { listOrders, deleteOrder } from "../../../services/api";
 
 const ALL = ["submitted","confirmed","designing","printing","ready","completed","cancelled"];
 
@@ -10,17 +9,33 @@ export default function OMOrderList() {
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState("");
 
+  async function load() {
+    setLoading(true);
+    try {
+      const data = await listOrders({ page: 1, limit: 100, status });
+      setRows(data);
+    } finally {
+      setLoading(false);
+    }
+  }
+
   useEffect(() => {
-    (async () => {
-      setLoading(true);
-      try {
-        const data = await listOrders({ page: 1, limit: 100, status });
-        setRows(data);
-      } finally {
-        setLoading(false);
-      }
-    })();
+    load();
   }, [status]); // only depends on status
+
+  async function handleDelete(orderId, orderNo) {
+    const ok = window.confirm(
+      `Remove order ${orderNo || ""}? This cannot be undone.`
+    );
+    if (!ok) return;
+    try {
+      await deleteOrder(orderId);
+      setRows((prev) => prev.filter((o) => o._id !== orderId));
+    } catch (e) {
+      console.error(e);
+      alert("Failed to delete order.");
+    }
+  }
 
   return (
     <div className="p-6">
@@ -58,7 +73,8 @@ export default function OMOrderList() {
                 <th className="p-3">Total</th>
                 <th className="p-3">Status</th>
                 <th className="p-3">Created</th>
-                <th className="p-3"></th>
+                <th className="p-3">Open</th>
+                <th className="p-3">Remove order</th>
               </tr>
             </thead>
             <tbody>
@@ -81,6 +97,14 @@ export default function OMOrderList() {
                     >
                       Open
                     </Link>
+                  </td>
+                  <td className="p-3">
+                    <button
+                      onClick={() => handleDelete(o._id, o.orderNo)}
+                      className="px-3 py-1 rounded bg-red-600 text-white hover:bg-red-700"
+                    >
+                      Delete
+                    </button>
                   </td>
                 </tr>
               ))}

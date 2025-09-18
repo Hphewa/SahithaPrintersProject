@@ -370,10 +370,14 @@ export async function verifyOrderPayment(id, { kind, verified }) {
   });
   return data.data || data;
 }
+
+/** ⬇️ NEW: Customer cancels (deletes) an order while SUBMITTED */
 export async function deleteOrder(id) {
   const { data } = await api.delete(`/api/orders/${id}`);
-  return data;
+  return data; // { message: "Deleted", deleted: 1 }
 }
+
+
 
 /* =========================
  * Owner + Tasks
