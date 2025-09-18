@@ -547,3 +547,11 @@ export async function fetchInventoryMonthly(month /* "YYYY-MM" */) {
   // backend returns { ok: true, data: {...} }
   return data;
 }
+export async function fetchPaperBoardOptions() {
+  const res = await fetch(`${API_BASE}/api/rawmaterials/paper-board/list`, {
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(`Failed to load paper/board options`);
+  const json = await res.json();
+  return json?.data ?? [];
+}

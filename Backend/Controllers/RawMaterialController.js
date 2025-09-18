@@ -158,6 +158,29 @@ const deleteRawMaterial = async (req, res) => {
     return res.status(500).json({ ok: false, message: "Delete failed", error: err.message });
   }
 };
+const listPaperBoardNames = async (_req, res) => {
+  try {
+    const mats = await RawMaterial
+      .find({ category: { $in: ["Paper", "Board"] } })
+      .select("_id name brand uom category")
+      .sort({ name: 1, brand: 1 });
+
+    const data = mats.map(m => ({
+      id: String(m._id),
+      name: m.name,                 // canonical text for saving into ProductPaper.paperType
+      brand: m.brand || "",
+      uom: m.uom || "",
+      category: m.category,
+      // nice label for UI pickers (e.g. "Art Card 350gsm — NineHeart (Sheets)")
+      label: [m.name, m.brand ? `— ${m.brand}` : "", m.uom ? `(${m.uom})` : ""].filter(Boolean).join(" ")
+    }));
+
+    return res.json({ ok: true, data });
+  } catch (err) {
+    console.error("listPaperBoardNames error:", err);
+    return res.status(500).json({ ok: false, message: "Failed to load paper/board options", error: err.message });
+  }
+};
 
 module.exports = {
   createRawMaterial,
@@ -165,4 +188,5 @@ module.exports = {
   getRawMaterial,
   updateRawMaterial,
   deleteRawMaterial,
+  listPaperBoardNames,
 };

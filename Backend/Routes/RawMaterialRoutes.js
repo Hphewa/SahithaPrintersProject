@@ -12,5 +12,6 @@ router.get("/",  auth, RawMaterialController.listRawMaterials);
 router.get("/:id", auth, RawMaterialController.getRawMaterial);
 router.put("/:id", auth, RawMaterialController.updateRawMaterial);
 router.delete("/:id", auth, RawMaterialController.deleteRawMaterial);
+router.get("/paper-board/list", RawMaterialController.listPaperBoardNames);
 
 module.exports = router;

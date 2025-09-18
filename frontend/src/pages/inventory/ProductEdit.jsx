@@ -1,6 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { useNavigate, useParams, Link } from "react-router-dom";
-import { getProduct, updateProduct, deleteProduct, uploadProductImage } from "../../services/api";
+import { getProduct, updateProduct, deleteProduct, uploadProductImage, API_BASE, fetchPaperBoardOptions } from "../../services/api";
+
+function toAbs(url) {
+  if (!url) return url;
+  if (/^https?:\/\//i.test(url)) return url;
+  return `${API_BASE}${url.startsWith("/") ? url : `/${url}`}`;
+}
 
 export default function ProductEdit() {
   const { id } = useParams();
@@ -12,7 +18,14 @@ export default function ProductEdit() {
   const [sizes, setSizes] = useState([]);
   const [images, setImages] = useState([]);
 
-  // local form state for base fields
+  // ✅ NEW: raw material catalog (Paper & Board)
+  const [catalog, setCatalog] = useState([]);
+  const labelByName = useMemo(() => {
+    const m = new Map();
+    for (const it of catalog) m.set(it.name, it.label);
+    return m;
+  }, [catalog]);
+
   const [form, setForm] = useState({
     productName: "",
     artworkCost: 0,
@@ -20,13 +33,18 @@ export default function ProductEdit() {
     plateCost: 0,
     additionalCost: 0,
     qty: 1,
+    startByQuantity: 0,
     description: ""
   });
 
   const load = async () => {
     try {
       setLoading(true);
-      const res = await getProduct(id);
+      const [res, cat] = await Promise.all([
+        getProduct(id),
+        fetchPaperBoardOptions().catch(() => []),
+      ]);
+      setCatalog(cat || []);
       setProduct(res.product);
       setForm({
         productName: res.product.productName || "",
@@ -35,11 +53,12 @@ export default function ProductEdit() {
         plateCost: res.product.plateCost ?? 0,
         additionalCost: res.product.additionalCost ?? 0,
         qty: res.product.qty ?? 1,
+        startByQuantity: res.product.startByQuantity ?? 0,
         description: res.product.description || ""
       });
       setPapers(res.papers || []);
       setSizes(res.sizes?.map(s => s.size) || []);
-      setImages(res.images || []);
+      setImages((res.images || []).map(im => ({ ...im, url: toAbs(im.url) })));
       setErr("");
     } catch (e) {
       setErr(e.message || "Failed to load");
@@ -52,22 +71,22 @@ export default function ProductEdit() {
 
   const onChange = (e) => {
     const { name, value } = e.target;
-    setForm(p => ({ ...p, [name]: name === "productName" || name === "description" ? value : Number(value) }));
+    const asNum = ["artworkCost","machineCost","plateCost","additionalCost","qty","startByQuantity"].includes(name);
+    setForm(p => ({ ...p, [name]: asNum ? Number(value) : value }));
   };
 
   const save = async () => {
     try {
       await updateProduct(id, {
         ...form,
-        // send replacement arrays (backend replaces when present)
         paperOptions: papers.map(p => ({ paperType: p.paperType, paperPrice: Number(p.paperPrice) })),
-        sizes: sizes,
-        images: images.map(im => ({ url: im.url, alt: im.alt || "" })), // keep existing
+        sizes,
+        images: images.map(im => ({ url: im.url, alt: im.alt || "" })),
       });
       alert("Saved");
       load();
     } catch (e) {
-      alert(e.message || "Failed to save");
+      alert(e?.response?.data?.message || e.message || "Failed to save");
     }
   };
 
@@ -77,7 +96,7 @@ export default function ProductEdit() {
       await deleteProduct(id);
       nav("/inventory/products");
     } catch (e) {
-      alert(e.message || "Failed to delete");
+      alert(e?.response?.data?.message || e.message || "Failed to delete");
     }
   };
 
@@ -94,7 +113,7 @@ export default function ProductEdit() {
       await uploadProductImage(id, file, alt);
       await load();
     } catch (e) {
-      alert(e.message || "Image upload failed");
+      alert(e?.response?.data?.message || e.message || "Image upload failed");
     }
   };
 
@@ -116,7 +135,7 @@ export default function ProductEdit() {
         </div>
       </div>
 
-      {/* base fields */}
+      {/* base fields (unchanged) */}
       <div className="grid md:grid-cols-2 gap-4 bg-white rounded-2xl p-4 shadow mb-6">
         <label className="flex flex-col gap-1">
           <span className="text-sm">Product Name</span>
@@ -142,22 +161,44 @@ export default function ProductEdit() {
           <span className="text-sm">Additional Cost</span>
           <input className="input" type="number" name="additionalCost" value={form.additionalCost} onChange={onChange} min={0} />
         </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-sm">Start By Quantity</span>
+          <input className="input" type="number" name="startByQuantity" value={form.startByQuantity} onChange={onChange} min={0} />
+        </label>
         <label className="md:col-span-2 flex flex-col gap-1">
           <span className="text-sm">Description</span>
           <textarea className="input min-h-[90px]" name="description" value={form.description} onChange={onChange} />
         </label>
       </div>
 
-      {/* papers */}
+      {/* ✅ papers with suggestions */}
       <div className="bg-white rounded-2xl p-4 shadow mb-6">
         <div className="flex items-center justify-between mb-3">
           <h2 className="font-semibold">Paper Options</h2>
           <button className="btn btn-sm" onClick={addPaper}>+ Add</button>
         </div>
+
+        <datalist id="paperBoardList">
+          {catalog.map(opt => (
+            <option key={opt.id} value={opt.name}>{opt.label}</option>
+          ))}
+        </datalist>
+
         <div className="grid gap-3">
           {papers.map((p, i) => (
             <div key={i} className="grid grid-cols-[1fr_140px_auto] gap-2">
-              <input className="input" placeholder="Type (eg. Art Card 200gsm)" value={p.paperType} onChange={e => updPaper(i, "paperType", e.target.value)} />
+              <div className="flex flex-col">
+                <input
+                  className="input"
+                  placeholder="Type (pick from suggestions)"
+                  list="paperBoardList"
+                  value={p.paperType}
+                  onChange={e => updPaper(i, "paperType", e.target.value)}
+                />
+                {p.paperType && labelByName.get(p.paperType) && (
+                  <span className="text-xs opacity-70 mt-1">{labelByName.get(p.paperType)}</span>
+                )}
+              </div>
               <input className="input" type="number" placeholder="Price" value={p.paperPrice} onChange={e => updPaper(i, "paperPrice", e.target.value)} />
               <button className="btn btn-danger" onClick={() => rmPaper(i)}>Remove</button>
             </div>
@@ -186,19 +227,15 @@ export default function ProductEdit() {
       {/* images */}
       <div className="bg-white rounded-2xl p-4 shadow">
         <h2 className="font-semibold mb-3">Images</h2>
-
-        {/* list */}
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 mb-4">
           {images.map(img => (
-            <div key={img._id} className="rounded-xl overflow-hidden border">
-              <img src={img.url} alt={img.alt || ""} className="w-full h-32 object-cover" />
+            <div key={img._id || img.url} className="rounded-xl overflow-hidden border">
+              <img src={toAbs(img.url)} alt={img.alt || ""} className="w-full h-32 object-cover" onError={(e) => { e.currentTarget.style.display = "none"; }} />
               <div className="p-2 text-xs">{img.alt || <span className="opacity-50">No alt</span>}</div>
             </div>
           ))}
           {!images.length && <div className="text-sm opacity-60">No images uploaded</div>}
         </div>
-
-        {/* upload */}
         <UploadBox onUpload={doUpload} />
         <p className="text-xs opacity-70 mt-2">Accepted: png, jpg, jpeg, webp, gif (≤ 2MB). Served from <code>/uploads/products/…</code></p>
       </div>
@@ -206,7 +243,6 @@ export default function ProductEdit() {
   );
 }
 
-// small helper
 function UploadBox({ onUpload }) {
   const [file, setFile] = useState(null);
   const [alt, setAlt] = useState("");
@@ -222,18 +258,8 @@ function UploadBox({ onUpload }) {
 
   return (
     <form onSubmit={submit} className="flex flex-wrap items-center gap-2">
-      <input
-        type="file"
-        accept="image/*"
-        onChange={e => setFile(e.target.files?.[0] || null)}
-        className="file:mr-3 file:btn"
-      />
-      <input
-        className="input"
-        placeholder="Alt text (optional)"
-        value={alt}
-        onChange={e => setAlt(e.target.value)}
-      />
+      <input type="file" accept="image/*" onChange={e => setFile(e.target.files?.[0] || null)} className="file:mr-3 file:btn" />
+      <input className="input" placeholder="Alt text (optional)" value={alt} onChange={e => setAlt(e.target.value)} />
       <button className="btn btn-primary" type="submit" disabled={!file}>Upload</button>
     </form>
   );
