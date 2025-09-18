@@ -1,5 +1,4 @@
 // Backend/app.js
-require("dotenv").config();
 
 const express = require("express");
 const mongoose = require("mongoose");
@@ -10,7 +9,7 @@ const { Server } = require("socket.io");
 const cron = require("node-cron");
 
 /* ---------------- CONFIG ---------------- */
-const PORT = process.env.PORT || 5000;
+const PORT =  5000;
 
 // If you keep these hardcoded creds, leave as-is:
 const DB_USERNAME = "hphewa2";
