@@ -1,7 +1,6 @@
-// frontend/src/pages/orderManager/orders/OMOrderList.jsx
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { listOrders } from "../../../services/api";
+import { listOrders, deleteOrder } from "../../../services/api";
 
 const ALL = ["submitted","confirmed","designing","printing","ready","completed","cancelled"];
 
@@ -21,6 +20,19 @@ export default function OMOrderList() {
       }
     })();
   }, [status]); // only depends on status
+
+  async function handleRemove(o) {
+    const ok = window.confirm("Are you sure you want to delete this order?");
+    if (!ok) return;
+
+    try {
+      await deleteOrder(o._id);
+      setRows((prev) => prev.filter((x) => x._id !== o._id));
+    } catch (e) {
+      console.error(e);
+      alert("Failed to delete order. Please try again.");
+    }
+  }
 
   return (
     <div className="p-6">
@@ -58,6 +70,7 @@ export default function OMOrderList() {
                 <th className="p-3">Total</th>
                 <th className="p-3">Status</th>
                 <th className="p-3">Created</th>
+                <th className="p-3">Remove order</th> {/* NEW column */}
                 <th className="p-3"></th>
               </tr>
             </thead>
@@ -74,6 +87,18 @@ export default function OMOrderList() {
                   <td className="p-3">
                     {o.createdAt ? new Date(o.createdAt).toLocaleDateString() : "—"}
                   </td>
+
+                  {/* NEW: always-enabled delete */}
+                  <td className="p-3">
+                    <button
+                      onClick={() => handleRemove(o)}
+                      className="px-3 py-1 rounded bg-red-600 text-white hover:bg-red-700"
+                      title="Delete this order"
+                    >
+                      Delete
+                    </button>
+                  </td>
+
                   <td className="p-3">
                     <Link
                       className="text-indigo-600 hover:underline"
