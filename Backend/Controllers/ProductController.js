@@ -4,6 +4,14 @@ const ProductPaper = require("../Model/ProductPaper");
 const ProductSize  = require("../Model/ProductSize");
 const ProductImage = require("../Model/ProductImage");
 
+/** Build absolute URL for any stored path like /uploads/products/xx.jpg */
+function absUrl(req, raw) {
+  if (!raw) return raw;
+  if (/^https?:\/\//i.test(raw)) return raw;
+  const base = `${req.protocol}://${req.get("host")}`;
+  return `${base}${raw.startsWith("/") ? raw : `/${raw}`}`;
+}
+
 /**
  * ADMIN: Create product with child collections
  */
@@ -13,10 +21,10 @@ exports.createProduct = async (req, res) => {
   try {
     const {
       productName, artworkCost, machineCost, plateCost, additionalCost = 0,
-      qty, startByQuantity, description = "",
+      qty, startByQuantity = 0, description = "",
       paperOptions = [],   // [{paperType, paperPrice}]
       sizes = [],          // ["3.5x2 in", ...]
-      images = []          // [{url, alt?}]
+      images = []          // [{url, alt?}]  (optional: for server-side seeding)
     } = req.body;
 
     const product = await Product.create([{
@@ -69,14 +77,21 @@ exports.getProduct = async (req, res) => {
     const product = await Product.findById(productId);
     if (!product) return res.status(404).json({ message: "Not found" });
 
-    const [papers, sizes, images] = await Promise.all([
+    const [papers, sizes, imagesRaw] = await Promise.all([
       ProductPaper.find({ product: productId }),
       ProductSize.find({ product: productId }),
       ProductImage.find({ product: productId })
     ]);
 
+    // ✅ ensure absolute URLs
+    const images = imagesRaw.map(im => ({
+      ...im.toObject(),
+      url: absUrl(req, im.url),
+    }));
+
     res.json({ product, papers, sizes, images });
   } catch (err) {
+    console.error(err);
     res.status(400).json({ message: err.message });
   }
 };
@@ -90,7 +105,7 @@ exports.getAllProducts = async (req, res) => {
     const limit = parseInt(req.query.limit || "20", 10);
     const skip  = (page - 1) * limit;
 
-    const [items, total] = await Promise.all([
+    const [itemsRaw, total] = await Promise.all([
       Product.aggregate([
         { $sort: { createdAt: -1 } },
         { $skip: skip },
@@ -102,8 +117,18 @@ exports.getAllProducts = async (req, res) => {
       Product.countDocuments()
     ]);
 
+    // ✅ make image URLs absolute
+    const items = itemsRaw.map(row => ({
+      ...row,
+      images: (row.images || []).map(im => ({
+        ...im,
+        url: absUrl(req, im.url),
+      }))
+    }));
+
     res.json({ page, limit, total, pages: Math.ceil(total / limit), items });
   } catch (err) {
+    console.error(err);
     res.status(500).json({ message: err.message });
   }
 };
@@ -117,7 +142,6 @@ exports.updateProduct = async (req, res) => {
   try {
     const productId = req.params.id;
 
-    // Ensure product exists
     const product = await Product.findById(productId).session(session);
     if (!product) {
       await session.abortTransaction();
@@ -125,16 +149,12 @@ exports.updateProduct = async (req, res) => {
       return res.status(404).json({ message: "Not found" });
     }
 
-    // Extract possible updates (all optional)
     const {
       productName, artworkCost, machineCost, plateCost, additionalCost,
       qty, startByQuantity, description,
-      paperOptions, // optional array to REPLACE existing papers; send [] to clear; omit to keep
-      sizes,        // optional array to REPLACE existing sizes;  send [] to clear; omit to keep
-      images        // optional array to REPLACE existing images; send [] to clear; omit to keep
+      paperOptions, sizes, images
     } = req.body;
 
-    // Base field updates (only provided keys)
     const baseUpdates = {};
     if (productName !== undefined)     baseUpdates.productName     = productName;
     if (artworkCost !== undefined)     baseUpdates.artworkCost     = artworkCost;
@@ -149,7 +169,6 @@ exports.updateProduct = async (req, res) => {
       await Product.updateOne({ _id: productId }, { $set: baseUpdates }, { session });
     }
 
-    // helper to replace child documents atomically
     const replaceChildren = async ({ Model, query, docs }) => {
       await Model.deleteMany(query).session(session);
       if (docs.length) await Model.insertMany(docs, { session });
@@ -170,13 +189,16 @@ exports.updateProduct = async (req, res) => {
     }
 
     if (images !== undefined) {
-      const docs = (images || []).map(img => ({ product: productId, url: img.url, alt: img.alt || "" }));
+      const docs = (images || []).map(img => ({
+        product: productId,
+        url: img.url,        // assume already stored path; uploads endpoint sets it
+        alt: img.alt || ""
+      }));
       await replaceChildren({ Model: ProductImage, query: { product: productId }, docs });
     }
 
     await session.commitTransaction();
     session.endSession();
-
     res.json({ message: "Product updated" });
   } catch (err) {
     await session.abortTransaction();
@@ -235,25 +257,23 @@ exports.deleteProduct = async (req, res) => {
 /**
  * CUSTOMER: list minimal product data for cards
  * Returns: [{ _id, productName, description, imageUrl }]
- * NOTE: intentionally NOT returning cost fields.
  */
 exports.listForCustomer = async (req, res) => {
   try {
     const products = await Product.find({})
-      .select("productName description") // safe projection
+      .select("productName description")
       .sort({ createdAt: -1 });
 
     const productIds = products.map(p => p._id);
     const images = await ProductImage
       .find({ product: { $in: productIds } })
       .select("product url")
-      .sort({ createdAt: 1 }); // first uploaded will be treated as primary
+      .sort({ createdAt: 1 });
 
-    // choose the first image per product
     const firstImageByProduct = {};
     for (const img of images) {
       const key = String(img.product);
-      if (!firstImageByProduct[key]) firstImageByProduct[key] = img.url;
+      if (!firstImageByProduct[key]) firstImageByProduct[key] = absUrl(req, img.url);
     }
 
     const rows = products.map(p => ({
@@ -272,6 +292,7 @@ exports.listForCustomer = async (req, res) => {
 
 /**
  * CUSTOMER: get minimal product detail (plus image list if you want to show a gallery)
+ * Returns: { data: { _id, productName, description, images: [{url,alt}] } }
  */
 exports.getOneForCustomer = async (req, res) => {
   try {
@@ -279,7 +300,8 @@ exports.getOneForCustomer = async (req, res) => {
     const product = await Product.findById(id).select("productName description");
     if (!product) return res.status(404).json({ message: "Not found" });
 
-    const images = await ProductImage.find({ product: id }).select("url alt").sort({ createdAt: 1 });
+    const imagesRaw = await ProductImage.find({ product: id }).select("url alt").sort({ createdAt: 1 });
+    const images = imagesRaw.map(im => ({ url: absUrl(req, im.url), alt: im.alt || "" }));
 
     res.json({
       data: {

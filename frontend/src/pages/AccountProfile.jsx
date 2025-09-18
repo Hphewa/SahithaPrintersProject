@@ -1,15 +1,23 @@
-// frontend/src/pages/AccountProfile.jsx
-import { useEffect, useState } from "react";
-import api from "../services/api";
+// src/pages/AccountProfile.jsx
+import { useEffect, useMemo, useState } from "react";
+import api, { API_BASE } from "../services/api";
 import { useAuth } from "../context/AuthContext";
 import { Link } from "react-router-dom";
-import { listMySupplierMaterials } from "../services/api"; // SUPPLIER additions
 
-// Keep this in sync with backend RawMaterial.CATEGORY
-const MATERIAL_CATEGORIES = ["Paper", "Board", "Ink", "Finishing Materials", "Other"]; // SUPPLIER additions
+// supplier helpers
+import {
+  fetchMySupplierProfile,
+  updateMySupplierProfile,
+  listRawMaterials,
+  listMySupplierMaterials,
+  createSupplierMaterialLink,
+  updateSupplierMaterialLink,
+  deleteSupplierMaterialLink,
+} from "../services/api";
 
 export default function AccountProfile() {
   const { user, login } = useAuth();
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
@@ -18,18 +26,32 @@ export default function AccountProfile() {
   const [person, setPerson] = useState(null);
   const [roleDoc, setRoleDoc] = useState(null);
 
+  // Shared
+  const [phone, setPhone] = useState("");
+  const [name, setName] = useState("");
+
   // Customer fields
   const [email, setEmail] = useState("");
   const [first, setFirst] = useState("");
   const [last, setLast] = useState("");
-  const [phone, setPhone] = useState("");
 
-  // Admin/Worker/Supplier
-  const [name, setName] = useState("");
-
-  // SUPPLIER additions
+  // Supplier-only fields
+  const [companyName, setCompanyName] = useState("");
+  const [address, setAddress] = useState("");
   const [supplyCategory, setSupplyCategory] = useState("");
-  const [myMaterials, setMyMaterials] = useState([]);
+  const [docFile, setDocFile] = useState(null);
+
+  // Supplier: materials
+  const [materials, setMaterials] = useState([]);      // all raw materials
+  const [myMaterials, setMyMaterials] = useState([]);  // linked rows
+  const [rowChanges, setRowChanges] = useState({});    // staged edits per link id
+  const [adding, setAdding] = useState({
+    materialId: "",
+    price: "",
+    leadTimeDays: "",
+    minOrderQty: "",
+    active: true,
+  });
   const [loadingMaterials, setLoadingMaterials] = useState(false);
 
   const primary = (user?.primary || "").toLowerCase();
@@ -37,6 +59,7 @@ export default function AccountProfile() {
 
   const isAdminLike = ["admin", "owner", "order_manager", "inventory_manager"].includes(primary);
   const isWorkerLike = ["worker", "designer", "delivery"].includes(primary);
+  const isSupplier = primary === "supplier";
 
   const roleEndpoints = {
     customer: {
@@ -51,10 +74,6 @@ export default function AccountProfile() {
       get: `/api/users/workers/by-person/${pid}`,
       put: `/api/users/workers/by-person/${pid}`,
     },
-    supplier: {
-      get: `/api/users/suppliers/by-person/${pid}`,
-      put: `/api/users/suppliers/by-person/${pid}`,
-    },
   };
 
   const currentEP =
@@ -64,8 +83,6 @@ export default function AccountProfile() {
       ? roleEndpoints.admin
       : isWorkerLike
       ? roleEndpoints.worker
-      : primary === "supplier"
-      ? roleEndpoints.supplier
       : null;
 
   useEffect(() => {
@@ -78,21 +95,35 @@ export default function AccountProfile() {
         const p = (await api.get(`/api/users/persons/${pid}`)).data;
         setPerson(p);
 
-        if (!currentEP) throw new Error(`Unsupported role: ${primary}`);
+        if (isSupplier) {
+          const me = await fetchMySupplierProfile();
+          setRoleDoc(me);
 
-        const rd = (await api.get(currentEP.get)).data;
-        setRoleDoc(rd);
+          setName(me.name || "");
+          setPhone(me.phone_number || "");
+          setCompanyName(me.company_name || "");
+          setAddress(me.address || "");
+          setSupplyCategory(me.supply_category || "");
 
-        if (primary === "customer") {
-          setEmail(p.usermail || "");
-          setFirst(rd.first_name || "");
-          setLast(rd.last_name || "");
-          setPhone(rd.phone_number || "");
+          // load list for dropdown + my current links
+          const mats = await listRawMaterials();
+          const rows = mats?.data || mats?.items || mats || [];
+          setMaterials(Array.isArray(rows) ? rows : []);
+
+          await refreshMyMaterials();
         } else {
-          setName(rd.name || "");
-          setPhone(rd.phone_number || "");
-          if (primary === "supplier") {
-            setSupplyCategory(rd.supply_category || ""); // SUPPLIER
+          if (!currentEP) throw new Error(`Unsupported role: ${primary}`);
+          const rd = (await api.get(currentEP.get)).data;
+          setRoleDoc(rd);
+
+          if (primary === "customer") {
+            setEmail(p.usermail || "");
+            setFirst(rd.first_name || "");
+            setLast(rd.last_name || "");
+            setPhone(rd.phone_number || "");
+          } else {
+            setName(rd.name || "");
+            setPhone(rd.phone_number || "");
           }
         }
       } catch (e) {
@@ -104,21 +135,55 @@ export default function AccountProfile() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pid, primary]);
 
-  // SUPPLIER: load my materials
-  useEffect(() => {
-    if (primary !== "supplier") return;
-    (async () => {
-      try {
-        setLoadingMaterials(true);
-        const items = await listMySupplierMaterials();
-        setMyMaterials(items);
-      } catch (e) {
-        // non-fatal
-      } finally {
-        setLoadingMaterials(false);
-      }
-    })();
-  }, [primary]);
+  async function refreshMyMaterials() {
+    setLoadingMaterials(true);
+    try {
+      const mine = await listMySupplierMaterials();
+      setMyMaterials(mine || []);
+      setRowChanges({});
+    } finally {
+      setLoadingMaterials(false);
+    }
+  }
+
+  // Build distinct categories from the raw-materials list
+  const categories = useMemo(() => {
+    const s = new Set(materials.map((m) => (m.category || "").trim()).filter(Boolean));
+    return Array.from(s).sort();
+  }, [materials]);
+
+  // Sets for “already linked” & “available to add”
+  const existingMaterialIds = useMemo(
+    () =>
+      new Set(
+        (myMaterials || []).map((l) => l?.material?._id || l?.materialId || l?.material)
+      ),
+    [myMaterials]
+  );
+
+  // Only show materials that match the supplier's chosen category
+  const availableMaterials = useMemo(
+    () =>
+      (materials || [])
+        .filter((m) => !existingMaterialIds.has(m?._id || m?.id))
+        .filter((m) => !supplyCategory || m.category === supplyCategory),
+    [materials, existingMaterialIds, supplyCategory]
+  );
+
+  const supplierDocUrl =
+    roleDoc?.document?.url
+      ? `${API_BASE}${roleDoc.document.url}`
+      : roleDoc?.document_url
+      ? `${API_BASE}${roleDoc.document_url}`
+      : "";
+
+  if (!user) {
+    return (
+      <div className="max-w-4xl mx-auto p-6">
+        Please <Link className="link" to="/login">log in</Link>.
+      </div>
+    );
+  }
 
   // ----- save helpers -----
   const saveCustomer = async () => {
@@ -135,9 +200,7 @@ export default function AccountProfile() {
     if (Object.keys(personPayload).length) {
       const p2 = (await api.put(`/api/users/persons/${pid}`, personPayload)).data;
       setPerson(p2);
-      if (personPayload.usermail) {
-        login({ ...user, email: personPayload.usermail });
-      }
+      if (personPayload.usermail) login({ ...user, email: personPayload.usermail });
     }
     if (Object.keys(custPayload).length) {
       const c2 = (await api.put(roleEndpoints.customer.put, custPayload)).data;
@@ -149,16 +212,28 @@ export default function AccountProfile() {
     const payload = {};
     if ((name || "") !== (roleDoc.name || "")) payload.name = name;
     if ((phone || "") !== (roleDoc.phone_number || "")) payload.phone_number = phone;
-
-    // SUPPLIER: allow changing supply_category
-    if (primary === "supplier" && (supplyCategory || "") !== (roleDoc.supply_category || "")) {
-      payload.supply_category = supplyCategory;
-    }
-
     if (Object.keys(payload).length) {
       const updated = (await api.put(currentEP.put, payload)).data;
       setRoleDoc(updated);
     }
+  };
+
+
+  
+  const saveSupplier = async () => {
+    await updateMySupplierProfile(
+      {
+        name,
+        phone_number: phone,
+        address,
+        company_name: companyName,
+        supply_category: supplyCategory,
+      },
+      docFile || undefined
+    );
+    const me = await fetchMySupplierProfile();
+    setRoleDoc(me);
+    setDocFile(null);
   };
 
   const onSave = async (e) => {
@@ -167,7 +242,9 @@ export default function AccountProfile() {
     setErr("");
     setOk("");
     try {
-      if (primary === "customer") {
+      if (isSupplier) {
+        await saveSupplier();
+      } else if (primary === "customer") {
         await saveCustomer();
       } else {
         await saveNamePhone();
@@ -180,33 +257,81 @@ export default function AccountProfile() {
     }
   };
 
-  if (!user) {
-    return (
-      <div className="max-w-4xl mx-auto p-6">
-        Please <Link className="link" to="/login">log in</Link>.
-      </div>
-    );
-  }
 
-  const InfoRow = ({ label, value }) => (
-    <div className="flex items-baseline gap-2 text-sm">
-      <span className="w-40 text-gray-500">{label}</span>
-      <span className="font-medium">{value ?? "-"}</span>
-    </div>
-  );
+  
 
+  // ---------- Supplier materials: row helpers ----------
+  const setRow = (id, field, value) =>
+    setRowChanges((r) => ({ ...r, [id]: { ...(r[id] || {}), [field]: value } }));
+
+  const rowDirty = (id) => !!rowChanges[id] && Object.keys(rowChanges[id]).length > 0;
+
+  const num = (v) => (v === "" || v === null || v === undefined ? undefined : Number(v));
+  const int = (v) => (v === "" || v === null || v === undefined ? undefined : parseInt(v, 10));
+
+  const saveRow = async (id) => {
+    try {
+      const patch = rowChanges[id] || {};
+      const payload = {
+        ...(patch.price !== undefined ? { price: num(patch.price) } : {}),
+        ...(patch.leadTimeDays !== undefined ? { leadTimeDays: int(patch.leadTimeDays) } : {}),
+        ...(patch.minOrderQty !== undefined ? { minOrderQty: int(patch.minOrderQty) } : {}),
+        ...(patch.active !== undefined ? { active: !!patch.active } : {}),
+      };
+      await updateSupplierMaterialLink(id, payload);
+      await refreshMyMaterials();
+      setOk("Material row updated.");
+    } catch (e) {
+      setErr(e?.response?.data?.message || e.message);
+    }
+  };
+
+  const removeRow = async (id) => {
+    if (!window.confirm("Remove this material from your list?")) return;
+    try {
+      await deleteSupplierMaterialLink(id);
+      await refreshMyMaterials();
+      setOk("Material removed.");
+    } catch (e) {
+      setErr(e?.response?.data?.message || e.message);
+    }
+  };
+
+  const addMaterial = async () => {
+    if (!adding.materialId) return;
+    try {
+      const body = {
+        materialId: adding.materialId,
+        price: adding.price === "" ? undefined : num(adding.price),
+        leadTimeDays: adding.leadTimeDays === "" ? undefined : int(adding.leadTimeDays),
+        minOrderQty: adding.minOrderQty === "" ? undefined : int(adding.minOrderQty),
+        active: !!adding.active,
+      };
+      await createSupplierMaterialLink(body);
+      setAdding({ materialId: "", price: "", leadTimeDays: "", minOrderQty: "", active: true });
+      await refreshMyMaterials();
+      setOk("Material added.");
+    } catch (e) {
+      setErr(e?.response?.data?.message || e.message);
+    }
+  };
+
+  // ---------- UI ----------
   return (
     <div className="max-w-3xl mx-auto p-6">
-      <h2 className="text-xl font-semibold mb-4">My Profile</h2>
+      <div className="flex items-center justify-between">
+        <h2 className="text-xl font-semibold">My Profile</h2>
+        <Link className="btn btn-ghost" to={isSupplier ? "/supplier" : "/"}>Back</Link>
+      </div>
 
-      {loading && <div>Loading…</div>}
-      {err && <div className="text-red-600 mb-3">{err}</div>}
-      {ok && <div className="text-green-700 mb-3">{ok}</div>}
+      {err && <div className="mt-3 text-red-600">{err}</div>}
+      {ok && <div className="mt-3 text-green-700">{ok}</div>}
+      {loading && <div className="mt-3">Loading…</div>}
 
-      {!loading && person && roleDoc && currentEP && (
+      {!loading && person && roleDoc && (
         <>
           {/* Edit form */}
-          <form onSubmit={onSave} className="grid gap-4 mb-8">
+          <form onSubmit={onSave} className="grid gap-4 mt-6 mb-8">
             {/* EMAIL */}
             <div className="grid gap-2">
               <label className="text-sm font-medium">Email</label>
@@ -222,9 +347,7 @@ export default function AccountProfile() {
                   <p className="text-xs text-gray-500">Changing your email updates your login.</p>
                 </>
               ) : (
-                <div className="px-3 py-2 rounded border bg-gray-50 text-sm">
-                  {person.usermail}
-                </div>
+                <div className="px-3 py-2 rounded border bg-gray-50 text-sm">{person.usermail}</div>
               )}
             </div>
 
@@ -233,179 +356,279 @@ export default function AccountProfile() {
               <div className="grid md:grid-cols-2 gap-4">
                 <div>
                   <label className="text-sm font-medium">First name</label>
-                  <input
-                    className="input input-bordered w-full"
-                    value={first}
-                    onChange={(e) => setFirst(e.target.value)}
-                    required
-                  />
+                  <input className="input input-bordered w-full" value={first} onChange={(e) => setFirst(e.target.value)} required />
                 </div>
                 <div>
                   <label className="text-sm font-medium">Last name</label>
-                  <input
-                    className="input input-bordered w-full"
-                    value={last}
-                    onChange={(e) => setLast(e.target.value)}
-                    required
-                  />
+                  <input className="input input-bordered w-full" value={last} onChange={(e) => setLast(e.target.value)} required />
                 </div>
               </div>
             ) : (
               <div className="grid gap-2">
                 <label className="text-sm font-medium">Name</label>
-                <input
-                  className="input input-bordered w-full"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  required
-                />
+                <input className="input input-bordered w-full" value={name} onChange={(e) => setName(e.target.value)} required />
               </div>
             )}
 
             {/* PHONE */}
             <div>
               <label className="text-sm font-medium">Phone</label>
-              <input
-                className="input input-bordered w-full"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="07X-XXXXXXX"
-              />
+              <input className="input input-bordered w-full" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="07X-XXXXXXX" />
             </div>
 
-            {/* SUPPLIER: Supply category (editable) */}
-            {primary === "supplier" && (
-              <div>
-                <label className="text-sm font-medium">Supply category</label>
-                <select
-                  className="select select-bordered w-full"
-                  value={supplyCategory}
-                  onChange={(e) => setSupplyCategory(e.target.value)}
-                >
-                  <option value="">-- Select category --</option>
-                  {MATERIAL_CATEGORIES.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
-                <p className="text-xs text-gray-500 mt-1">
-                  This controls the main category you supply.
-                </p>
-              </div>
+            {/* SUPPLIER-ONLY FIELDS */}
+            {isSupplier && (
+              <>
+                <div>
+                  <label className="text-sm font-medium">Company</label>
+                  <input className="input input-bordered w-full" value={companyName} onChange={(e) => setCompanyName(e.target.value)} />
+                </div>
+                <div>
+                  <label className="text-sm font-medium">Address</label>
+                  <input className="input input-bordered w-full" value={address} onChange={(e) => setAddress(e.target.value)} />
+                </div>
+                <div>
+                  <label className="text-sm font-medium">Supply category</label>
+                  <select className="select select-bordered w-full" value={supplyCategory} onChange={(e) => setSupplyCategory(e.target.value)}>
+                    <option value="">-- Select category --</option>
+                    {categories.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                  <p className="text-xs text-gray-500 mt-1">The “Add material” list below is filtered by this category.</p>
+                </div>
+
+                <div>
+                  <label className="text-sm font-medium">Supplier document</label>
+                  {supplierDocUrl ? (
+                    <div className="text-xs mb-1">
+                      Current:{" "}
+                      <a className="link" href={supplierDocUrl} target="_blank" rel="noreferrer">
+                        Open current file
+                      </a>
+                    </div>
+                  ) : null}
+                  <input
+                    type="file"
+                    accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
+                    className="file-input file-input-bordered w-full"
+                    onChange={(e) => setDocFile(e.target.files?.[0] || null)}
+                  />
+                  <div className="text-xs text-gray-500 mt-1">Leave empty to keep the current file. Max 15MB.</div>
+                </div>
+              </>
             )}
 
             <div className="flex gap-2">
-              <button className="btn" disabled={saving}>
-                {saving ? "Saving…" : "Save changes"}
-              </button>
-              <Link className="btn btn-ghost" to="/">
-                Back
-              </Link>
+              <button className="btn" disabled={saving}>{saving ? "Saving…" : "Save changes"}</button>
+              <Link className="btn btn-ghost" to={isSupplier ? "/supplier" : "/"}>Back</Link>
             </div>
           </form>
 
-          {/* Read-only details section */}
-          <div className="rounded border p-4 bg-gray-50">
-            <h3 className="font-semibold mb-3 text-sm">Details</h3>
+          {/* Supplier materials editor */}
+          {isSupplier && (
+            <div className="space-y-4">
+              <h3 className="font-semibold text-sm">Materials you supply</h3>
 
-            <InfoRow label="Account status" value={person.status} />
-            <InfoRow
-              label="Last login"
-              value={person.lastLoginAt ? new Date(person.lastLoginAt).toLocaleString() : "-"}
-            />
-            <InfoRow label="Login count" value={person.loginCount} />
-
-            <div className="h-px my-3 bg-gray-200" />
-
-            {primary === "customer" && (
-              <>
-                <InfoRow label="First name" value={roleDoc.first_name} />
-                <InfoRow label="Last name" value={roleDoc.last_name} />
-                <InfoRow label="Phone" value={roleDoc.phone_number} />
-              </>
-            )}
-
-            {isAdminLike && (
-              <>
-                <InfoRow label="Admin role" value={roleDoc.admin_role} />
-                <InfoRow label="Phone" value={roleDoc.phone_number} />
-              </>
-            )}
-
-            {isWorkerLike && (
-              <>
-                <InfoRow label="Worker role" value={roleDoc.worker_role} />
-                <InfoRow label="Address" value={roleDoc.address} />
-                <InfoRow label="NIC" value={roleDoc.nic} />
-                <InfoRow label="Phone" value={roleDoc.phone_number} />
-              </>
-            )}
-
-            {primary === "supplier" && (
-              <>
-                <InfoRow label="Company" value={roleDoc.company_name} />
-                <InfoRow label="Supply category" value={roleDoc.supply_category} />
-                <InfoRow label="Document URL" value={roleDoc.document_url} />
-                <InfoRow label="Address" value={roleDoc.address} />
-                <InfoRow label="NIC" value={roleDoc.nic} />
-                <InfoRow label="Phone" value={roleDoc.phone_number} />
-
-                {/* SUPPLIER: Materials you supply */}
-                <div className="h-px my-3 bg-gray-200" />
-                <h4 className="font-semibold mb-2 text-sm">Materials you supply</h4>
-                {loadingMaterials ? (
-                  <div className="text-sm">Loading…</div>
-                ) : myMaterials.length === 0 ? (
-                  <div className="text-sm text-gray-600">No linked raw materials yet.</div>
-                ) : (
-                  <div className="overflow-auto rounded border bg-white">
-                    <table className="min-w-full text-sm">
-                      <thead className="bg-gray-100">
-                        <tr className="text-left">
-                          <th className="px-3 py-2">Material</th>
-                          <th className="px-3 py-2">Category</th>
-                          <th className="px-3 py-2">UOM</th>
-                          <th className="px-3 py-2">Price</th>
-                          <th className="px-3 py-2">Lead time (days)</th>
-                          <th className="px-3 py-2">Min order</th>
-                          <th className="px-3 py-2">Active</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {myMaterials.map((link) => (
-                          <tr key={link._id} className="border-t">
-                            <td className="px-3 py-2">
-                              <div className="font-medium">{link.material?.name}</div>
-                              <div className="text-xs text-gray-500">{link.material?.materialId}</div>
-                            </td>
-                            <td className="px-3 py-2">{link.material?.category}</td>
-                            <td className="px-3 py-2">{link.material?.uom}</td>
-                            <td className="px-3 py-2">
-                              {link.price != null ? Number(link.price).toLocaleString() : "-"}
-                            </td>
-                            <td className="px-3 py-2">{link.leadTimeDays ?? "-"}</td>
-                            <td className="px-3 py-2">{link.minOrderQty ?? "-"}</td>
-                            <td className="px-3 py-2">
-                              {link.active ? (
-                                <span className="px-2 py-0.5 rounded-full text-xs bg-green-100 text-green-700">
-                                  active
-                                </span>
-                              ) : (
-                                <span className="px-2 py-0.5 rounded-full text-xs bg-gray-200 text-gray-700">
-                                  inactive
-                                </span>
-                              )}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+              {loadingMaterials ? (
+                <div className="text-sm">Loading…</div>
+              ) : (
+                <>
+                  {/* Add new material */}
+                  <div className="rounded border p-3 bg-white">
+                    <div className="text-sm font-medium mb-2">Add a material</div>
+                    <div className="grid md:grid-cols-5 gap-2">
+                      <select
+                        className="select select-bordered w-full"
+                        value={adding.materialId}
+                        onChange={(e) => setAdding((s) => ({ ...s, materialId: e.target.value }))}
+                        disabled={!supplyCategory}
+                      >
+                        {!supplyCategory && <option value="">Select a supply category first…</option>}
+                        {supplyCategory && <option value="">Select material…</option>}
+                        {supplyCategory &&
+                          availableMaterials.map((m) => (
+                            <option key={m._id} value={m._id}>
+                              {m.name} ({m.category})
+                            </option>
+                          ))}
+                      </select>
+                      <input
+                        type="number"
+                        placeholder="Unit price"
+                        className="input input-bordered w-full"
+                        value={adding.price}
+                        onChange={(e) => setAdding((s) => ({ ...s, price: e.target.value }))}
+                      />
+                      <input
+                        type="number"
+                        placeholder="Lead time (days)"
+                        className="input input-bordered w-full"
+                        value={adding.leadTimeDays}
+                        onChange={(e) => setAdding((s) => ({ ...s, leadTimeDays: e.target.value }))}
+                      />
+                      <input
+                        type="number"
+                        placeholder="Min order"
+                        className="input input-bordered w-full"
+                        value={adding.minOrderQty}
+                        onChange={(e) => setAdding((s) => ({ ...s, minOrderQty: e.target.value }))}
+                      />
+                      <div className="flex items-center gap-3">
+                        <label className="label cursor-pointer gap-2">
+                          <span className="label-text text-sm">Active</span>
+                          <input
+                            type="checkbox"
+                            className="checkbox"
+                            checked={adding.active}
+                            onChange={(e) => setAdding((s) => ({ ...s, active: e.target.checked }))}
+                          />
+                        </label>
+                        <button className="btn btn-sm" onClick={addMaterial} disabled={!adding.materialId}>
+                          Add
+                        </button>
+                      </div>
+                    </div>
                   </div>
-                )}
-              </>
-            )}
-          </div>
+
+                  {/* Edit existing links */}
+                  {myMaterials.length === 0 ? (
+                    <div className="text-sm text-gray-600">No linked raw materials yet.</div>
+                  ) : (
+                    <div className="overflow-auto rounded border bg-white">
+                      <table className="min-w-full text-sm">
+                        <thead className="bg-gray-100">
+                          <tr className="text-left">
+                            <th className="px-3 py-2">Material</th>
+                            <th className="px-3 py-2">UOM</th>
+                            <th className="px-3 py-2">Unit price</th>
+                            <th className="px-3 py-2">Lead time (days)</th>
+                            <th className="px-3 py-2">Min order</th>
+                            <th className="px-3 py-2">Active</th>
+                            <th className="px-3 py-2 w-44">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {myMaterials.map((link) => {
+                            const id = link._id;
+                            const draft = rowChanges[id] || {};
+                            const val = (key, fallback = "") =>
+                              draft[key] !== undefined ? draft[key] : (link[key] ?? fallback);
+
+                            return (
+                              <tr key={id} className="border-t">
+                                <td className="px-3 py-2">
+                                  <div className="font-medium">{link.material?.name}</div>
+                                  <div className="text-xs text-gray-500">{link.material?.category}</div>
+                                </td>
+                                <td className="px-3 py-2">{link.material?.uom}</td>
+                                <td className="px-3 py-2">
+                                  <input
+                                    type="number"
+                                    className="input input-bordered input-xs w-32"
+                                    value={val("price", "")}
+                                    onChange={(e) => setRow(id, "price", e.target.value)}
+                                  />
+                                </td>
+                                <td className="px-3 py-2">
+                                  <input
+                                    type="number"
+                                    className="input input-bordered input-xs w-28"
+                                    value={val("leadTimeDays", "")}
+                                    onChange={(e) => setRow(id, "leadTimeDays", e.target.value)}
+                                  />
+                                </td>
+                                <td className="px-3 py-2">
+                                  <input
+                                    type="number"
+                                    className="input input-bordered input-xs w-24"
+                                    value={val("minOrderQty", "")}
+                                    onChange={(e) => setRow(id, "minOrderQty", e.target.value)}
+                                  />
+                                </td>
+                                <td className="px-3 py-2">
+                                  <input
+                                    type="checkbox"
+                                    className="checkbox checkbox-sm"
+                                    checked={!!val("active", link.active)}
+                                    onChange={(e) => setRow(id, "active", e.target.checked)}
+                                  />
+                                </td>
+                                <td className="px-3 py-2">
+                                  <button className="btn btn-xs" disabled={!rowDirty(id)} onClick={() => saveRow(id)}>
+                                    Save
+                                  </button>
+                                  <button
+                                    className="btn btn-ghost btn-xs ml-2"
+                                    disabled={!rowDirty(id)}
+                                    onClick={() =>
+                                      setRowChanges((r) => {
+                                        const n = { ...r };
+                                        delete n[id];
+                                        return n;
+                                      })
+                                    }
+                                  >
+                                    Reset
+                                  </button>
+                                  <button className="btn btn-error btn-xs ml-2" onClick={() => removeRow(id)}>
+                                    Delete
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+
+          {/* Details card only for non-suppliers */}
+          {!isSupplier && (
+            <div className="rounded border p-4 bg-gray-50 mt-6">
+              <h3 className="font-semibold mb-3 text-sm">Details</h3>
+              <InfoRow label="Account status" value={person.status} />
+              <InfoRow label="Last login" value={person.lastLoginAt ? new Date(person.lastLoginAt).toLocaleString() : "-"} />
+              <InfoRow label="Login count" value={person.loginCount} />
+              <div className="h-px my-3 bg-gray-200" />
+              {primary === "customer" && (
+                <>
+                  <InfoRow label="First name" value={roleDoc.first_name} />
+                  <InfoRow label="Last name" value={roleDoc.last_name} />
+                  <InfoRow label="Phone" value={roleDoc.phone_number} />
+                </>
+              )}
+              {isAdminLike && (
+                <>
+                  <InfoRow label="Admin role" value={roleDoc.admin_role} />
+                  <InfoRow label="Phone" value={roleDoc.phone_number} />
+                </>
+              )}
+              {isWorkerLike && (
+                <>
+                  <InfoRow label="Worker role" value={roleDoc.worker_role} />
+                  <InfoRow label="Address" value={roleDoc.address} />
+                  <InfoRow label="NIC" value={roleDoc.nic} />
+                  <InfoRow label="Phone" value={roleDoc.phone_number} />
+                </>
+              )}
+            </div>
+          )}
         </>
       )}
+    </div>
+  );
+}
+
+function InfoRow({ label, value }) {
+  return (
+    <div className="flex items-baseline gap-2 text-sm">
+      <span className="w-40 text-gray-500">{label}</span>
+      <span className="font-medium">{value ?? "-"}</span>
     </div>
   );
 }

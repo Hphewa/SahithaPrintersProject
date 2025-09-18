@@ -22,7 +22,6 @@ function daysLeftLabel(d) {
   const target = new Date(d);
   if (Number.isNaN(target.getTime())) return "-";
   const today = new Date();
-  // strip time
   target.setHours(0, 0, 0, 0);
   today.setHours(0, 0, 0, 0);
   const ms = target - today;
@@ -97,8 +96,7 @@ export default function OwnerOrderDetail() {
     quotation?.totalPrice
   );
 
-  const deliveryMode =
-    order?.deliveryMode || order?.delivery_mode || "-";
+  const deliveryMode = order?.deliveryMode || order?.delivery_mode || "-";
   const deliveryAddress =
     order?.deliveryAddress || order?.delivery_address || "-";
 
@@ -113,27 +111,27 @@ export default function OwnerOrderDetail() {
     order?.advanceReceiptPath,
     order?.advance_receipt_path,
     order?.advance_receipt_url,
-    order?.advanceReceipt // sometimes stored as raw path
+    order?.advanceReceipt
   );
   const advanceReceiptUrl = makeUrl(advanceReceiptPath);
 
-  // quotation details
+  // ---------- quotation details ----------
   const qNumber =
     quotation?.quotationNo || quotation?.qtnNo || quotation?._id || "-";
-  const qQty =
-    quotation?.quantity ?? quotation?.qty ?? "-";
-  const qColor =
-    quotation?.colorMode || quotation?.color_mode || "-";
-  const qSides =
-    quotation?.sides ?? quotation?.side ?? "-";
+  const qQty = quotation?.quantity ?? quotation?.qty ?? "-";
+  const qColor = quotation?.colorMode || quotation?.color_mode || "-";
+  const qSides = quotation?.sides ?? quotation?.side ?? "-";
+
+  // ✅ NEW: robust paper/size fallbacks (supports both DB shapes)
+  const qPaper =
+    quotation?.paperTypeId?.paperType || quotation?.paperType || "-";
   const qSize =
-    quotation?.paperSize ||
+    quotation?.sizeId?.size ||
+    quotation?.size ||
     quotation?.sizeName ||
-    quotation?.size?.name ||
-    quotation?.sizeId?.name ||
     "-";
-  const qComments =
-    quotation?.comments || quotation?.notes || "-";
+
+  const qComments = quotation?.comments || quotation?.notes || "-";
   const qDesignFilePath = firstNonEmpty(
     quotation?.designFile?.url,
     quotation?.designFileUrl,
@@ -144,10 +142,23 @@ export default function OwnerOrderDetail() {
   const qDesignFileUrl = makeUrl(qDesignFilePath);
   const qPlaced = quotation?.createdAt || quotation?.created_at;
 
-  // customer
+  // ✅ NEW: product name with wide fallbacks
+  const qProductName =
+    order?.productId?.productName ||
+    quotation?.productId?.productName ||
+    quotation?.product?.productName ||
+    quotation?.product?.name ||
+    quotation?.productName ||
+    "-";
+
+  // ---------- customer ----------
   const cust = order?.customerId || {};
-  const custName = `${cust?.first_name || cust?.name || ""} ${cust?.last_name || ""}`.trim() || "-";
-  const custEmail = cust?.email || "-";
+  const custName = `${cust?.first_name || cust?.name || ""} ${
+    cust?.last_name || ""
+  }`.trim() || "-";
+
+  // ✅ NEW: also check person_id.email if Customer.email is empty
+  const custEmail = cust?.email || cust?.person_id?.email || "-";
   const custPhone = cust?.phone_number || "-";
 
   return (
@@ -278,11 +289,19 @@ export default function OwnerOrderDetail() {
                     </div>
                     <div>
                       <div className="text-xs opacity-70">Need date</div>
-                      <div>{fmtDate(quotation.needDate || quotation.need_date)}</div>
+                      <div>
+                        {fmtDate(quotation.needDate || quotation.need_date)}
+                      </div>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                    {/* ✅ NEW Product row */}
+                    <div>
+                      <div className="text-xs opacity-70">Product</div>
+                      <div className="break-words">{qProductName}</div>
+                    </div>
+
                     <div>
                       <div className="text-xs opacity-70">Quantity</div>
                       <div>{qQty}</div>
@@ -295,10 +314,17 @@ export default function OwnerOrderDetail() {
                       <div className="text-xs opacity-70">Sides</div>
                       <div>{qSides}</div>
                     </div>
+
+                    {/* ✅ Improved Paper/Size row */}
                     <div>
                       <div className="text-xs opacity-70">Paper / Size</div>
-                      <div>{qSize}</div>
+                      <div>
+                        {[qPaper, qSize]
+                          .filter((v) => v && v !== "-")
+                          .join(" / ") || "-"}
+                      </div>
                     </div>
+
                     <div className="md:col-span-2">
                       <div className="text-xs opacity-70">Comments</div>
                       <div className="break-words">{qComments}</div>

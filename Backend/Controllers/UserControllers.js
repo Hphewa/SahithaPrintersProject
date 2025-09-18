@@ -702,18 +702,35 @@ exports.getSupplierByPerson = async (req, res) => {
   }
 };
 
-// Suppliers may edit only name & phone_number
+// Suppliers may edit their own basic fields + replace document (by person)
 exports.updateSupplierByPerson = async (req, res) => {
   try {
-    const allowed = ["name", "phone_number", "supply_category"];
+    const allowed = ["name", "phone_number", "address", "company_name", "supply_category"];
     const payload = {};
-    for (const k of allowed) if (k in req.body) payload[k] = req.body[k];
+    for (const k of allowed) {
+      if (req.body[k] !== undefined) payload[k] = req.body[k];
+    }
+
+    // New uploaded document (field name must be "document")
+    if (req.file) {
+      const doc = {
+        url: `/uploads/supplierDoc/${req.file.filename}`,
+        filename: req.file.filename,
+        mimetype: req.file.mimetype,
+        size: req.file.size,
+        originalname: req.file.originalname,
+      };
+      payload.document = doc;
+      payload.document_url = doc.url;
+    }
 
     const updated = await Supplier.findOneAndUpdate(
       { person_id: req.params.personId },
       { $set: payload },
       { new: true, runValidators: true }
-    ).populate("person_id", "usermail status").lean();
+    )
+      .populate("person_id", "usermail status")
+      .lean();
 
     if (!updated) return res.status(404).json({ message: "Supplier not found" });
     res.json(updated);

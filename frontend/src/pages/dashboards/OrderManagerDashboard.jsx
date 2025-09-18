@@ -24,6 +24,12 @@ export default function OrderManagerDashboard() {
 </Link>
 
 
+<Link to="/order-manager/reports/monthly" className="block border rounded-xl p-4 hover:bg-slate-50">
+  <div className="font-medium">Monthly Reports</div>
+  <div className="text-sm text-slate-500">Charts & KPIs for this month.</div>
+</Link>
+
+
       </div>
     </div>
   );

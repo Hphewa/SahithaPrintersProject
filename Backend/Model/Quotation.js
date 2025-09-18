@@ -13,14 +13,19 @@ const QuotationSchema = new Schema(
     quantity:    { type: Number, required: true, min: 1 },
     paperTypeId: { type: Types.ObjectId, ref: "ProductPaper" },
     sizeId:      { type: Types.ObjectId, ref: "ProductSize" },
-    colorMode:   { type: String, enum: ["OneColor", "TwoColor", "FourColor"], default: "OneColor" },
-    sides:       { type: String, enum: ["single", "double"], default: "single" },
+    colorMode: { type: String, enum: ["OneColor", "TwoColor", "FourColor"] }, // optional, no default
+    sides:     { type: String, enum: ["single", "double"] },                   // optional, no default
     needDate:    { type: Date },
     comments:    { type: String },
     designFileUrl: { type: String },
 
+    // Pricing inputs set by manager (persisted)
+    paperSheets: { type: Number, min: 0, default: 0 },
+    extraCost:   { type: Number, min: 0, default: 0 },
+
+
     // Manager / system
-    status:     { type: String, enum: ["pending", "quoted", "accepted", "rejected", "cancelled"], default: "pending" },
+    status: { type: String, enum: ["pending", "accepted", "rejected"], default: "pending" },
     finalPrice: { type: Number, min: 0 },
     managerNote:{ type: String },
   },

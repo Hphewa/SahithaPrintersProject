@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+// frontend/src/pages/inventory/RawMaterialEdit.jsx
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { getRawMaterial, updateRawMaterial } from "../../services/api";
 
@@ -23,7 +24,6 @@ export default function RawMaterialEdit() {
     brand: "",
   });
 
-  // load existing
   useEffect(() => {
     (async () => {
       try {
@@ -58,9 +58,12 @@ export default function RawMaterialEdit() {
     if (!form.name || form.name.trim().length < 2) errs.push("Material name must be at least 2 characters.");
     if (!form.category) errs.push("Category is required.");
     if (!form.uom) errs.push("Unit of measurement is required.");
-    const isNum = (s) => s !== "" && !isNaN(s) && Number(s) >= 0;
-    if (!isNum(String(form.quantity).trim())) errs.push("Quantity must be a number ≥ 0.");
-    if (!isNum(String(form.reorderLevel).trim())) errs.push("Reorder level must be a number ≥ 0.");
+    const q = String(form.quantity).trim();
+    const ro = String(form.reorderLevel).trim();
+    if (q === "" || isNaN(q)) errs.push("Quantity must be a number.");
+    else if (Number(q) < 0) errs.push("Quantity cannot be negative.");
+    if (ro === "" || isNaN(ro)) errs.push("Reorder level must be a number.");
+    else if (Number(ro) < 0) errs.push("Reorder level cannot be negative.");
     return errs;
   };
 
@@ -90,13 +93,20 @@ export default function RawMaterialEdit() {
       }
     } catch (err) {
       const server = err?.response?.data;
-      setErrors(server?.errors ?? [server?.message ?? err.message]);
+      // If backend sent 409 because we'd be negative
+      if (err?.response?.status === 409) {
+        setErrors([server?.message || "Quantity cannot be negative."]);
+      } else {
+        setErrors(server?.errors ?? [server?.message ?? err.message]);
+      }
     } finally {
       setSaving(false);
     }
   };
 
   if (loading) return <div className="max-w-3xl mx-auto p-4">Loading…</div>;
+
+  const quantityIsNegative = Number(form.quantity) < 0;
 
   return (
     <div className="max-w-3xl mx-auto p-4">
@@ -144,11 +154,31 @@ export default function RawMaterialEdit() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-sm mb-1">Quantity *</label>
-            <input type="number" step="any" min="0" name="quantity" value={form.quantity} onChange={handle} className="w-full border rounded p-2" />
+            <input
+              type="number"
+              step="any"
+              name="quantity"
+              value={form.quantity}
+              onChange={handle}
+              className={`w-full border rounded p-2 ${quantityIsNegative ? "border-red-400 bg-red-50" : ""}`}
+            />
+            {quantityIsNegative && (
+              <div className="text-xs text-red-600 mt-1">
+                Quantity cannot be negative.
+              </div>
+            )}
           </div>
           <div>
             <label className="block text-sm mb-1">Reorder Level *</label>
-            <input type="number" step="any" min="0" name="reorderLevel" value={form.reorderLevel} onChange={handle} className="w-full border rounded p-2" />
+            <input
+              type="number"
+              step="any"
+              min="0"
+              name="reorderLevel"
+              value={form.reorderLevel}
+              onChange={handle}
+              className="w-full border rounded p-2"
+            />
           </div>
         </div>
 
@@ -158,7 +188,12 @@ export default function RawMaterialEdit() {
         </div>
 
         <div className="flex gap-3 pt-2">
-          <button type="submit" disabled={saving} className="btn btn-primary px-4 py-2 rounded">
+          <button
+            type="submit"
+            disabled={saving || quantityIsNegative}
+            className="btn btn-primary px-4 py-2 rounded"
+            title={quantityIsNegative ? "Fix errors before saving" : ""}
+          >
             {saving ? "Saving…" : "Save changes"}
           </button>
           <Link to="/inventory/raw-materials" className="btn px-4 py-2 rounded">Cancel</Link>

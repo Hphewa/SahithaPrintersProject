@@ -8,6 +8,9 @@ import {
 } from "../../services/api";
 import EditDeliveryModal from "./EditDeliveryModal";
 
+// NEW: import PDF generator (no other changes)
+import { generateDeliveryReport } from "../../utils/DeliveryReport";
+
 function fmtDate(d) {
   if (!d) return "-";
   const x = new Date(d);
@@ -233,6 +236,10 @@ export default function DeliveryOrders() {
   const [filter, setFilter] = useState("all");
   const [q, setQ] = useState("");
 
+  // NEW: date range for export (optional)
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+
   // Modals
   const [editOpen, setEditOpen] = useState(false);
   const [editDelivery, setEditDelivery] = useState(null);
@@ -283,6 +290,35 @@ export default function DeliveryOrders() {
     return a.sort((x,y) => new Date(y.createdAt) - new Date(x.createdAt));
   }, [rows, filter, q]);
 
+  // NEW: Build export subset by deliveryDate range (if set)
+  const exportRows = useMemo(() => {
+    if (!fromDate && !toDate) return filtered;
+    const from = fromDate ? new Date(fromDate) : null;
+    const to   = toDate   ? new Date(toDate)   : null;
+    if (to) to.setHours(23,59,59,999);
+    return filtered.filter(r => {
+      const d = r?.deliveryDate ? new Date(r.deliveryDate) : null;
+      if (!d || Number.isNaN(d.getTime())) return false;
+      if (from && d < from) return false;
+      if (to && d > to) return false;
+      return true;
+    });
+  }, [filtered, fromDate, toDate]);
+
+  function renderDateRangeText() {
+    if (fromDate && toDate) return `${new Date(fromDate).toLocaleDateString()} – ${new Date(toDate).toLocaleDateString()}`;
+    if (fromDate && !toDate) return `From ${new Date(fromDate).toLocaleDateString()}`;
+    if (!fromDate && toDate) return `Until ${new Date(toDate).toLocaleDateString()}`;
+    return "";
+  }
+
+  function onDownloadReport() {
+    generateDeliveryReport({
+      rows: exportRows,
+      dateRangeText: renderDateRangeText()
+    });
+  }
+
   return (
     <div className="max-w-7xl mx-auto px-4 py-8">
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-4">
@@ -305,6 +341,33 @@ export default function DeliveryOrders() {
           </select>
           <button className="btn" onClick={load}>Refresh</button>
         </div>
+      </div>
+
+      {/* NEW: Export Bar (Date range + Download) */}
+      <div className="mb-4 flex flex-wrap items-end gap-2">
+        <label className="form-control">
+          <span className="label-text">From</span>
+          <input
+            type="date"
+            className="input input-bordered"
+            value={fromDate}
+            onChange={e => setFromDate(e.target.value)}
+          />
+        </label>
+
+        <label className="form-control">
+          <span className="label-text">To</span>
+          <input
+            type="date"
+            className="input input-bordered"
+            value={toDate}
+            onChange={e => setToDate(e.target.value)}
+          />
+        </label>
+
+        <button className="btn btn-primary ml-auto" onClick={onDownloadReport}>
+          Download Delivery Report
+        </button>
       </div>
 
       {err && <div className="alert alert-error mb-3">{err}</div>}

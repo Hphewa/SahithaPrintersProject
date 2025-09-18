@@ -1,6 +1,12 @@
 import { useEffect, useState } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
-import { fetchProductForCustomer } from "../services/api";
+import { fetchProductForCustomer, API_BASE } from "../services/api";
+
+function toAbs(url) {
+  if (!url) return url;
+  if (/^https?:\/\//i.test(url)) return url;
+  return `${API_BASE}${url.startsWith("/") ? url : `/${url}`}`;
+}
 
 export default function ProductPublic() {
   const { id } = useParams();
@@ -13,8 +19,12 @@ export default function ProductPublic() {
   useEffect(() => {
     (async () => {
       try {
-        const data = await fetchProductForCustomer(id);
-        setItem(data);
+        const res = await fetchProductForCustomer(id);
+        // backend returns { data: {...} }
+        const d = res?.data || res;
+        // ensure absolute URLs
+        const images = (d.images || []).map(im => ({ ...im, url: toAbs(im.url) }));
+        setItem({ ...d, images });
         setErr("");
       } catch (e) {
         setErr(e.message || "Failed to load product");
@@ -39,6 +49,7 @@ export default function ProductPublic() {
               src={item.images[0].url}
               alt={item.images[0].alt || item.productName}
               className="w-full h-[360px] object-cover"
+              onError={(e) => { e.currentTarget.style.display = "none"; }}
             />
           ) : (
             <div className="w-full h-[360px] bg-gray-100 flex items-center justify-center text-gray-400">
@@ -53,6 +64,7 @@ export default function ProductPublic() {
                   src={im.url}
                   alt={im.alt || ""}
                   className="h-20 w-full object-cover rounded-lg border border-gray-200"
+                  onError={(e) => { e.currentTarget.style.display = "none"; }}
                 />
               ))}
             </div>
@@ -64,22 +76,13 @@ export default function ProductPublic() {
           <p className="mt-2 text-gray-700 whitespace-pre-line">{item.description || "—"}</p>
 
           <div className="mt-6 flex gap-3">
-            <button
-              onClick={() => navigate(-1)}
-              className="rounded-xl border border-gray-300 px-4 py-2 text-sm hover:bg-gray-50"
-            >
+            <button onClick={() => navigate(-1)} className="rounded-xl border border-gray-300 px-4 py-2 text-sm hover:bg-gray-50">
               Back
             </button>
-            <button
-              onClick={toQuote}
-              className="rounded-xl bg-gray-900 text-white px-4 py-2 text-sm hover:bg-gray-800"
-            >
+            <button onClick={toQuote} className="rounded-xl bg-gray-900 text-white px-4 py-2 text-sm hover:bg-gray-800">
               Get a Quote
             </button>
-            <Link
-              to="/"
-              className="rounded-xl border border-gray-300 px-4 py-2 text-sm hover:bg-gray-50"
-            >
+            <Link to="/" className="rounded-xl border border-gray-300 px-4 py-2 text-sm hover:bg-gray-50">
               Browse more
             </Link>
           </div>

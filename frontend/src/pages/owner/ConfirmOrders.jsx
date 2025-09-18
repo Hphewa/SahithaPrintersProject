@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   API_BASE,
@@ -13,6 +13,8 @@ import {
 } from "../../services/api";
 import AssignTaskModal from "./AssignTaskModal";
 import AssignDeliveryModal from "./AssignDeliveryModal";
+// 🔔 bell for realtime notifications
+import NotificationBell from "../../components/notifications/NotificationBell";
 
 /* ------------------ helpers / constants ------------------ */
 const STATUSES = ["assigned", "in_progress", "blocked", "done", "cancelled"];
@@ -311,7 +313,8 @@ export default function ConfirmOrders() {
   // Delivery records (to freeze "Assign Delivery")
   const [deliveryByOrder, setDeliveryByOrder] = useState({}); // { orderId: delivery or null }
 
-  const load = async () => {
+  // ✅ memoized load to satisfy ESLint + avoid stale closures
+  const load = useCallback(async () => {
     setBusy(true);
     setErr("");
     try {
@@ -344,8 +347,9 @@ export default function ConfirmOrders() {
     } finally {
       setBusy(false);
     }
-  };
-  useEffect(() => { load(); }, [filter]); // eslint-disable-line
+  }, [filter]);
+
+  useEffect(() => { load(); }, [load]);
 
   // Hydrate needDate & productName
   useEffect(() => {
@@ -468,7 +472,22 @@ export default function ConfirmOrders() {
     <div className="max-w-6xl mx-auto px-4 py-8">
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-xl font-semibold">Confirm Orders</h2>
-        <div className="flex items-center gap-2">
+
+        <div className="flex items-center gap-3">
+          {/* 🔔 Notification bell (task-only filter) */}
+          <NotificationBell
+            filter={(n) =>
+              n &&
+              (
+                n.type === "task.created" ||
+                n.type === "task.status.changed" ||
+                n.type === "task.assigned" ||
+                n.type === "task.unassigned"
+              )
+            }
+          />
+
+          {/* existing filter select + refresh button */}
           <select
             className="select select-bordered"
             value={filter}

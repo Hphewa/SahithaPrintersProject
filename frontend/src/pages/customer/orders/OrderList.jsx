@@ -1,10 +1,10 @@
-// frontend/src/pages/customer/orders/OrderList.jsx
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   listOrders,
   getCurrentCustomerId,
   getDeliveryByOrder,
+  deleteOrder,              // ⬅️ NEW import
 } from "../../../services/api";
 
 /* -------- helpers & look ---------- */
@@ -17,6 +17,11 @@ const ORDER_READY_MATCHERS = [
   "marked_ready",
   "ready_to",
 ];
+
+function canReorder(order) {
+  const s = String(order?.status || "").toLowerCase();
+  return s === "completed" || s === "cancelled";
+}
 
 function money(n) {
   const v = Number(n || 0);
@@ -183,6 +188,29 @@ export default function OrderList() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // === NEW: cancel (delete) handler ===
+  async function handleCancel(order) {
+    const isSubmitted = String(order?.status || "").toLowerCase() === "submitted";
+    if (!isSubmitted) return; // safety no-op
+
+    const ok = window.confirm("Are you sure to cancel order?");
+    if (!ok) return;
+
+    try {
+      await deleteOrder(order._id);
+      setRows((prev) => prev.filter((x) => x._id !== order._id));
+      setDeliveries((prev) => {
+        const copy = { ...prev };
+        delete copy[order._id];
+        return copy;
+      });
+      pushToast(`Order ${order.orderNo} cancelled`, "success");
+    } catch (e) {
+      console.error(e);
+      alert("Failed to cancel order. Please try again.");
+    }
+  }
+
   if (noCustomer) {
     return (
       <div className="p-6">
@@ -233,13 +261,16 @@ export default function OrderList() {
                   <th className="p-3">Order Status</th>
                   <th className="p-3">Delivery</th>
                   <th className="p-3">Created</th>
-                  <th className="p-3"></th>
+                  <th className="p-3">Cancel Order</th> {/* ⬅️ NEW column */}
+                  <th className="p-3">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-base-200">
                 {rows.map((o, i) => {
                   const deliv = deliveries[o._id];
                   const rowCls = rowColor(o, deliv);
+                  const qid = o.quotationId?._id || o.quotationId;
+                  const isSubmitted = String(o.status || "").toLowerCase() === "submitted";
                   return (
                     <tr
                       key={o._id}
@@ -251,12 +282,11 @@ export default function OrderList() {
                       <td className="p-3">{money(o.totalPrice)}</td>
                       <td className="p-3">{orderBadge(o.status)}</td>
 
-                      {/* NEW: Delivery column */}
+                      {/* Delivery column */}
                       <td className="p-3">
                         {deliveryMode(o) === "delivery" ? (
                           <>
                             {deliveryBadge(deliv?.status)}
-                            {/* tiny secondary meta */}
                             {deliv?.status === "delivered" && deliv?.completedAt && (
                               <div className="text-xs opacity-70">
                                 {new Date(deliv.completedAt).toLocaleDateString()}
@@ -272,13 +302,45 @@ export default function OrderList() {
                       <td className="p-3">
                         {o.createdAt ? new Date(o.createdAt).toLocaleDateString() : "—"}
                       </td>
+
+                      {/* NEW: Cancel Order column */}
                       <td className="p-3">
-                        <Link
-                          className="link link-primary"
-                          to={`/customer/orders/${o._id}`}
+                        <button
+                          onClick={() => handleCancel(o)}
+                          disabled={!isSubmitted}
+                          className={`px-3 py-1 rounded ${
+                            isSubmitted
+                              ? "bg-red-600 text-white hover:bg-red-700"
+                              : "bg-red-200 text-gray-500 cursor-not-allowed"
+                          }`}
+                          title={
+                            isSubmitted
+                              ? "Cancel this order"
+                              : "You can cancel only while the order is SUBMITTED"
+                          }
                         >
-                          View
-                        </Link>
+                          Cancel Order
+                        </button>
+                      </td>
+
+                      <td className="p-3">
+                        <div className="flex items-center gap-2">
+                          <Link
+                            className="link link-primary"
+                            to={`/customer/orders/${o._id}`}
+                          >
+                            View
+                          </Link>
+                          {canReorder(o) && qid && (
+                            <Link
+                              to={`/customer/orders/new?quotationId=${qid}&reorder=1`}
+                              className="px-3 py-1 rounded bg-purple-600 text-white hover:bg-purple-700"
+                              title="Place the same order again"
+                            >
+                              Re-order
+                            </Link>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );

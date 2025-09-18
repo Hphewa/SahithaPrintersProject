@@ -60,19 +60,22 @@ async function create(req, res) {
 
     const designFileUrl = req.file ? `/uploads/designs/${req.file.filename}` : undefined;
 
-    const row = await Quotation.create({
-      customerId,
-      productId,
-      quantity: Number(quantity),
-      paperTypeId: paperTypeId || undefined,
-      sizeId: sizeId || undefined,
-      colorMode,
-      sides,
-      needDate: needDate ? new Date(needDate) : undefined,
-      comments,
-      designFileUrl,
-      status: "pending",
-    });
+const clean = (v) => (v === "" || v === null ? undefined : v);
+
+const row = await Quotation.create({
+  customerId,
+  productId,
+  quantity: Number(quantity),
+  paperTypeId: clean(paperTypeId),
+  sizeId:     clean(sizeId),
+  colorMode:  clean(colorMode),   // ← now omitted if not chosen
+  sides:      clean(sides),       // ← now omitted if not chosen
+  needDate:   needDate ? new Date(needDate) : undefined,
+  comments:   clean(comments),
+  designFileUrl,
+  status: "pending",
+});
+
 
     res.status(201).json({ message: "Quotation created", data: row });
   } catch (e) {
@@ -195,6 +198,9 @@ async function updateStatus(req, res) {
 
     // (Managers/owner control this; customers cannot flip here)
     q.status = status;
+
+    
+
     await q.save();
 
     res.json({ message: "Status updated", data: q });
@@ -224,13 +230,15 @@ async function updateCustomer(req, res) {
 
     const { quantity, colorMode, sides, needDate, comments, paperTypeId, sizeId } = req.body;
 
-    if (quantity != null) q.quantity = Number(quantity);
-    if (colorMode) q.colorMode = colorMode;
-    if (sides) q.sides = sides;
-    if (needDate != null) q.needDate = needDate ? new Date(needDate) : undefined;
-    if (comments != null) q.comments = comments;
-    if (paperTypeId) q.paperTypeId = paperTypeId;
-    if (sizeId) q.sizeId = sizeId;
+const clean = (v) => (v === "" || v === null ? undefined : v);
+
+if (quantity !== undefined) q.quantity = Number(quantity);
+if ("colorMode"  in req.body) q.colorMode  = clean(colorMode);
+if ("sides"      in req.body) q.sides      = clean(sides);
+if ("needDate"   in req.body) q.needDate   = needDate ? new Date(needDate) : undefined;
+if ("comments"   in req.body) q.comments   = clean(comments);
+if ("paperTypeId"in req.body) q.paperTypeId= clean(paperTypeId);
+if ("sizeId"     in req.body) q.sizeId     = clean(sizeId);
 
     // optional file replacement
     if (req.file) {
@@ -280,6 +288,93 @@ async function remove(req, res) {
   }
 }
 
+// Backend/Controllers/QuotationController.js
+async function updateByManager(req, res) {
+  try {
+    const { id } = req.params;
+    const {
+      finalPrice, managerNote, status,
+      paperTypeId, sizeId, colorMode, sides, quantity,
+
+      // NEW: pricing inputs to persist
+      paperSheets,   // number >= 0
+      extraCost,     // number >= 0
+    } = req.body;
+
+    const q = await Quotation.findById(id);
+    if (!q) return res.status(404).json({ message: "Quotation not found." });
+
+    const clean = (v) => (v === "" || v === null ? undefined : v);
+    const num   = (v) => (v === "" || v === null || v === undefined ? undefined : Number(v));
+
+    const pid = q.productId;
+
+    // --- existing validations for options (unchanged) ---
+    // ... your existing paperTypeId / sizeId / colorMode / sides / quantity logic ...
+
+    // === NEW: assign paperSheets / extraCost ===
+    if (paperSheets !== undefined) {
+      const n = num(paperSheets);
+      if (!Number.isFinite(n) || n < 0) return res.status(400).json({ message: "paperSheets must be ≥ 0." });
+      q.paperSheets = n;
+    }
+    if (extraCost !== undefined) {
+      const n = num(extraCost);
+      if (!Number.isFinite(n) || n < 0) return res.status(400).json({ message: "extraCost must be ≥ 0." });
+      q.extraCost = n;
+    }
+
+    // === existing: finalPrice / managerNote / status ===
+    if (finalPrice !== undefined) {
+      const f = Number(finalPrice);
+      if (!Number.isFinite(f) || f < 0) return res.status(400).json({ message: "finalPrice must be ≥ 0." });
+      q.finalPrice = f;
+    }
+    if (managerNote !== undefined) q.managerNote = managerNote;
+
+    if (status !== undefined) {
+      const allowed = ["pending", "accepted", "rejected"];
+      if (!allowed.includes(status)) return res.status(400).json({ message: "Invalid status." });
+      q.status = status;
+    }
+
+    // --- existing guardrails for options ---
+    const needsPaper = (await ProductPaper.countDocuments({ product: pid })) > 0;
+    const needsSize  = (await ProductSize.countDocuments({ product: pid })) > 0;
+
+    if ((finalPrice !== undefined || status === "accepted") && needsPaper && !q.paperTypeId)
+      return res.status(400).json({ message: "Please select a paper type." });
+
+    if ((finalPrice !== undefined || status === "accepted") && needsSize && !q.sizeId)
+      return res.status(400).json({ message: "Please select a size." });
+
+    if ((finalPrice !== undefined || status === "accepted") && !q.colorMode)
+      return res.status(400).json({ message: "Please select a color mode." });
+
+    if ((finalPrice !== undefined || status === "accepted") && !q.sides)
+      return res.status(400).json({ message: "Please select sides (single/double)." });
+
+    // NEW: require paperSheets > 0 when pricing/accepting
+    if ((finalPrice !== undefined || status === "accepted") && (!Number.isFinite(q.paperSheets) || q.paperSheets <= 0))
+      return res.status(400).json({ message: "Enter paper sheets (> 0)." });
+
+    await q.save();
+    await q.populate([
+      { path: "productId",   select: "productName artworkCost machineCost plateCost additionalCost" },
+      { path: "paperTypeId", select: "paperType paperPrice" },
+      { path: "sizeId",      select: "size" },
+      { path: "customerId",  select: "first_name last_name name email phone_number" },
+    ]);
+
+    res.json({ message: "Updated", data: q });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ message: e.message });
+  }
+}
+
+
+
 module.exports = {
   create,
   getAll,
@@ -289,4 +384,5 @@ module.exports = {
   updateStatus,
   remove,
   updateCustomer,
+  updateByManager,       // <— add this line
 };
