@@ -10,6 +10,7 @@ if (typeof auth !== "function") {
   throw new Error("middleware/auth must export a function (default or { auth })");
 }
 
+
 /* ──────────────────────────────────────────────────────────────
  * Routes
  * ────────────────────────────────────────────────────────────── */

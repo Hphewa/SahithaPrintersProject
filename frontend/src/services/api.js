@@ -697,6 +697,7 @@ export async function receiveSupplyOrder(
   return data.data || data;
 }
 
+
 /* =========================
  * Stock Alerts
  * ========================= */
@@ -714,6 +715,22 @@ export async function snoozeAlert(id, minutes = 60) {
 }
 export async function resolveAlert(id) {
   return fetchJSON(`/api/stock-alerts/${id}/resolve`, { method: "POST" });
+
+// ---- Notifications REST ----
+export async function listNotifications({ unread = false, page = 1, limit = 20 } = {}) {
+  const resp = await api.get("/api/notifications", { params: { unread, page, limit } });
+  return resp.data.data || [];
+}
+
+export async function markNotificationRead(id) {
+  const resp = await api.patch(`/api/notifications/${id}/read`);
+  return resp.data.data;
+}
+
+export async function markAllNotificationsRead() {
+  const resp = await api.patch("/api/notifications/read-all");
+  return resp.data.updated;
+
 }
 
 /* =========================

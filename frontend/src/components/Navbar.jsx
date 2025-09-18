@@ -5,6 +5,7 @@ import { pathForRole } from "../app/redirectByRole";
 
 
 
+
 export default function Navbar() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -18,7 +19,7 @@ export default function Navbar() {
     <nav className="border-b bg-white/80 backdrop-blur">
       <div className="max-w-6xl mx-auto px-4 h-14 flex items-center gap-3">
         <Link to="/" className="font-semibold">Sahitha Printers</Link>
-
+       
         <div className="ml-auto flex items-center gap-2">
           {!user ? (
             <>
