@@ -51,11 +51,9 @@ export default function SupplyOrderCreate() {
       setErr("");
       try {
         if (presetMaterialId) {
-          // Flow A: we know material id -> fetch it and lock fields
-          const res = await getRawMaterial(presetMaterialId);
-          const m = res?.data || res;
-          setMat(m);
-
+         const res = await getRawMaterial(presetMaterialId);
+         const m = res?.data?.data ?? res?.data ?? res;  // tolerate both shapes
+        setMat(m);
           const s = await suppliersForMaterial(presetMaterialId);
           const sorted = sortByCheapest(s);
           setSuppliers(sorted);
@@ -64,8 +62,9 @@ export default function SupplyOrderCreate() {
           if (sorted.length) setSupplierId(sorted[0].supplierId);
         } else {
           // Flow B: start empty, offer material dropdown
-          const res = await listRawMaterials();
-          setMaterials(res?.data || []);
+           const res = await listRawMaterials();
+          const arr = Array.isArray(res) ? res : (res?.data || res?.items || []);
+          setMaterials(arr);
         }
       } catch (e) {
         setErr(e?.response?.data?.message || e.message);
@@ -89,7 +88,7 @@ export default function SupplyOrderCreate() {
       // ensure full record
       if (!quick?.materialId || !quick?.category) {
         const res = await getRawMaterial(id);
-        const m = res?.data || res;
+        const m = res?.data?.data ?? res?.data ?? res;
         setMat(m);
       }
 
