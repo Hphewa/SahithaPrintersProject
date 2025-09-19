@@ -616,7 +616,7 @@ export async function updateMySupplierProfile(body, docFile) {
 export async function listMySupplierMaterials() {
   const { data } = await api.get(`/api/supplier-materials/my`);
   return data.data || data?.items || [];
-}
+} 
 export async function createSupplierMaterialLink(payload) {
   // body: { materialId, price?, leadTimeDays?, minOrderQty?, active? }
   const { data } = await api.post(`/api/supplier-materials/mine`, payload);
@@ -681,7 +681,7 @@ export async function supplierVerifySupplyPayment(id, kind, verified = true) {
   const { data } = await api.put(
     `/api/supply-orders/${id}/payments/${kind}/verify`,
     { verified }
-  );
+  ); 
   return data.data || data;
 }
 export async function receiveSupplyOrder(
@@ -753,4 +753,27 @@ export async function fetchPaperBoardOptions() {
   if (!res.ok) throw new Error(`Failed to load paper/board options`);
   const json = await res.json();
   return json?.data ?? [];
+}
+// ✅ Correct
+export async function fetchSupplyMonthly({ year, month }) {
+  const res = await api.get(`/api/supply-reports/monthly`, {
+    params: { year, month, format: "json" },
+  });
+  return res.data;
+}
+
+export async function downloadSupplyMonthlyPDF({ year, month }) {
+  const res = await api.get(`/api/supply-reports/monthly`, {
+    params: { year, month, format: "pdf" },
+    responseType: "blob",
+  });
+  const blob = new Blob([res.data], { type: "application/pdf" });
+  const url = window.URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `SupplyMonthly_${year}-${String(month).padStart(2, "0")}.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.URL.revokeObjectURL(url);
 }

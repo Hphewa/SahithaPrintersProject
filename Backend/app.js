@@ -1,6 +1,4 @@
 // Backend/app.js
-require("dotenv").config();
-
 const express = require("express");
 const mongoose = require("mongoose");
 const cors = require("cors");
@@ -10,7 +8,9 @@ const { Server } = require("socket.io");
 const cron = require("node-cron");
 
 /* ---------------- CONFIG ---------------- */
-const PORT = process.env.PORT || 5000;
+
+const PORT = 5000;
+
 
 // If you keep these hardcoded creds, leave as-is:
 const DB_USERNAME = "hphewa2";
@@ -32,6 +32,7 @@ const supplyOrderRoutes       = require("./Routes/SupplyOrderRoutes");
 const supplierMaterialRoutes  = require("./Routes/SupplierMaterialRoutes");
 const taskReportRoutes        = require("./Routes/TaskReportRoutes");
 const NotificationRoutes      = require("./Routes/NotificationRoutes");
+const supplyReportRoutes = require("./Routes/SupplyReportRoutes"); 
 
 // ⬇️ mount BOTH report routers
 const orderReportRoutes       = require("./Routes/OReportRoutes");   // /api/reports/monthly (orders)
@@ -82,6 +83,7 @@ app.use("/api/supplier-materials", supplierMaterialRoutes);
 app.use("/api/task-report", taskReportRoutes);
 app.use("/api/notifications", NotificationRoutes);
 app.use("/api/stock-alerts", stockAlertRoutes);
+app.use("/api/supply-reports", supplyReportRoutes);   
 
 /* ---------------- SOCKET.IO ---------------- */
 const server = http.createServer(app);
