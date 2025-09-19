@@ -31,8 +31,13 @@ const supplyOrderRoutes       = require("./Routes/SupplyOrderRoutes");
 const supplierMaterialRoutes  = require("./Routes/SupplierMaterialRoutes");
 const taskReportRoutes        = require("./Routes/TaskReportRoutes");
 const NotificationRoutes      = require("./Routes/NotificationRoutes");
-const orderReportRoutes       = require("./Routes/OReportRoutes");   
-const inventoryReportRoutes   = require("./Routes/ReportRoutes");    
+const supplyReportRoutes = require("./Routes/SupplyReportRoutes"); 
+
+// ⬇️ mount BOTH report routers
+const orderReportRoutes       = require("./Routes/OReportRoutes");   // /api/reports/monthly (orders)
+const inventoryReportRoutes   = require("./Routes/ReportRoutes");    // /api/reports/inventory-monthly
+
+// Stock alerts
 const stockAlertRoutes        = require("./Routes/StockAlertRoutes");
 const { nightlyRecheck }      = require("./Controllers/stockMonitor");
 
@@ -64,8 +69,11 @@ app.use("/api/users", userRoutes);
 app.use("/api/products", productRoutes);
 app.use("/api/quotations", quotationRoutes);
 app.use("/api/orders", orderRoutes);
+
+// ⬇️ register both
 app.use("/api/reports", orderReportRoutes);
 app.use("/api/reports", inventoryReportRoutes);
+
 app.use("/api/rawmaterials", rawMaterialRoutes);
 app.use("/api/tasks", taskRoutes);
 app.use("/api/deliveries", DeliveryRoutes);
@@ -74,7 +82,7 @@ app.use("/api/supplier-materials", supplierMaterialRoutes);
 app.use("/api/task-report", taskReportRoutes);
 app.use("/api/notifications", NotificationRoutes);
 app.use("/api/stock-alerts", stockAlertRoutes);
-
+app.use("/api/supply-reports", supplyReportRoutes);   
 
 /* ---------------- SOCKET.IO ---------------- */
 const server = http.createServer(app);
@@ -107,3 +115,5 @@ app.use((err, _req, res, _next) => {
   console.error(err);
   res.status(err.status || 500).json({ message: err.message || "Server error" });
 });
+
+module.exports = app;

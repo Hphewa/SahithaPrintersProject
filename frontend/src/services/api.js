@@ -754,3 +754,26 @@ export async function fetchPaperBoardOptions() {
   const json = await res.json();
   return json?.data ?? [];
 }
+// ✅ Correct
+export async function fetchSupplyMonthly({ year, month }) {
+  const res = await api.get(`/api/supply-reports/monthly`, {
+    params: { year, month, format: "json" },
+  });
+  return res.data;
+}
+
+export async function downloadSupplyMonthlyPDF({ year, month }) {
+  const res = await api.get(`/api/supply-reports/monthly`, {
+    params: { year, month, format: "pdf" },
+    responseType: "blob",
+  });
+  const blob = new Blob([res.data], { type: "application/pdf" });
+  const url = window.URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `SupplyMonthly_${year}-${String(month).padStart(2, "0")}.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.URL.revokeObjectURL(url);
+}

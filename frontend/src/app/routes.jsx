@@ -76,6 +76,8 @@ import OMOrderDetail from "../pages/orderManager/orders/OMOrderDetail";
 import ProductPublic from "../pages/ProductPublic";
 
 import MaterialUsageInbox from "../pages/inventory/MaterialUsageInbox";
+import SupplyMonthly from "../pages/inventory/reports/SupplyMonthly";
+
 
 
 export default function AppRoutes() {
@@ -171,8 +173,14 @@ export default function AppRoutes() {
           <Route path="/inventory/supply-orders" element={<SupplyOrdersList />} />
           <Route path="/inventory/supply-orders/new" element={<SupplyOrderCreate />} />
           <Route path="/inventory/supply-orders/:id" element={<SupplyOrderDetail />} />
+        
 
           <Route path="/inventory/usages" element={<MaterialUsageInbox />} />
+         // ...inside the inventory_manager block...
+         <Route path="/inventory/reports/supply-monthly" element={<SupplyMonthly />} />
+
+
+
 
         </Route>
       </Route>
@@ -198,6 +206,7 @@ export default function AppRoutes() {
           <Route path="/order-manager/reports/monthly" element={<OMMonthlyReport />} />
         </Route>
       </Route>
+ 
     </Routes>
   );
 }
