@@ -79,6 +79,9 @@ export default function InventoryDashboard() {
           </div>
 
           <NotificationBell />
+          <Link className="btn" to="/inventory/reports/supply-monthly">
+  Monthly Supply Orders Report
+</Link>
         </div>
       </div>
 
