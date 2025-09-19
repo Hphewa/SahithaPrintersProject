@@ -1,6 +1,4 @@
 // Backend/app.js
-require("dotenv").config();
-
 const express = require("express");
 const mongoose = require("mongoose");
 const cors = require("cors");
@@ -10,7 +8,8 @@ const { Server } = require("socket.io");
 const cron = require("node-cron");
 
 /* ---------------- CONFIG ---------------- */
-const PORT = process.env.PORT || 5000;
+const PORT = 5000;
+
 
 // If you keep these hardcoded creds, leave as-is:
 const DB_USERNAME = "hphewa2";
@@ -32,12 +31,8 @@ const supplyOrderRoutes       = require("./Routes/SupplyOrderRoutes");
 const supplierMaterialRoutes  = require("./Routes/SupplierMaterialRoutes");
 const taskReportRoutes        = require("./Routes/TaskReportRoutes");
 const NotificationRoutes      = require("./Routes/NotificationRoutes");
-
-// ⬇️ mount BOTH report routers
-const orderReportRoutes       = require("./Routes/OReportRoutes");   // /api/reports/monthly (orders)
-const inventoryReportRoutes   = require("./Routes/ReportRoutes");    // /api/reports/inventory-monthly
-
-// Stock alerts
+const orderReportRoutes       = require("./Routes/OReportRoutes");   
+const inventoryReportRoutes   = require("./Routes/ReportRoutes");    
 const stockAlertRoutes        = require("./Routes/StockAlertRoutes");
 const { nightlyRecheck }      = require("./Controllers/stockMonitor");
 
@@ -69,11 +64,8 @@ app.use("/api/users", userRoutes);
 app.use("/api/products", productRoutes);
 app.use("/api/quotations", quotationRoutes);
 app.use("/api/orders", orderRoutes);
-
-// ⬇️ register both
 app.use("/api/reports", orderReportRoutes);
 app.use("/api/reports", inventoryReportRoutes);
-
 app.use("/api/rawmaterials", rawMaterialRoutes);
 app.use("/api/tasks", taskRoutes);
 app.use("/api/deliveries", DeliveryRoutes);
@@ -82,6 +74,7 @@ app.use("/api/supplier-materials", supplierMaterialRoutes);
 app.use("/api/task-report", taskReportRoutes);
 app.use("/api/notifications", NotificationRoutes);
 app.use("/api/stock-alerts", stockAlertRoutes);
+
 
 /* ---------------- SOCKET.IO ---------------- */
 const server = http.createServer(app);
@@ -114,5 +107,3 @@ app.use((err, _req, res, _next) => {
   console.error(err);
   res.status(err.status || 500).json({ message: err.message || "Server error" });
 });
-
-module.exports = app;

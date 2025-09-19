@@ -616,7 +616,7 @@ export async function updateMySupplierProfile(body, docFile) {
 export async function listMySupplierMaterials() {
   const { data } = await api.get(`/api/supplier-materials/my`);
   return data.data || data?.items || [];
-}
+} 
 export async function createSupplierMaterialLink(payload) {
   // body: { materialId, price?, leadTimeDays?, minOrderQty?, active? }
   const { data } = await api.post(`/api/supplier-materials/mine`, payload);
@@ -681,7 +681,7 @@ export async function supplierVerifySupplyPayment(id, kind, verified = true) {
   const { data } = await api.put(
     `/api/supply-orders/${id}/payments/${kind}/verify`,
     { verified }
-  );
+  ); 
   return data.data || data;
 }
 export async function receiveSupplyOrder(
