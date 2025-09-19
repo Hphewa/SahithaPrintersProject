@@ -1,25 +1,20 @@
 // frontend/src/pages/inventory/RawMaterialsList.jsx
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-
-import { listRawMaterials, deleteRawMaterial } from "../../services/api"; 
-
-
+import { listRawMaterials, deleteRawMaterial } from "../../services/api";
 
 export default function RawMaterialsList() {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState("");
-
-  const [deletingId, setDeletingId] = useState("");  
-
-
+  const [deletingId, setDeletingId] = useState("");
 
   useEffect(() => {
     (async () => {
       try {
         const res = await listRawMaterials();
-        setRows(res?.data || []);
+        // FIX: listRawMaterials already returns an array
+        setRows(Array.isArray(res) ? res : (res?.data || []));
       } catch (e) {
         alert(e?.response?.data?.message || e.message);
       } finally {
@@ -43,7 +38,7 @@ export default function RawMaterialsList() {
     try {
       setDeletingId(id);
       const res = await deleteRawMaterial(id);
-      if (res?.ok) {
+      if (res?.ok || res?.deleted === 1) {
         setRows((prev) => prev.filter((x) => x._id !== id));
       } else {
         alert(res?.message || "Delete failed");
@@ -60,9 +55,14 @@ export default function RawMaterialsList() {
       <div className="flex items-center justify-between mb-4">
         <div>
           <h1 className="text-2xl font-semibold">Raw Materials</h1>
-          <p className="text-sm opacity-70">Track papers, boards, inks & finishing materials</p>
+          <p className="text-sm opacity-70">
+            Track papers, boards, inks &amp; finishing materials
+          </p>
         </div>
-        <Link to="/inventory/raw-materials/new" className="btn btn-primary px-4 py-2 rounded">
+        <Link
+          to="/inventory/raw-materials/new"
+          className="btn btn-primary px-4 py-2 rounded"
+        >
           + Add Raw Material
         </Link>
       </div>
@@ -79,7 +79,9 @@ export default function RawMaterialsList() {
       {loading ? (
         <div className="p-6">Loading…</div>
       ) : filtered.length === 0 ? (
-        <div className="p-6 text-sm text-gray-600 bg-gray-50 rounded">No raw materials found.</div>
+        <div className="p-6 text-sm text-gray-600 bg-gray-50 rounded">
+          No raw materials found.
+        </div>
       ) : (
         <div className="overflow-auto rounded border">
           <table className="min-w-full text-sm">
@@ -127,7 +129,6 @@ export default function RawMaterialsList() {
                         Edit
                       </Link>
 
-                      {/* Place order: enabled only when low */}
                       {low ? (
                         <Link
                           to={`/inventory/supply-orders/new?material=${r._id}`}
@@ -136,7 +137,9 @@ export default function RawMaterialsList() {
                           Place order
                         </Link>
                       ) : (
-                        <span className="text-gray-400 select-none">Place order</span>
+                        <span className="text-gray-400 select-none">
+                          Place order
+                        </span>
                       )}
 
                       <button
