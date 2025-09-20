@@ -1,3 +1,4 @@
+// frontend/src/pages/owner/DeliveryOrders.jsx
 import { useEffect, useMemo, useState } from "react";
 import {
   listDeliveries,
@@ -11,6 +12,11 @@ import EditDeliveryModal from "./EditDeliveryModal";
 // NEW: import PDF generator (no other changes)
 import { generateDeliveryReport } from "../../utils/DeliveryReport";
 
+/* ---- Theme ---- */
+const NAVY = "#0B2A6B";
+const BG = "#F3F5F8";
+
+/* ---- Tiny helpers ---- */
 function fmtDate(d) {
   if (!d) return "-";
   const x = new Date(d);
@@ -30,32 +36,40 @@ function daysLeft(due) {
   x.setHours(0,0,0,0);
   return Math.round((x - today) / (1000*60*60*24));
 }
+
+/* Navy, subtle pills for statuses */
 function badge(s) {
-  const look = {
-    pending_dispatch: "badge",
-    assigned_to_rider: "badge",
-    dispatched: "badge-info",
-    out_for_delivery: "badge-info",
-    arriving_soon: "badge-warning",
-    at_location: "badge-warning",
-    delivered: "badge-success",
-    attempted: "badge",
-    delayed: "badge-warning",
-    cancelled: "badge-neutral",
-    // backward compatibility
-    assigned: "badge-warning",
-    in_transit: "badge-info"
-  }[s] || "badge";
   const label = String(s || "").replaceAll("_"," ");
-  return <span className={`badge ${look}`}>{label}</span>;
+  return (
+    <span
+      className="inline-flex items-center rounded-full px-3 py-1 text-xs font-medium"
+      style={{
+        background: "#fff",
+        color: NAVY,
+        border: `1px solid ${NAVY}22`,
+        textTransform: "none",
+      }}
+    >
+      {label}
+    </span>
+  );
 }
 function dueBadge(d) {
   const dl = daysLeft(d);
   if (dl == null) return null;
-  if (dl < 0)  return <span className="badge badge-error">overdue</span>;
-  if (dl === 0) return <span className="badge badge-warning">today</span>;
-  if (dl <= 2) return <span className="badge badge-warning">{dl} day(s)</span>;
-  return <span className="badge badge-ghost">{dl} day(s)</span>;
+  const base = {
+    background: `${NAVY}0D`,
+    color: NAVY,
+    border: `1px solid ${NAVY}22`,
+  };
+  return (
+    <span
+      className="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium"
+      style={base}
+    >
+      {dl < 0 ? "overdue" : dl === 0 ? "today" : `${dl} day(s)`}
+    </span>
+  );
 }
 function mapsUrl(address) {
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address || "")}&travelmode=driving`;
@@ -70,7 +84,9 @@ function NoteViewModal({ open, onClose, delivery }) {
     <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center">
       <div className="bg-base-100 w-full max-w-lg rounded-2xl p-6">
         <div className="flex items-center justify-between mb-3">
-          <h3 className="font-semibold">Delivery Details — {delivery?.orderId?.orderNo}</h3>
+          <h3 className="font-semibold" style={{ color: NAVY }}>
+            Delivery Details — {delivery?.orderId?.orderNo}
+          </h3>
           <button className="btn btn-ghost btn-sm" onClick={onClose}>✕</button>
         </div>
 
@@ -187,7 +203,9 @@ function ReassignDeliveryModal({ open, onClose, delivery, onSaved }) {
     <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center">
       <div className="bg-base-100 w-full max-w-lg rounded-2xl p-6">
         <div className="flex items-center justify-between mb-3">
-          <h3 className="font-semibold">Reassign Delivery — {delivery?.orderId?.orderNo}</h3>
+          <h3 className="font-semibold" style={{ color: NAVY }}>
+            Reassign Delivery — {delivery?.orderId?.orderNo}
+          </h3>
           <button className="btn btn-ghost btn-sm" onClick={onClose}>✕</button>
         </div>
 
@@ -320,138 +338,200 @@ export default function DeliveryOrders() {
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-8">
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-4">
-        <h2 className="text-xl font-semibold">Delivery Orders</h2>
-        <div className="flex flex-wrap gap-2 items-center">
-          <input
-            className="input input-bordered w-48"
-            placeholder="Search order/customer"
-            value={q}
-            onChange={e => setQ(e.target.value)}
-          />
-          <select className="select select-bordered"
+    <div className="min-h-screen" style={{ backgroundColor: BG }}>
+      {/* Page-scoped styles: navy buttons same size */}
+      <style>{`
+        .delivery-scope .btn,
+        .delivery-scope .btn-primary,
+        .delivery-scope .btn-success,
+        .delivery-scope .btn-error,
+        .delivery-scope .btn-outline {
+          background: ${NAVY} !important;
+          border-color: ${NAVY} !important;
+          color: #fff !important;
+          border-radius: 9999px !important;
+          height: 36px !important;
+          min-width: 120px !important;
+          padding: 0 14px !important;
+        }
+        .delivery-scope .btn-ghost {
+          color: ${NAVY} !important;
+        }
+        .delivery-scope .btn:disabled {
+          background: #e8ecf6 !important;
+          border-color: #e8ecf6 !important;
+          color: #64748b !important;
+          cursor: not-allowed !important;
+          opacity: 1 !important;
+        }
+      `}</style>
+
+      {/* Header card */}
+      <section className="max-w-7xl mx-auto px-4 pt-8">
+        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+          <h2 className="text-2xl md:text-3xl font-extrabold" style={{ color: NAVY }}>
+            Delivery Orders
+          </h2>
+          <p className="text-slate-600 mt-1">
+            Search, filter, and manage delivery assignments.
+          </p>
+        </div>
+      </section>
+
+      {/* Toolbar + Export */}
+      <section className="max-w-7xl mx-auto px-4 py-6 delivery-scope">
+        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+          <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
+            <div className="flex flex-wrap gap-3">
+              <label className="form-control">
+                <span className="label-text" style={{ color: NAVY }}>Search order/customer</span>
+                <input
+                  className="input input-bordered w-56"
+                  placeholder="Search…"
+                  value={q}
+                  onChange={e => setQ(e.target.value)}
+                />
+              </label>
+
+              <label className="form-control">
+                <span className="label-text" style={{ color: NAVY }}>Status</span>
+                <select
+                  className="select select-bordered"
                   value={filter}
-                  onChange={e => setFilter(e.target.value)}>
-            <option value="all">all</option>
-            <option value="assigned">assigned</option>
-            <option value="in_transit">in transit</option>
-            <option value="delivered">delivered</option>
-            <option value="cancelled">cancelled</option>
-          </select>
-          <button className="btn" onClick={load}>Refresh</button>
+                  onChange={e => setFilter(e.target.value)}
+                >
+                  <option value="all">all</option>
+                  <option value="assigned">assigned</option>
+                  <option value="in_transit">in transit</option>
+                  <option value="delivered">delivered</option>
+                  <option value="cancelled">cancelled</option>
+                </select>
+              </label>
+
+              <div className="self-end">
+                <button className="btn" onClick={load}>Refresh</button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-3 items-end">
+              <label className="form-control">
+                <span className="label-text" style={{ color: NAVY }}>From</span>
+                <input
+                  type="date"
+                  className="input input-bordered"
+                  value={fromDate}
+                  onChange={e => setFromDate(e.target.value)}
+                />
+              </label>
+
+              <label className="form-control">
+                <span className="label-text" style={{ color: NAVY }}>To</span>
+                <input
+                  type="date"
+                  className="input input-bordered"
+                  value={toDate}
+                  onChange={e => setToDate(e.target.value)}
+                />
+              </label>
+
+              <div className="self-end">
+                <button className="btn" onClick={onDownloadReport}>
+                  Download Delivery Report
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
-      </div>
+      </section>
 
-      {/* NEW: Export Bar (Date range + Download) */}
-      <div className="mb-4 flex flex-wrap items-end gap-2">
-        <label className="form-control">
-          <span className="label-text">From</span>
-          <input
-            type="date"
-            className="input input-bordered"
-            value={fromDate}
-            onChange={e => setFromDate(e.target.value)}
-          />
-        </label>
+      {/* Table */}
+      <section className="max-w-7xl mx-auto px-4 pb-10 delivery-scope">
+        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 md:p-6">
+          {err && <div className="alert alert-error mb-3">{err}</div>}
+          {busy && <div>Loading…</div>}
+          {!busy && filtered.length === 0 && <div>No deliveries found.</div>}
 
-        <label className="form-control">
-          <span className="label-text">To</span>
-          <input
-            type="date"
-            className="input input-bordered"
-            value={toDate}
-            onChange={e => setToDate(e.target.value)}
-          />
-        </label>
+          {!busy && filtered.length > 0 && (
+            <div className="overflow-x-auto">
+              <table className="table">
+                <thead>
+                  <tr style={{ color: NAVY }}>
+                    <th>Order</th>
+                    <th>Customer</th>
+                    <th>Assigned to</th>
+                    <th>Address</th>
+                    <th className="whitespace-nowrap">Delivery date</th>
+                    <th>Status</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.map((d) => (
+                    <tr key={d._id}>
+                      <td className="font-mono">{d.orderId?.orderNo}</td>
+                      <td>
+                        {d.orderId?.customerId?.first_name || d.orderId?.customerId?.name}{" "}
+                        {d.orderId?.customerId?.last_name || ""}
+                      </td>
+                      <td>{d.assignedTo?.name}</td>
+                      <td className="max-w-xs truncate" title={d.address}>{d.address}</td>
+                      <td className="flex items-center gap-2">
+                        {fmtDate(d.deliveryDate)} {dueBadge(d.deliveryDate)}
+                      </td>
+                      <td>{badge(d.status)}</td>
+                      <td className="flex flex-wrap gap-2">
+                        <a className="btn btn-sm" href={mapsUrl(d.address)} target="_blank" rel="noreferrer">Map</a>
 
-        <button className="btn btn-primary ml-auto" onClick={onDownloadReport}>
-          Download Delivery Report
-        </button>
-      </div>
+                        {/* NEW: View driver note / cancel details */}
+                        {["delivered","cancelled"].includes(d.status) && (
+                          <button
+                            className="btn btn-sm"
+                            onClick={() => { setViewDelivery(d); setViewOpen(true); }}
+                          >
+                            View
+                          </button>
+                        )}
 
-      {err && <div className="alert alert-error mb-3">{err}</div>}
-      {busy && <div>Loading…</div>}
-      {!busy && filtered.length === 0 && <div>No deliveries found.</div>}
+                        {/* Edit / Cancel / Transit progression for old states */}
+                        {d.status === "assigned" && (
+                          <>
+                            <button
+                              className="btn btn-sm"
+                              onClick={() => { setEditDelivery(d); setEditOpen(true); }}
+                            >
+                              Edit
+                            </button>
+                            <button className="btn btn-sm" onClick={() => onCancel(d)}>Cancel</button>
+                            <button className="btn btn-sm" onClick={() => onMarkTransit(d)}>Mark in transit</button>
+                          </>
+                        )}
 
-      {!busy && filtered.length > 0 && (
-        <div className="overflow-x-auto">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Order</th>
-                <th>Customer</th>
-                <th>Assigned to</th>
-                <th>Address</th>
-                <th className="whitespace-nowrap">Delivery date</th>
-                <th>Status</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((d) => (
-                <tr key={d._id} className="">
-                  <td className="font-mono">{d.orderId?.orderNo}</td>
-                  <td>
-                    {d.orderId?.customerId?.first_name || d.orderId?.customerId?.name}{" "}
-                    {d.orderId?.customerId?.last_name || ""}
-                  </td>
-                  <td>{d.assignedTo?.name}</td>
-                  <td className="max-w-xs truncate" title={d.address}>{d.address}</td>
-                  <td className="flex items-center gap-2">
-                    {fmtDate(d.deliveryDate)} {dueBadge(d.deliveryDate)}
-                  </td>
-                  <td>{badge(d.status)}</td>
-                  <td className="flex flex-wrap gap-2">
-                    <a className="btn btn-sm" href={mapsUrl(d.address)} target="_blank" rel="noreferrer">Map</a>
+                        {d.status === "in_transit" && (
+                          <button className="btn btn-sm" onClick={() => onMarkDelivered(d)}>
+                            Mark delivered
+                          </button>
+                        )}
 
-                    {/* NEW: View driver note / cancel details */}
-                    {["delivered","cancelled"].includes(d.status) && (
-                      <button
-                        className="btn btn-sm"
-                        onClick={() => { setViewDelivery(d); setViewOpen(true); }}
-                      >
-                        View
-                      </button>
-                    )}
-
-                    {/* Edit / Cancel / Transit progression for old states */}
-                    {d.status === "assigned" && (
-                      <>
-                        <button
-                          className="btn btn-sm"
-                          onClick={() => { setEditDelivery(d); setEditOpen(true); }}
-                        >
-                          Edit
-                        </button>
-                        <button className="btn btn-sm btn-error" onClick={() => onCancel(d)}>Cancel</button>
-                        <button className="btn btn-sm" onClick={() => onMarkTransit(d)}>Mark in transit</button>
-                      </>
-                    )}
-
-                    {d.status === "in_transit" && (
-                      <button className="btn btn-sm btn-success" onClick={() => onMarkDelivered(d)}>
-                        Mark delivered
-                      </button>
-                    )}
-
-                    {/* NEW: reassign flow when cancelled */}
-                    {d.status === "cancelled" && (
-                      <button
-                        className="btn btn-sm btn-primary"
-                        onClick={() => { setReassignDelivery(d); setReassignOpen(true); }}
-                      >
-                        Reassign
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                        {/* NEW: reassign flow when cancelled */}
+                        {d.status === "cancelled" && (
+                          <button
+                            className="btn btn-sm"
+                            onClick={() => { setReassignDelivery(d); setReassignOpen(true); }}
+                          >
+                            Reassign
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
-      )}
+      </section>
 
+      {/* Modals */}
       <EditDeliveryModal
         open={editOpen}
         onClose={() => setEditOpen(false)}

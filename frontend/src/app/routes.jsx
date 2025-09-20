@@ -78,17 +78,20 @@ import ProductPublic from "../pages/ProductPublic";
 import MaterialUsageInbox from "../pages/inventory/MaterialUsageInbox";
 import SupplyMonthly from "../pages/inventory/reports/SupplyMonthly";
 
-
+/** NEW: About page (public) */
+import About from "../pages/About";
 
 export default function AppRoutes() {
   return (
     <Routes>
       {/* Public */}
       <Route path="/" element={<Home />} />
-       <Route path="/products" element={<ProductsBrowse />} /> 
+      <Route path="/products" element={<ProductsBrowse />} /> 
       <Route path="/login" element={<Login />} />
       <Route path="/register/customer" element={<RegisterCustomer />} />
       <Route path="/products/:id" element={<ProductPublic />} />
+      {/* NEW: public About route */}
+      <Route path="/about" element={<About />} />
 
       {/* Generic protected routes */}
       <Route element={<ProtectedRoute />}>
@@ -149,8 +152,7 @@ export default function AppRoutes() {
           <Route path="/owner/confirm-orders" element={<ConfirmOrders />} />
           <Route path="/owner/orders/:id" element={<OwnerOrderDetail />} />
           <Route path="/owner/deliveries" element={<DeliveryOrders />} />
-        <Route path="/owner/task-report" element={<TaskReportPage />} />
-
+          <Route path="/owner/task-report" element={<TaskReportPage />} />
         </Route>
       </Route>
 
@@ -173,15 +175,10 @@ export default function AppRoutes() {
           <Route path="/inventory/supply-orders" element={<SupplyOrdersList />} />
           <Route path="/inventory/supply-orders/new" element={<SupplyOrderCreate />} />
           <Route path="/inventory/supply-orders/:id" element={<SupplyOrderDetail />} />
-        
 
           <Route path="/inventory/usages" element={<MaterialUsageInbox />} />
-         // ...inside the inventory_manager block...
-         <Route path="/inventory/reports/supply-monthly" element={<SupplyMonthly />} />
-
-
-
-
+          {/* ...inside the inventory_manager block... */}
+          <Route path="/inventory/reports/supply-monthly" element={<SupplyMonthly />} />
         </Route>
       </Route>
 
@@ -206,7 +203,6 @@ export default function AppRoutes() {
           <Route path="/order-manager/reports/monthly" element={<OMMonthlyReport />} />
         </Route>
       </Route>
- 
     </Routes>
   );
 }
