@@ -6,9 +6,11 @@ import {
   getRawMaterial,
   suppliersForMaterial,
   createSupplyOrder,
+  // 👇 NEW
+  snoozeAlert,
+  // resolveAlert, // <- use instead of snoozeAlert if you want instant hide
 } from "../../services/api";
 
-// LKR currency formatter (adjust if you use a different currency)
 const fmtLKR = (n) =>
   typeof n === "number" && isFinite(n)
     ? new Intl.NumberFormat("en-LK", { style: "currency", currency: "LKR" }).format(n)
@@ -17,27 +19,24 @@ const fmtLKR = (n) =>
 export default function SupplyOrderCreate() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const presetMaterialId = params.get("material") || ""; // passed from "Place order" button
 
-  // when no preset: we load materials into a dropdown
+  // from NotificationBell "Place order"
+  const presetMaterialId = params.get("material") || "";
+  const presetQty = params.get("qty") || "";         // 👈 NEW
+  const alertId = params.get("alert") || "";         // 👈 NEW
+
   const [materials, setMaterials] = useState([]);
-  // currently selected material (object)
   const [mat, setMat] = useState(null);
-
-  // suppliers for the selected material
   const [suppliers, setSuppliers] = useState([]);
 
-  // form fields
   const [supplierId, setSupplierId] = useState("");
-  const [quantity, setQuantity] = useState("");
+  const [quantity, setQuantity] = useState("");      // will be set from presetQty if present
   const [needDate, setNeedDate] = useState("");
   const [note, setNote] = useState("");
 
-  // UI
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
-  // helper: sort suppliers by price (ascending; nulls last)
   const sortByCheapest = (arr) =>
     (arr || []).slice().sort((a, b) => {
       const ax = a?.price ?? Number.POSITIVE_INFINITY;
@@ -51,18 +50,19 @@ export default function SupplyOrderCreate() {
       setErr("");
       try {
         if (presetMaterialId) {
-         const res = await getRawMaterial(presetMaterialId);
-         const m = res?.data?.data ?? res?.data ?? res;  // tolerate both shapes
-        setMat(m);
+          const res = await getRawMaterial(presetMaterialId);
+          const m = res?.data?.data ?? res?.data ?? res;
+          setMat(m);
+
           const s = await suppliersForMaterial(presetMaterialId);
           const sorted = sortByCheapest(s);
           setSuppliers(sorted);
-
-          // auto-select the cheapest supplier (if available)
           if (sorted.length) setSupplierId(sorted[0].supplierId);
+
+          // 👇 NEW: prefill quantity from query (if provided)
+          if (presetQty) setQuantity(String(presetQty));
         } else {
-          // Flow B: start empty, offer material dropdown
-           const res = await listRawMaterials();
+          const res = await listRawMaterials();
           const arr = Array.isArray(res) ? res : (res?.data || res?.items || []);
           setMaterials(arr);
         }
@@ -70,22 +70,19 @@ export default function SupplyOrderCreate() {
         setErr(e?.response?.data?.message || e.message);
       }
     })();
-  }, [presetMaterialId]);
+  }, [presetMaterialId, presetQty]);
 
-  // when user chooses a material from dropdown
   const onMaterialChange = async (id) => {
     setErr("");
     setMat(null);
     setSuppliers([]);
     setSupplierId("");
-
     if (!id) return;
+
     try {
-      // find from list for faster display
       const quick = materials.find((x) => x._id === id);
       setMat(quick || null);
 
-      // ensure full record
       if (!quick?.materialId || !quick?.category) {
         const res = await getRawMaterial(id);
         const m = res?.data?.data ?? res?.data ?? res;
@@ -95,8 +92,6 @@ export default function SupplyOrderCreate() {
       const s = await suppliersForMaterial(id);
       const sorted = sortByCheapest(s);
       setSuppliers(sorted);
-
-      // auto-select cheapest when material changes
       if (sorted.length) setSupplierId(sorted[0].supplierId);
     } catch (e) {
       setErr(e?.response?.data?.message || e.message);
@@ -117,7 +112,6 @@ export default function SupplyOrderCreate() {
     );
   }, [mat]);
 
-  // --- NEW: pricing calculations (recompute whenever supplier or quantity changes)
   const selectedSupplier = useMemo(
     () => suppliers.find((s) => s.supplierId === supplierId) || null,
     [suppliers, supplierId]
@@ -130,11 +124,11 @@ export default function SupplyOrderCreate() {
 
   const totalCost = unitPrice != null ? qtyNum * unitPrice : null;
   const advancePayment = totalCost != null ? totalCost / 2 : null;
-  // --- END NEW
 
   const onSubmit = async (e) => {
     e.preventDefault();
     setErr("");
+
     if (!mat?._id) return setErr("Please select a raw material.");
     if (!supplierId) return setErr("Please select a supplier.");
     const qty = Number(quantity);
@@ -142,14 +136,24 @@ export default function SupplyOrderCreate() {
 
     try {
       setBusy(true);
-      await createSupplyOrder({
+
+      const order = await createSupplyOrder({
         materialId: mat._id,
         supplierId,
         quantity: qty,
         needDate: needDate || undefined,
         note: note?.trim() || "",
       });
-      navigate("/inventory/supply-orders");
+
+      // 👇 NEW: auto-hide the alert that opened this form
+      if (alertId) {
+        // Snooze for 48h so it won't re-ping while the order is in progress
+        await snoozeAlert(alertId, 60 * 48).catch(() => {});
+        // If you prefer to hide immediately forever:
+        // await resolveAlert(alertId).catch(() => {});
+      }
+
+      navigate("/inventory/supply-orders"); // or navigate(`/inventory/supply-orders/${order._id}`)
     } catch (e) {
       setErr(e?.response?.data?.message || e.message);
     } finally {
@@ -163,7 +167,6 @@ export default function SupplyOrderCreate() {
       {err && <div className="my-3 text-sm text-red-600">{err}</div>}
 
       <form onSubmit={onSubmit} className="space-y-5">
-        {/* Raw material selector (only shown when NOT preset) */}
         {!presetMaterialId && (
           <div>
             <label className="block text-sm font-medium mb-1">Raw material</label>
@@ -185,7 +188,6 @@ export default function SupplyOrderCreate() {
           </div>
         )}
 
-        {/* Auto-filled, read-only info (shown once a material is known) */}
         {mat && (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div>
@@ -207,7 +209,6 @@ export default function SupplyOrderCreate() {
           </div>
         )}
 
-        {/* Supplier + Quantity */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div>
             <label className="block text-sm font-medium mb-1">Supplier</label>
@@ -223,15 +224,12 @@ export default function SupplyOrderCreate() {
                   {s.supplierName}
                   {s.company_name ? ` • ${s.company_name}` : ""}
                   {s.price != null
-                    ? ` — ${fmtLKR(s.price)}${mat?.uom ? ` / ${mat.uom}` : ""}${
-                        idx === 0 ? " (lowest)" : ""
-                      }`
+                    ? ` — ${fmtLKR(s.price)}${mat?.uom ? ` / ${mat.uom}` : ""}${idx === 0 ? " (lowest)" : ""}`
                     : ""}
                 </option>
               ))}
             </select>
 
-            {/* Mini comparison table (optional but handy) */}
             {mat && suppliers.length > 0 && (
               <div className="mt-3 border rounded overflow-auto">
                 <table className="min-w-full text-xs">
@@ -291,7 +289,7 @@ export default function SupplyOrderCreate() {
               onChange={(e) => setQuantity(e.target.value)}
               placeholder="e.g. 25"
             />
-            {/* NEW: pricing summary under quantity */}
+
             <div className="mt-3 text-sm bg-gray-50 rounded p-3">
               <div className="flex items-center justify-between">
                 <span className="text-gray-600">Unit price</span>
@@ -317,7 +315,6 @@ export default function SupplyOrderCreate() {
           </div>
         </div>
 
-        {/* Need date + Note */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div>
             <label className="block text-sm font-medium mb-1">Need date (optional)</label>
