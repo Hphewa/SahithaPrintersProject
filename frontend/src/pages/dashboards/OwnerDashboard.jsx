@@ -2,34 +2,233 @@
 import { Link } from "react-router-dom";
 import CompletedOrdersCard from "../owner/widgets/CompletedOrdersCard";
 
+const NAVY = "#0B2A6B";
+const BG = "#F3F5F8";
+
 export default function OwnerHome() {
   return (
-    <div className="max-w-4xl mx-auto px-4 py-8">
-      <h2 className="text-xl font-semibold mb-4">Owner Dashboard</h2>
+    <div className="min-h-screen" style={{ backgroundColor: BG }}>
+      {/* Page-scoped style to normalize button colors/sizes on this page only */}
+      <style>{`
+        /* Scope everything to this page container */
+        .owner-scope .btn,
+        .owner-scope .btn-primary,
+        .owner-scope .btn-outline {
+          background: ${NAVY} !important;
+          border-color: ${NAVY} !important;
+          color: #ffffff !important;
+          border-radius: 9999px !important; /* pill */
+          height: 40px !important;
+          min-width: 140px !important;
+          padding: 0 16px !important;
+        }
+        .owner-scope .btn:hover,
+        .owner-scope .btn-primary:hover,
+        .owner-scope .btn-outline:hover {
+          filter: brightness(0.95);
+        }
+        /* Disabled look (e.g., "Assign Delivery" when not allowed) */
+        .owner-scope .btn:disabled {
+          background: #e8ecf6 !important;
+          border-color: #e8ecf6 !important;
+          color: #64748b !important;
+          cursor: not-allowed !important;
+          opacity: 1 !important;
+        }
+      `}</style>
 
-      <div className="grid gap-4">
-        <Link to="/owner/workers" className="btn btn-block">
-          Manage Workers
-        </Link>
+      {/* Header / Hero */}
+      <section className="max-w-6xl mx-auto px-4 pt-8">
+        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+          <h2
+            className="text-2xl md:text-3xl font-extrabold leading-tight"
+            style={{ color: NAVY }}
+          >
+            Owner Dashboard
+          </h2>
+          <p className="mt-1 text-slate-600">
+            Quick access to worker management, order confirmations, task reporting, and delivery
+            oversight.
+          </p>
+        </div>
+      </section>
 
-        <Link to="/owner/confirm-orders" className="btn btn-block btn-primary">
-          Confirm Orders
-        </Link>
+      {/* Primary actions */}
+      <section className="max-w-6xl mx-auto px-4 py-6 owner-scope">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {/* Manage Workers */}
+          <Link
+            to="/owner/workers"
+            className="group rounded-2xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition"
+          >
+            <div className="p-6">
+              <div className="flex items-center justify-between">
+                <div
+                  className="h-12 w-12 rounded-xl flex items-center justify-center text-xl"
+                  style={{ backgroundColor: `${NAVY}0D`, color: NAVY }}
+                  aria-hidden
+                >
+                  👷
+                </div>
+                <svg
+                  className="h-6 w-6 opacity-60 group-hover:translate-x-0.5 transition"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  style={{ color: NAVY }}
+                >
+                  <path
+                    d="M9 5l7 7-7 7"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </div>
 
-        {/* Task Report entry */}
-        <Link to="/owner/task-report" className="btn btn-block">
-          Task Report
-        </Link>
+              <h3 className="mt-4 text-lg font-semibold" style={{ color: NAVY }}>
+                Manage Workers
+              </h3>
+              <p className="mt-1 text-sm text-slate-600">
+                Add, edit, and organize your staff and designers.
+              </p>
 
-        <Link to="/owner/deliveries" className="card bg-base-200 hover:bg-base-300">
-          <div className="card-body">
-            <div className="text-lg font-medium">Delivery Orders</div>
-            <div className="text-sm opacity-70">Manage assigned deliveries</div>
+              <div className="mt-5">
+                <span className="btn">Open</span>
+              </div>
+            </div>
+          </Link>
+
+          {/* Confirm Orders */}
+          <Link
+            to="/owner/confirm-orders"
+            className="group rounded-2xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition"
+          >
+            <div className="p-6">
+              <div className="flex items-center justify-between">
+                <div
+                  className="h-12 w-12 rounded-xl flex items-center justify-center text-xl"
+                  style={{ backgroundColor: `${NAVY}0D`, color: NAVY }}
+                  aria-hidden
+                >
+                  ✅
+                </div>
+                <svg
+                  className="h-6 w-6 opacity-60 group-hover:translate-x-0.5 transition"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  style={{ color: NAVY }}
+                >
+                  <path
+                    d="M9 5l7 7-7 7"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </div>
+
+              <h3 className="mt-4 text-lg font-semibold" style={{ color: NAVY }}>
+                Confirm Orders
+              </h3>
+              <p className="mt-1 text-sm text-slate-600">
+                Review and approve newly placed customer orders.
+              </p>
+
+              <div className="mt-5">
+                <span className="btn">Open</span>
+              </div>
+            </div>
+          </Link>
+
+          {/* Task Report */}
+          <Link
+            to="/owner/task-report"
+            className="group rounded-2xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition"
+          >
+            <div className="p-6">
+              <div className="flex items-center justify-between">
+                <div
+                  className="h-12 w-12 rounded-xl flex items-center justify-center text-xl"
+                  style={{ backgroundColor: `${NAVY}0D`, color: NAVY }}
+                  aria-hidden
+                >
+                  📊
+                </div>
+                <svg
+                  className="h-6 w-6 opacity-60 group-hover:translate-x-0.5 transition"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  style={{ color: NAVY }}
+                >
+                  <path
+                    d="M9 5l7 7-7 7"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </div>
+
+              <h3 className="mt-4 text-lg font-semibold" style={{ color: NAVY }}>
+                Task Report
+              </h3>
+              <p className="mt-1 text-sm text-slate-600">
+                Track progress and workloads across teams.
+              </p>
+
+              <div className="mt-5">
+                <span className="btn">Open</span>
+              </div>
+            </div>
+          </Link>
+        </div>
+      </section>
+
+      {/* Delivery Orders entry + Completed Orders widget */}
+      <section className="max-w-6xl mx-auto px-4 pb-10 owner-scope">
+        <Link
+          to="/owner/deliveries"
+          className="block bg-white rounded-2xl shadow-sm border border-slate-200 hover:shadow-md transition"
+        >
+          <div className="p-6 flex items-start gap-4">
+            <div
+              className="h-12 w-12 rounded-xl flex items-center justify-center text-xl shrink-0"
+              style={{ backgroundColor: `${NAVY}0D`, color: NAVY }}
+              aria-hidden
+            >
+              🚚
+            </div>
+            <div className="flex-1">
+              <div className="text-lg font-semibold" style={{ color: NAVY }}>
+                Delivery Orders
+              </div>
+              <div className="text-sm text-slate-600">Manage assigned deliveries</div>
+            </div>
+            <svg
+              className="h-6 w-6 opacity-60 self-center"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              style={{ color: NAVY }}
+            >
+              <path
+                d="M9 5l7 7-7 7"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
           </div>
         </Link>
 
-        <CompletedOrdersCard />
-      </div>
+        {/* Completed Orders widget (buttons inside are normalized by the scoped styles above) */}
+        <div className="mt-6">
+          <CompletedOrdersCard />
+        </div>
+      </section>
     </div>
   );
 }
