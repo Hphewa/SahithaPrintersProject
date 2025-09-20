@@ -49,6 +49,7 @@ import ProductCreate from "../pages/inventory/ProductCreate";
 import ProductsList from "../pages/inventory/ProductsList";
 import ProductEdit from "../pages/inventory/ProductEdit";
 
+
 /** Inventory – supply orders */
 import SupplyOrderCreate from "../pages/inventory/SupplyOrderCreate";
 import SupplyOrdersList from "../pages/inventory/SupplyOrdersList";

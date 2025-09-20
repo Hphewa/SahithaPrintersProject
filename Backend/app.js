@@ -30,7 +30,10 @@ const supplyOrderRoutes       = require("./Routes/SupplyOrderRoutes");
 const supplierMaterialRoutes  = require("./Routes/SupplierMaterialRoutes");
 const taskReportRoutes        = require("./Routes/TaskReportRoutes");
 const NotificationRoutes      = require("./Routes/NotificationRoutes");
-const supplyReportRoutes      = require("./Routes/SupplyReportRoutes");
+
+const supplyReportRoutes = require("./Routes/SupplyReportRoutes"); 
+const calendarRoutes = require("./Routes/CalendarRoutes");
+
 
 // ⬇️ mount BOTH report routers
 const orderReportRoutes       = require("./Routes/OReportRoutes");   // /api/reports/monthly (orders)
@@ -71,6 +74,7 @@ app.use("/api/users", userRoutes);
 app.use("/api/products", productRoutes);
 app.use("/api/quotations", quotationRoutes);
 app.use("/api/orders", orderRoutes);
+app.use("/api/calendar", calendarRoutes);
 
 // ⬇️ register both
 app.use("/api/reports", orderReportRoutes);

@@ -5,6 +5,7 @@ import { listStockAlerts, fetchInventoryMonthly } from "../../services/api";
 import { exportInventoryMonthlyPDF } from "../../reports/inventoryMonthlyPdf";
 import NotificationBell from "../../components/NotificationBell";
 import dayjs from "dayjs";
+import SupplyCalendarMini from "../../components/SupplyCalendarMini";
 
 // ⬇️ ADD
 import StockCategoryCharts from "../inventory/widgets/StockCategoryCharts";
@@ -31,7 +32,9 @@ export default function InventoryDashboard() {
     }
   }
 
-  useEffect(() => { loadAlerts(); }, []);
+  useEffect(() => {
+    loadAlerts();
+  }, []);
 
   async function onExportMonthlyPdf() {
     try {
@@ -39,7 +42,8 @@ export default function InventoryDashboard() {
       const { data: report } = await fetchInventoryMonthly(month); // expect { ok, data }
       await exportInventoryMonthlyPDF(report, {
         companyName: "Sahitha Printers",
-        companyLine2: "No. 123, Main Street, Maharagama, Sri Lanka • +94 77 000 0000",
+        companyLine2:
+          "No. 123, Main Street, Maharagama, Sri Lanka • +94 77 000 0000",
       });
     } catch (e) {
       alert(e?.message || "Failed to generate monthly PDF");
@@ -80,8 +84,8 @@ export default function InventoryDashboard() {
 
           <NotificationBell />
           <Link className="btn" to="/inventory/reports/supply-monthly">
-  Monthly Supply Orders Report
-</Link>
+            Monthly Supply Orders Report
+          </Link>
         </div>
       </div>
 
@@ -93,7 +97,8 @@ export default function InventoryDashboard() {
           <div className="flex items-center gap-3">
             <strong>{alerts.length}</strong>
             <span>
-              {alerts.length === 1 ? "item is" : "items are"} below the reorder level.
+              {alerts.length === 1 ? "item is" : "items are"} below the reorder
+              level.
             </span>
             <button className="btn btn-xs ml-auto" onClick={loadAlerts}>
               Refresh
@@ -121,6 +126,7 @@ export default function InventoryDashboard() {
       )}
       {err && <div className="alert alert-error mb-4">{err}</div>}
 
+      {/* Quick links */}
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
         <Link className="btn btn-primary" to="/inventory/raw-materials/new">
           + Add Raw Material
@@ -148,8 +154,16 @@ export default function InventoryDashboard() {
         </Link>
       </div>
 
-      {/* ⬇️ NEW: charts per category */}
-      <StockCategoryCharts />
+      {/* Charts */}
+      <div className="mt-6">
+        <StockCategoryCharts />
+      </div>
+
+      {/* Calendar */}
+      <div className="mt-6">
+        <h3 className="text-lg font-medium mb-2">Raw Material Calendar</h3>
+  <SupplyCalendarMini role="inventory_manager" />
+      </div>
     </div>
   );
 }
