@@ -3,7 +3,11 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { API_BASE, getOrder, getQuotation } from "../../services/api";
 
-// ---------- small helpers ----------
+/* ------- palette ------- */
+const NAVY = "#0B2A6B";
+const SOFT = "#F3F5F8";
+
+/* ------- small helpers ------- */
 function fmtDate(d) {
   if (!d) return "-";
   const x = new Date(d);
@@ -37,7 +41,14 @@ function makeUrl(u) {
   if (/^https?:\/\//i.test(s)) return s;
   return `${API_BASE}${s.startsWith("/") ? "" : "/"}${s}`;
 }
+function fileNameFromPath(p) {
+  if (!p) return "";
+  const s = String(p);
+  const idx = s.lastIndexOf("/");
+  return idx >= 0 ? s.slice(idx + 1) : s;
+}
 
+/* ------- component ------- */
 export default function OwnerOrderDetail() {
   const { id } = useParams();
   const [order, setOrder] = useState(null);
@@ -52,12 +63,10 @@ export default function OwnerOrderDetail() {
         setErr("");
         setLoading(true);
 
-        // ----- load order -----
         const o = await getOrder(id);
         if (!mounted) return;
         setOrder(o);
 
-        // ----- load full quotation if we only got an id/minimal -----
         const qRef = o?.quotation || o?.quotationId;
         if (!qRef) {
           setQuotation(null);
@@ -74,12 +83,10 @@ export default function OwnerOrderDetail() {
         if (mounted) setLoading(false);
       }
     })();
-    return () => {
-      mounted = false;
-    };
+    return () => { mounted = false; };
   }, [id]);
 
-  // ---------- derived fields ----------
+  /* ------- derived ------- */
   const needDate = firstNonEmpty(
     order?.needDate,
     order?.need_date,
@@ -100,49 +107,40 @@ export default function OwnerOrderDetail() {
   const deliveryAddress =
     order?.deliveryAddress || order?.delivery_address || "-";
 
-  const advanceAmount =
-    order?.advanceAmount ?? order?.advance_amount ?? null;
+  const advanceAmount = order?.advanceAmount ?? order?.advance_amount ?? null;
 
-  const advanceReceiptPath = firstNonEmpty(
-    order?.advanceReceipt?.url,
-    order?.advanceReceiptUrl,
-    order?.advanceReceiptURL,
-    order?.advanceReceipt_path,
-    order?.advanceReceiptPath,
-    order?.advance_receipt_path,
-    order?.advance_receipt_url,
-    order?.advanceReceipt
-  );
-  const advanceReceiptUrl = makeUrl(advanceReceiptPath);
+  // try many shapes for a design file (string, object with url, array)
+  const rawDesign =
+    firstNonEmpty(
+      quotation?.designFile?.url,
+      quotation?.designFileUrl,
+      quotation?.design_file_url,
+      quotation?.designFile_path,
+      quotation?.designFile,
+      quotation?.designFiles?.[0]?.url,
+      quotation?.designFiles?.[0],
+      order?.designFile?.url,
+      order?.designFileUrl,
+      order?.design_file_url,
+      order?.designFile_path,
+      order?.designFile
+    ) || null;
 
-  // ---------- quotation details ----------
+  const qDesignFileUrl = makeUrl(rawDesign);
+  const qDesignFileName = fileNameFromPath(rawDesign);
+
+  // quotation details
   const qNumber =
     quotation?.quotationNo || quotation?.qtnNo || quotation?._id || "-";
   const qQty = quotation?.quantity ?? quotation?.qty ?? "-";
   const qColor = quotation?.colorMode || quotation?.color_mode || "-";
   const qSides = quotation?.sides ?? quotation?.side ?? "-";
-
-  // ✅ NEW: robust paper/size fallbacks (supports both DB shapes)
   const qPaper =
     quotation?.paperTypeId?.paperType || quotation?.paperType || "-";
   const qSize =
-    quotation?.sizeId?.size ||
-    quotation?.size ||
-    quotation?.sizeName ||
-    "-";
-
-  const qComments = quotation?.comments || quotation?.notes || "-";
-  const qDesignFilePath = firstNonEmpty(
-    quotation?.designFile?.url,
-    quotation?.designFileUrl,
-    quotation?.design_file_url,
-    quotation?.designFile,
-    quotation?.designFile_path
-  );
-  const qDesignFileUrl = makeUrl(qDesignFilePath);
+    quotation?.sizeId?.size || quotation?.size || quotation?.sizeName || "-";
   const qPlaced = quotation?.createdAt || quotation?.created_at;
 
-  // ✅ NEW: product name with wide fallbacks
   const qProductName =
     order?.productId?.productName ||
     quotation?.productId?.productName ||
@@ -151,196 +149,197 @@ export default function OwnerOrderDetail() {
     quotation?.productName ||
     "-";
 
-  // ---------- customer ----------
+  // customer (email row removed by request)
   const cust = order?.customerId || {};
-  const custName = `${cust?.first_name || cust?.name || ""} ${
-    cust?.last_name || ""
-  }`.trim() || "-";
-
-  // ✅ NEW: also check person_id.email if Customer.email is empty
-  const custEmail = cust?.email || cust?.person_id?.email || "-";
+  const custName =
+    `${cust?.first_name || cust?.name || ""} ${cust?.last_name || ""}`.trim() ||
+    "-";
   const custPhone = cust?.phone_number || "-";
 
-  return (
-    <div className="max-w-5xl mx-auto px-4 py-8">
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-xl font-semibold">Order details</h1>
-        <Link to="/owner/confirm-orders" className="btn btn-ghost btn-sm">
-          ← Back
-        </Link>
+  /* ------- UI helpers ------- */
+  const Card = ({ title, children, className = "" }) => (
+    <div
+      className={`rounded-2xl bg-white shadow-sm ${className}`}
+      style={{ border: `1px solid ${SOFT}` }}
+    >
+      <div className="p-5">
+        {title && (
+          <div className="mb-3 text-base font-medium" style={{ color: NAVY }}>
+            {title}
+          </div>
+        )}
+        {children}
       </div>
+    </div>
+  );
 
-      {err && <div className="alert alert-error mb-4">{err}</div>}
-      {loading && <div>Loading…</div>}
+  const Badge = ({ children }) => (
+    <span
+      className="px-3 py-1 rounded-full text-xs font-medium"
+      style={{ background: SOFT, color: NAVY, border: `1px solid ${SOFT}` }}
+    >
+      {children}
+    </span>
+  );
 
-      {!loading && order && (
-        <>
-          {/* -------- Order -------- */}
-          <div className="card bg-base-200 mb-4">
-            <div className="card-body">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <div className="text-xs opacity-70">Order No</div>
+  const Label = ({ children }) => (
+    <div className="text-xs" style={{ color: NAVY, opacity: 0.7 }}>
+      {children}
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen" style={{ background: SOFT }}>
+      <div className="max-w-5xl mx-auto px-4 py-8">
+        {/* header */}
+        <div className="flex items-center justify-between mb-6">
+          <h1 className="text-xl md:text-2xl font-semibold" style={{ color: NAVY }}>
+            Order details
+          </h1>
+          <Link
+            to="/owner/confirm-orders"
+            className="btn btn-sm"
+            style={{ color: NAVY, background: "white", borderColor: NAVY }}
+          >
+            ← Back
+          </Link>
+        </div>
+
+        {/* error / loading */}
+        {err && (
+          <div
+            className="mb-4 rounded-lg px-4 py-3"
+            style={{ background: SOFT, color: NAVY, border: `1px solid ${NAVY}` }}
+          >
+            {err}
+          </div>
+        )}
+        {loading && <div style={{ color: NAVY }}>Loading…</div>}
+
+        {!loading && order && (
+          <>
+            {/* ----- Order ----- */}
+            <Card>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                  <Label>Order No</Label>
                   <div className="font-mono text-lg">{order.orderNo}</div>
                 </div>
 
-                <div className="space-y-2">
-                  <div className="text-xs opacity-70">Status</div>
-                  <div>
-                    <span className="badge">{order.status}</span>
-                  </div>
+                <div>
+                  <Label>Status</Label>
+                  <div><Badge>{order.status}</Badge></div>
                 </div>
 
-                <div className="space-y-2">
-                  <div className="text-xs opacity-70">Need date</div>
+                <div>
+                  <Label>Need date</Label>
                   <div className="flex items-center gap-2">
                     <span>{fmtDate(needDate)}</span>
-                    <span
-                      className={`badge ${
-                        needDateDays.includes("late")
-                          ? "badge-error"
-                          : needDateDays === "today"
-                          ? "badge-warning"
-                          : "badge-success"
-                      }`}
-                    >
-                      {needDateDays}
-                    </span>
+                    {needDateDays !== "-" && <Badge>{needDateDays}</Badge>}
                   </div>
                 </div>
 
-                <div className="space-y-2">
-                  <div className="text-xs opacity-70">Total price</div>
+                <div>
+                  <Label>Total price</Label>
                   <div>{totalPrice != null ? `Rs. ${totalPrice}` : "-"}</div>
                 </div>
 
-                <div className="space-y-2">
-                  <div className="text-xs opacity-70">Delivery mode</div>
+                <div>
+                  <Label>Delivery mode</Label>
                   <div className="capitalize">{deliveryMode}</div>
                 </div>
 
                 {String(deliveryMode).toLowerCase() === "delivery" && (
-                  <div className="space-y-2 md:col-span-1">
-                    <div className="text-xs opacity-70">Delivery address</div>
+                  <div>
+                    <Label>Delivery address</Label>
                     <div className="break-words">{deliveryAddress}</div>
                   </div>
                 )}
 
-                {(advanceAmount != null || advanceReceiptUrl) && (
-                  <div className="space-y-2 md:col-span-2">
-                    <div className="text-xs opacity-70">Advance payment</div>
-                    <div className="flex items-center gap-3">
-                      <span>
-                        {advanceAmount != null ? `Rs. ${advanceAmount}` : "-"}
-                      </span>
-                      {advanceReceiptUrl && (
-                        <a
-                          className="btn btn-sm"
-                          href={advanceReceiptUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          View receipt
-                        </a>
-                      )}
+                {(advanceAmount != null || qDesignFileUrl) && (
+                  <div className="md:col-span-2">
+                    <Label>Advance payment</Label>
+                    <div className="flex items-center gap-3 mt-1">
+                      <span>{advanceAmount != null ? `Rs. ${advanceAmount}` : "-"}</span>
                     </div>
                   </div>
                 )}
               </div>
-            </div>
-          </div>
+            </Card>
 
-          {/* -------- Customer -------- */}
-          <div className="card bg-base-200 mb-4">
-            <div className="card-body">
-              <div className="text-base font-medium mb-3">Customer</div>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {/* ----- Customer (email removed) ----- */}
+            <Card title="Customer" className="mt-5">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <div>
-                  <div className="text-xs opacity-70">Name</div>
+                  <Label>Name</Label>
                   <div>{custName}</div>
                 </div>
                 <div>
-                  <div className="text-xs opacity-70">Email</div>
-                  <div className="break-words">{custEmail}</div>
-                </div>
-                <div>
-                  <div className="text-xs opacity-70">Phone</div>
+                  <Label>Phone</Label>
                   <div>{custPhone}</div>
                 </div>
+                <div />
               </div>
-            </div>
-          </div>
+            </Card>
 
-          {/* -------- Quotation -------- */}
-          <div className="card bg-base-200">
-            <div className="card-body">
-              <div className="text-base font-medium mb-3">Quotation</div>
+            {/* ----- Quotation (comments removed) ----- */}
+            <Card title="Quotation" className="mt-5">
               {!quotation && <div>No quotation details available.</div>}
               {quotation && (
                 <>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-4">
                     <div>
-                      <div className="text-xs opacity-70">Quotation No / ID</div>
+                      <Label>Quotation No / ID</Label>
                       <div className="font-mono">{qNumber}</div>
                     </div>
                     <div>
-                      <div className="text-xs opacity-70">Placed on</div>
+                      <Label>Placed on</Label>
                       <div>{fmtDateTime(qPlaced)}</div>
                     </div>
                     <div>
-                      <div className="text-xs opacity-70">Need date</div>
-                      <div>
-                        {fmtDate(quotation.needDate || quotation.need_date)}
-                      </div>
+                      <Label>Need date</Label>
+                      <div>{fmtDate(quotation.needDate || quotation.need_date)}</div>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-                    {/* ✅ NEW Product row */}
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-4">
                     <div>
-                      <div className="text-xs opacity-70">Product</div>
+                      <Label>Product</Label>
                       <div className="break-words">{qProductName}</div>
                     </div>
-
                     <div>
-                      <div className="text-xs opacity-70">Quantity</div>
+                      <Label>Quantity</Label>
                       <div>{qQty}</div>
                     </div>
                     <div>
-                      <div className="text-xs opacity-70">Color mode</div>
+                      <Label>Color mode</Label>
                       <div className="capitalize">{qColor}</div>
                     </div>
                     <div>
-                      <div className="text-xs opacity-70">Sides</div>
+                      <Label>Sides</Label>
                       <div>{qSides}</div>
                     </div>
-
-                    {/* ✅ Improved Paper/Size row */}
                     <div>
-                      <div className="text-xs opacity-70">Paper / Size</div>
+                      <Label>Paper / Size</Label>
                       <div>
-                        {[qPaper, qSize]
-                          .filter((v) => v && v !== "-")
-                          .join(" / ") || "-"}
+                        {[qPaper, qSize].filter((v) => v && v !== "-").join(" / ") || "-"}
                       </div>
                     </div>
-
-                    <div className="md:col-span-2">
-                      <div className="text-xs opacity-70">Comments</div>
-                      <div className="break-words">{qComments}</div>
-                    </div>
+                    <div />
                   </div>
 
                   <div className="flex items-center gap-3">
-                    <div className="text-xs opacity-70">Design file</div>
+                    <Label>Design file</Label>
                     {qDesignFileUrl ? (
                       <a
-                        className="btn btn-sm"
+                        className="btn btn-sm text-white"
+                        style={{ background: NAVY, borderColor: NAVY }}
                         href={qDesignFileUrl}
                         target="_blank"
                         rel="noreferrer"
+                        title={qDesignFileName || "Download"}
                       >
-                        View / download
+                        {qDesignFileName || "View / download"}
                       </a>
                     ) : (
                       <span>-</span>
@@ -348,10 +347,10 @@ export default function OwnerOrderDetail() {
                   </div>
                 </>
               )}
-            </div>
-          </div>
-        </>
-      )}
+            </Card>
+          </>
+        )}
+      </div>
     </div>
   );
 }
