@@ -1,8 +1,9 @@
 // src/pages/AccountProfile.jsx
 import { useEffect, useMemo, useState } from "react";
-import api, { API_BASE } from "../services/api";
+import api, { API_BASE, changeMyPassword } from "../services/api";
 import { useAuth } from "../context/AuthContext";
 import { Link } from "react-router-dom";
+
 
 // supplier helpers
 import {
@@ -15,8 +16,15 @@ import {
   deleteSupplierMaterialLink,
 } from "../services/api";
 
+
 export default function AccountProfile() {
   const { user, login } = useAuth();
+
+  // password change (all roles)
+  const [curPass, setCurPass] = useState("");
+  const [newPass, setNewPass] = useState("");
+  const [confPass, setConfPass] = useState("");
+  const [savingPwd, setSavingPwd] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -257,7 +265,28 @@ export default function AccountProfile() {
     }
   };
 
-
+  async function onChangePassword(e) {
+  e.preventDefault();
+    setErr(""); setOk("");
+    if (!newPass || newPass.length < 6) {
+      setErr("New password must be at least 6 characters");
+      return;
+    }
+    if (newPass !== confPass) {
+      setErr("Passwords do not match");
+      return;
+    }
+    setSavingPwd(true);
+    try {
+      await changeMyPassword({ currentPassword: curPass, newPassword: newPass });
+      setOk("Password updated.");
+      setCurPass(""); setNewPass(""); setConfPass("");
+    } catch (e2) {
+      setErr(e2?.response?.data?.message || e2.message);
+    } finally {
+      setSavingPwd(false);
+    }
+  }
   
 
   // ---------- Supplier materials: row helpers ----------
@@ -424,6 +453,60 @@ export default function AccountProfile() {
               <Link className="btn btn-ghost" to={isSupplier ? "/supplier" : "/"}>Back</Link>
             </div>
           </form>
+
+
+          {/* Change password (all roles) */}
+          <div className="rounded border p-4 bg-gray-50 mt-2">
+            <h3 className="font-semibold mb-3 text-sm">Change password</h3>
+            <form className="grid gap-3" onSubmit={onChangePassword}>
+              <div>
+                <label className="text-sm font-medium">Current password</label>
+                <input
+                  type="password"
+                  className="input input-bordered w-full"
+                  value={curPass}
+                  onChange={(e) => setCurPass(e.target.value)}
+                  placeholder="Enter current password"
+                  autoComplete="current-password"
+                  required
+                />
+              </div>
+              <div className="grid md:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-sm font-medium">New password</label>
+                  <input
+                    type="password"
+                    className="input input-bordered w-full"
+                    value={newPass}
+                    onChange={(e) => setNewPass(e.target.value)}
+                    placeholder="At least 6 characters"
+                    autoComplete="new-password"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="text-sm font-medium">Confirm new password</label>
+                  <input
+                    type="password"
+                    className="input input-bordered w-full"
+                    value={confPass}
+                    onChange={(e) => setConfPass(e.target.value)}
+                    autoComplete="new-password"
+                    required
+                  />
+                </div>
+              </div>
+              <div>
+                <button className="btn" disabled={savingPwd}>
+                  {savingPwd ? "Updating…" : "Update password"}
+                </button>
+              </div>
+            </form>
+          </div>
+
+
+
+
 
           {/* Supplier materials editor */}
           {isSupplier && (

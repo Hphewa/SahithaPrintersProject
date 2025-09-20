@@ -324,3 +324,28 @@ exports.login = async (req, res) => {
     return res.status(500).json({ status: "error", message: err.message });
   }
 };
+
+// -------- Change my password (self, any logged-in role) --------
+exports.changeMyPassword = async (req, res) => {
+  try {
+    const personId = req.user?._id;
+    const { currentPassword, newPassword } = req.body || {};
+    if (!personId) return res.status(401).json({ message: "Unauthorized" });
+   if (!currentPassword || !newPassword)
+      return res.status(400).json({ message: "currentPassword and newPassword are required" });
+    if (String(newPassword).length < 6)
+      return res.status(400).json({ message: "New password must be at least 6 characters" });
+
+    const person = await Person.findById(personId);
+    if (!person) return res.status(404).json({ message: "Account not found" });
+
+    const ok = await bcrypt.compare(currentPassword, person.password_hash || "");
+    if (!ok) return res.status(401).json({ message: "Current password is incorrect" });
+
+    const password_hash = await bcrypt.hash(String(newPassword), 12);
+    await Person.updateOne({ _id: personId }, { $set: { password_hash } });
+    res.json({ status: "ok", message: "Password updated" });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
