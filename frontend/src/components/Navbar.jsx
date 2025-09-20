@@ -158,7 +158,7 @@ export default function Navbar() {
           <Link to="/about" className="hover:underline" style={{ color: NAVY }}>
             About
           </Link>
-          <Link to="/contact" className="hover:underline" style={{ color: NAVY }}>
+          <Link to="/support" className="hover:underline" style={{ color: NAVY }}>
             Need Help?
           </Link>
         </div>

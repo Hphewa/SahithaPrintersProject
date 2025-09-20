@@ -168,7 +168,7 @@ export default function Footer() {
               </Link>
             </li>
             <li>
-              <Link to="/contact" className="hover:underline" style={{ color: NAVY }}>
+              <Link to="/support" className="hover:underline" style={{ color: NAVY }}>
                 Need Help?
               </Link>
             </li>

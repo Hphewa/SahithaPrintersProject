@@ -1,0 +1,174 @@
+// src/pages/support/HelpCenter.jsx
+import { useMemo, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { FAQS } from "../../data/faqs";
+import { useNavigate } from "react-router-dom";
+
+// ✅ Lucide icons
+import { MessageCircle, Phone, Mail } from "lucide-react";
+
+const NAVY = "#0B2A6B";
+const PILL_BORDER = NAVY;
+const ANSWER_BG = "rgba(11, 42, 107, 0.06)";
+
+export default function HelpCenter() {
+  const [query, setQuery] = useState("");
+  const navigate = useNavigate();
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return FAQS;
+    return FAQS.filter(
+      (it) => it.q.toLowerCase().includes(q) || it.a.toLowerCase().includes(q)
+    );
+  }, [query]);
+
+  return (
+    <div className="min-h-screen bg-base-100">
+      {/* HERO */}
+      <section
+        className="relative"
+        style={{
+          backgroundImage:
+            "url('https://images.unsplash.com/photo-1520881363902-a0ff4e722963?q=80&w=1600&auto=format&fit=crop')",
+          backgroundSize: "cover",
+          backgroundPosition: "center",
+        }}
+      >
+        <div className="bg-white/70">
+          <div className="max-w-6xl mx-auto px-4 py-14 text-center">
+            <h1 className="text-3xl md:text-5xl font-semibold" style={{ color: NAVY }}>
+              How can we help you today?
+            </h1>
+            <p className="mt-3 opacity-80" style={{ color: NAVY }}>
+              Ask us a question. Let’s talk your language.
+            </p>
+
+            {/* Search */}
+            <div className="mt-7 max-w-3xl mx-auto">
+              <label
+                className="flex items-center gap-3 bg-white rounded-2xl px-4 py-2 shadow-sm"
+                style={{ border: `1px solid ${NAVY}`, color: NAVY }}
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24">
+                  <path d="M21 21l-4.3-4.3" stroke="currentColor" strokeWidth="2" fill="none" />
+                  <circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="2" fill="none" />
+                </svg>
+                <input
+                  type="text"
+                  className="grow outline-none bg-transparent placeholder-gray-400"
+                  placeholder="Search FAQs…"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              </label>
+              <div className="text-sm mt-2 opacity-70" style={{ color: NAVY }}>
+                {filtered.length} result{filtered.length !== 1 ? "s" : ""}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* FAQs */}
+      <section className="max-w-5xl mx-auto px-4 py-10">
+        <h2
+          className="text-2xl md:text-3xl font-semibold text-center mb-8"
+          style={{ color: NAVY }}
+        >
+          Most Common Questions
+        </h2>
+
+        <div className="space-y-4">
+          {filtered.map((item, idx) => (
+            <details key={idx} className="group">
+              <summary
+                className="list-none cursor-pointer flex items-center justify-between gap-3 px-5 py-3 rounded-full bg-white transition-colors"
+                style={{ border: `2px solid ${PILL_BORDER}`, color: NAVY }}
+              >
+                <span className="text-base md:text-[1.05rem] font-medium truncate">
+                  {item.q}
+                </span>
+                <span
+                  className="shrink-0 grid place-items-center rounded-full h-9 w-9"
+                  style={{ border: `2px solid ${PILL_BORDER}`, color: NAVY }}
+                >
+                  <svg
+                    className="transition-transform duration-200 group-open:rotate-180"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
+                </span>
+              </summary>
+
+              <div className="px-6 md:px-8">
+                <div
+                  className="prose prose-slate max-w-none mt-4 rounded-2xl px-4 md:px-6 py-4"
+                  style={{ background: ANSWER_BG }}
+                >
+                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                    {item.a}
+                  </ReactMarkdown>
+                </div>
+              </div>
+            </details>
+          ))}
+        </div>
+      </section>
+
+      {/* Contact options with icons */}
+      <section className="bg-base-200">
+        <div className="max-w-6xl mx-auto px-4 py-12">
+          <h3 className="text-center text-2xl font-semibold mb-8" style={{ color: NAVY }}>
+            Do you need personalized help?
+          </h3>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {/* Chat */}
+            <div className="rounded-2xl bg-white border p-6 text-center" style={{ borderColor: NAVY }}>
+              <MessageCircle size={40} className="mx-auto mb-3 text-blue-600" />
+              <h4 className="font-semibold mb-1" style={{ color: NAVY }}>Chat with our operator</h4>
+              <p className="opacity-70 mb-4" style={{ color: NAVY }}>
+                Quick answers about orders, artwork, and delivery.
+              </p>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => navigate("/chat")}
+              >
+                Start the Chat
+              </button>
+            </div>
+
+            {/* Phone */}
+            <div className="rounded-2xl bg-white border p-6 text-center" style={{ borderColor: NAVY }}>
+              <Phone size={40} className="mx-auto mb-3 text-green-600" />
+              <h4 className="font-semibold mb-1" style={{ color: NAVY }}>Call Customer Support</h4>
+              <p className="opacity-70 mb-4" style={{ color: NAVY }}>Mon–Fri 9:00–18:00</p>
+              <a href="tel:+94112841251" className="btn btn-outline">011 284 1251</a>
+            </div>
+
+            {/* Mail */}
+            <div className="rounded-2xl bg-white border p-6 text-center" style={{ borderColor: NAVY }}>
+              <Mail size={40} className="mx-auto mb-3 text-red-600" />
+              <h4 className="font-semibold mb-1" style={{ color: NAVY }}>Write us & open a ticket</h4>
+              <p className="opacity-70 mb-4" style={{ color: NAVY }}>
+                Send details and attachments—we’ll reply by email.
+              </p>
+              <a href="/support/ticket" className="btn btn-outline">Fill out the form</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
