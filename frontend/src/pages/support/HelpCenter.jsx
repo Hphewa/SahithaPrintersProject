@@ -136,13 +136,16 @@ export default function HelpCenter() {
             {/* Chat */}
             <div className="rounded-2xl bg-white border p-6 text-center" style={{ borderColor: NAVY }}>
               <MessageCircle size={40} className="mx-auto mb-3 text-blue-600" />
-              <h4 className="font-semibold mb-1" style={{ color: NAVY }}>Chat with our operator</h4>
+              <h4 className="font-semibold mb-1" style={{ color: NAVY }}>
+                Chat with our operator
+              </h4>
               <p className="opacity-70 mb-4" style={{ color: NAVY }}>
                 Quick answers about orders, artwork, and delivery.
               </p>
               <button
                 type="button"
-                className="btn btn-primary"
+                className="btn"
+                style={{ backgroundColor: NAVY, borderColor: NAVY, color: "#fff" }}
                 onClick={() => navigate("/chat")}
               >
                 Start the Chat
@@ -152,7 +155,9 @@ export default function HelpCenter() {
             {/* Phone */}
             <div className="rounded-2xl bg-white border p-6 text-center" style={{ borderColor: NAVY }}>
               <Phone size={40} className="mx-auto mb-3 text-green-600" />
-              <h4 className="font-semibold mb-1" style={{ color: NAVY }}>Call Customer Support</h4>
+              <h4 className="font-semibold mb-1" style={{ color: NAVY }}>
+                Call Customer Support
+              </h4>
               <p className="opacity-70 mb-4" style={{ color: NAVY }}>Mon–Fri 9:00–18:00</p>
               <a href="tel:+94112841251" className="btn btn-outline">011 284 1251</a>
             </div>
@@ -160,7 +165,9 @@ export default function HelpCenter() {
             {/* Mail */}
             <div className="rounded-2xl bg-white border p-6 text-center" style={{ borderColor: NAVY }}>
               <Mail size={40} className="mx-auto mb-3 text-red-600" />
-              <h4 className="font-semibold mb-1" style={{ color: NAVY }}>Write us & open a ticket</h4>
+              <h4 className="font-semibold mb-1" style={{ color: NAVY }}>
+                Write us & open a ticket
+              </h4>
               <p className="opacity-70 mb-4" style={{ color: NAVY }}>
                 Send details and attachments—we’ll reply by email.
               </p>

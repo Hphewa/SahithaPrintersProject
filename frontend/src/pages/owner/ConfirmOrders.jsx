@@ -21,7 +21,8 @@ const NAVY = "#0B2A6B";
 const SOFT = "#F3F5F8";
 
 /* ---------- Small helpers ---------- */
-const STATUSES = ["assigned", "in_progress", "blocked", "done", "cancelled"];
+/** Allowed statuses for editing (blocked/cancelled removed) */
+const STATUSES = ["assigned", "in_progress", "done"];
 
 function fmtDate(d) {
   if (!d) return "-";
@@ -35,15 +36,21 @@ function bothProdTasksDone(tasks = []) {
 }
 function pickNeedDate(o) {
   return (
-    o?.needDate || o?.need_date ||
-    o?.quotationId?.needDate || o?.quotationId?.need_date ||
-    o?.quotation?.needDate || o?.quotation?.need_date || null
+    o?.needDate ||
+    o?.need_date ||
+    o?.quotationId?.needDate ||
+    o?.quotationId?.need_date ||
+    o?.quotation?.needDate ||
+    o?.quotation?.need_date ||
+    null
   );
 }
 function pickProductName(o) {
   return (
-    o?.product?.name || o?.productName ||
-    o?.productId?.name || o?.productId?.productName ||
+    o?.product?.name ||
+    o?.productName ||
+    o?.productId?.name ||
+    o?.productId?.productName ||
     o?.quotationId?.productId?.productName ||
     o?.quotation?.productId?.productName ||
     o?.quotationId?.product?.name ||
@@ -51,7 +58,8 @@ function pickProductName(o) {
     o?.quotationId?.productId?.name ||
     o?.quotation?.product?.name ||
     o?.quotation?.productName ||
-    o?.quotation?.productId?.name || null
+    o?.quotation?.productId?.name ||
+    null
   );
 }
 function isDeliveryAllowed(o) {
@@ -105,7 +113,7 @@ function TasksDrawer({ open, onClose, order, refreshOrders }) {
         prevStatusRef.current = diffAndNotify(prevStatusRef.current || {}, items || []);
       } else {
         const base = {};
-        (items || []).forEach((t) => { base[t._id] = t.status; });
+        (items || []).forEach((t) => (base[t._id] = t.status));
         prevStatusRef.current = base;
       }
     } catch (e) {
@@ -115,7 +123,9 @@ function TasksDrawer({ open, onClose, order, refreshOrders }) {
     }
   };
 
-  useEffect(() => { if (open) load(false); }, [open, order?._id]); // eslint-disable-line
+  useEffect(() => {
+    if (open) load(false);
+  }, [open, order?._id]); // eslint-disable-line
   useEffect(() => {
     if (!open || !order?._id) return;
     const id = setInterval(() => load(true), 10000);
@@ -153,7 +163,7 @@ function TasksDrawer({ open, onClose, order, refreshOrders }) {
   };
 
   if (!open) return null;
-  const allowMarkReady = allDone && (order?.status !== "ready");
+  const allowMarkReady = allDone && order?.status !== "ready";
 
   return (
     <div className="fixed inset-0 z-40" style={{ background: "rgba(0,0,0,0.25)" }}>
@@ -166,10 +176,7 @@ function TasksDrawer({ open, onClose, order, refreshOrders }) {
         </div>
 
         {banner && (
-          <div
-            className="mb-3 rounded-lg px-3 py-2 text-sm"
-            style={{ background: SOFT, color: NAVY }}
-          >
+          <div className="mb-3 rounded-lg px-3 py-2 text-sm" style={{ background: SOFT, color: NAVY }}>
             {banner}
           </div>
         )}
@@ -177,11 +184,7 @@ function TasksDrawer({ open, onClose, order, refreshOrders }) {
 
         {allowMarkReady && (
           <div className="mb-3">
-            <button
-              className="btn text-white"
-              style={{ background: NAVY, borderColor: NAVY }}
-              onClick={onMarkReady}
-            >
+            <button className="btn text-white" style={{ background: NAVY, borderColor: NAVY }} onClick={onMarkReady}>
               Mark Order as READY
             </button>
           </div>
@@ -192,14 +195,9 @@ function TasksDrawer({ open, onClose, order, refreshOrders }) {
 
         <div className="space-y-3">
           {rows.map((t) => {
-            const avatar = t?.assignedTo?.profile_image_path
-              ? `${API_BASE}${t.assignedTo.profile_image_path}` : "";
+            const avatar = t?.assignedTo?.profile_image_path ? `${API_BASE}${t.assignedTo.profile_image_path}` : "";
             return (
-              <div
-                key={t._id}
-                className="rounded-xl border shadow-sm"
-                style={{ background: "white", borderColor: SOFT }}
-              >
+              <div key={t._id} className="rounded-xl border shadow-sm" style={{ background: "white", borderColor: SOFT }}>
                 <div className="p-4 gap-2">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
@@ -210,23 +208,22 @@ function TasksDrawer({ open, onClose, order, refreshOrders }) {
                       </div>
                       <div>
                         <div className="font-medium" style={{ color: NAVY }}>{t.title}</div>
-                        <div className="text-xs opacity-70">
-                          {t.type} • {t.priority} • due {fmtDate(t.dueDate)}
-                        </div>
-                        <div className="text-xs">
-                          {t.assignedTo?.name} ({t.assignedTo?.worker_role})
-                        </div>
+                        <div className="text-xs opacity-70">{t.type} • {t.priority} • due {fmtDate(t.dueDate)}</div>
+                        <div className="text-xs">{t.assignedTo?.name} ({t.assignedTo?.worker_role})</div>
                       </div>
                     </div>
 
                     <div className="flex items-center gap-2">
+                      {/* Edit dropdown: only assigned, in_progress, done */}
                       <select
                         className="select select-bordered select-sm"
                         defaultValue={t.status}
                         onChange={(e) => changeStatus(t, e.target.value)}
                         style={{ borderColor: SOFT, color: NAVY }}
                       >
-                        {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+                        {STATUSES.map((s) => (
+                          <option key={s} value={s}>{s}</option>
+                        ))}
                       </select>
                       <button className="btn btn-sm btn-ghost" onClick={() => onRemove(t)}>Delete</button>
                     </div>
@@ -256,7 +253,6 @@ function typeIcon(t) {
   return "🧩";
 }
 function statusLook(status) {
-  // single-color scheme: soft background + navy text
   const labelMap = {
     done: "Done",
     in_progress: "In progress",
@@ -272,7 +268,7 @@ function taskPill(type, status) {
   const { label } = statusLook(status);
   return (
     <span
-      className="inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium shadow-sm"
+      className="inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium shadow-sm shrink-0 whitespace-nowrap"
       style={{ background: SOFT, color: NAVY, border: `1px solid ${SOFT}` }}
       title={`${role} — ${label}`}
     >
@@ -345,9 +341,11 @@ export default function ConfirmOrders() {
     }
   }, [filter]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
-  // Hydrate missing needDate/productName from quotation/product if needed
+  // Hydrate missing needDate/productName
   useEffect(() => {
     if (!rows?.length) return;
     (async () => {
@@ -362,7 +360,9 @@ export default function ConfirmOrders() {
           if (!hasNd) {
             const qid =
               (typeof o?.quotationId === "string" && o.quotationId) ||
-              o?.quotationId?._id || o?.quotation?._id || null;
+              o?.quotationId?._id ||
+              o?.quotation?._id ||
+              null;
             if (qid) {
               try {
                 const q = await getQuotation(qid);
@@ -374,7 +374,9 @@ export default function ConfirmOrders() {
 
           if (!hasPn) {
             const orderPid =
-              (typeof o?.productId === "string" && o.productId) || o?.productId?._id || null;
+              (typeof o?.productId === "string" && o.productId) ||
+              o?.productId?._id ||
+              null;
             if (orderPid) {
               try {
                 const prod = await fetchProduct(orderPid);
@@ -384,15 +386,23 @@ export default function ConfirmOrders() {
             } else {
               const qid =
                 (typeof o?.quotationId === "string" && o.quotationId) ||
-                o?.quotationId?._id || o?.quotation?._id || null;
+                o?.quotationId?._id ||
+                o?.quotation?._id ||
+                null;
               if (qid) {
                 try {
                   const q = await getQuotation(qid);
-                  let name = q?.product?.name || q?.productName || q?.productId?.name || null;
+                  let name =
+                    q?.product?.name ||
+                    q?.productName ||
+                    q?.productId?.name ||
+                    null;
                   if (!name) {
                     const pid =
                       (typeof q?.productId === "string" && q.productId) ||
-                      q?.productId?._id || q?.product?._id || null;
+                      q?.productId?._id ||
+                      q?.product?._id ||
+                      null;
                     if (pid) {
                       try {
                         const prod = await fetchProduct(pid);
@@ -413,9 +423,12 @@ export default function ConfirmOrders() {
     })();
   }, [rows]); // eslint-disable-line
 
-  // Pull task summaries (designing/printing) for badges
+  // Pull task summaries
   useEffect(() => {
-    if (!rows?.length) { setTaskSummaries({}); return; }
+    if (!rows?.length) {
+      setTaskSummaries({});
+      return;
+    }
     (async () => {
       const entries = await Promise.all(
         rows.map(async (o) => {
@@ -426,7 +439,8 @@ export default function ConfirmOrders() {
               if (t.type === "designing" || t.type === "printing") byType[t.type] = t.status;
             });
             const prod = (list || []).filter((t) => t.type === "designing" || t.type === "printing");
-            const prodAllDone = prod.length > 0 && prod.every((t) => t.status === "done");
+            const prodAllDone =
+              prod.length > 0 && prod.every((t) => t.status === "done");
             return [o._id, { list: list || [], byType, prodAllDone }];
           } catch {
             return [o._id, { list: [], byType: {}, prodAllDone: false }];
@@ -434,29 +448,44 @@ export default function ConfirmOrders() {
         })
       );
       const map = {};
-      entries.forEach(([k, v]) => { map[k] = v; });
+      entries.forEach(([k, v]) => (map[k] = v));
       setTaskSummaries(map);
     })();
   }, [rows]);
 
-  // Delivery records (to freeze delivery button)
+  // Delivery records
   useEffect(() => {
-    if (!rows?.length) { setDeliveryByOrder({}); return; }
+    if (!rows?.length) {
+      setDeliveryByOrder({});
+      return;
+    }
     (async () => {
       const pairs = await Promise.all(
         rows.map(async (o) => {
-          try { const d = await getDeliveryByOrder(o._id); return [o._id, d]; }
-          catch { return [o._id, null]; }
+          try {
+            const d = await getDeliveryByOrder(o._id);
+            return [o._id, d];
+          } catch {
+            return [o._id, null];
+          }
         })
       );
       const m = {};
-      pairs.forEach(([k, v]) => { m[k] = v; });
+      pairs.forEach(([k, v]) => (m[k] = v));
       setDeliveryByOrder(m);
     })();
   }, [rows]);
 
-  const openTasks = (o) => { setFilter("all"); setDrawerOrder(o); setDrawerOpen(true); };
-  const openAssign = (o, presetType) => { setAssignOrder(o); setAssignPresetType(presetType); setAssignOpen(true); };
+  const openTasks = (o) => {
+    setFilter("all");
+    setDrawerOrder(o);
+    setDrawerOpen(true);
+  };
+  const openAssign = (o, presetType) => {
+    setAssignOrder(o);
+    setAssignPresetType(presetType);
+    setAssignOpen(true);
+  };
 
   return (
     <div className="min-h-screen" style={{ background: SOFT }}>
@@ -470,12 +499,11 @@ export default function ConfirmOrders() {
           <div className="flex items-center gap-3">
             <NotificationBell
               filter={(n) =>
-                n && (
-                  n.type === "task.created" ||
+                n &&
+                (n.type === "task.created" ||
                   n.type === "task.status.changed" ||
                   n.type === "task.assigned" ||
-                  n.type === "task.unassigned"
-                )
+                  n.type === "task.unassigned")
               }
             />
             <select
@@ -484,7 +512,8 @@ export default function ConfirmOrders() {
               onChange={(e) => {
                 const v = e.target.value;
                 setFilter(v);
-                if (v) searchParams.set("filter", v); else searchParams.delete("filter");
+                if (v) searchParams.set("filter", v);
+                else searchParams.delete("filter");
                 setSearchParams(searchParams, { replace: true });
               }}
               style={{ borderColor: NAVY, color: NAVY, background: "white" }}
@@ -497,11 +526,7 @@ export default function ConfirmOrders() {
               <option value="ready">ready for pickup/delivery</option>
               <option value="completed">completed (handover/delivery stage)</option>
             </select>
-            <button
-              className="btn text-white"
-              style={{ background: NAVY, borderColor: NAVY }}
-              onClick={load}
-            >
+            <button className="btn text-white" style={{ background: NAVY, borderColor: NAVY }} onClick={load}>
               Refresh
             </button>
           </div>
@@ -562,69 +587,69 @@ export default function ConfirmOrders() {
                           </span>
                         </td>
 
+                        {/* TASK STATUS: two lines (stacked) */}
                         <td>
-                          <div className="flex flex-wrap gap-2">
+                          <div className="flex flex-col gap-2">
                             {taskPill("designing", ts.byType.designing)}
                             {taskPill("printing", ts.byType.printing)}
                           </div>
                         </td>
 
-                        <td className="flex flex-wrap gap-2">
-                          <button
-                            className="btn btn-sm"
-                            style={{ borderColor: NAVY, color: NAVY, background: "white" }}
-                            onClick={() => { setFilter("all"); setDrawerOrder(o); setDrawerOpen(true); }}
-                            disabled={isSubmitted}
-                          >
-                            👁 View Tasks
-                          </button>
-
-                          <button
-                            className="btn btn-sm"
-                            style={{ borderColor: SOFT, background: SOFT, color: NAVY }}
-                            onClick={() => { setFilter("all"); navigate(`/owner/orders/${o._id}`); }}
-                          >
-                            View details
-                          </button>
-
-                          {(o.status || "").toLowerCase() !== "ready" &&
-                           (o.status || "").toLowerCase() !== "completed" && (
+                        {/* ACTION BUTTONS: single row */}
+                        <td className="whitespace-nowrap">
+                          <div className="flex items-center gap-2 flex-nowrap overflow-x-auto py-1">
                             <button
-                              className="btn btn-sm text-white disabled:opacity-50"
-                              style={{ background: NAVY, borderColor: NAVY }}
-                              onClick={() => openAssign(o)}
+                              className="btn btn-sm shrink-0"
+                              style={{ borderColor: NAVY, color: NAVY, background: "white" }}
+                              onClick={() => { setFilter("all"); setDrawerOrder(o); setDrawerOpen(true); }}
                               disabled={isSubmitted}
                             >
-                              Assign Task
+                              👁 View Tasks
                             </button>
-                          )}
 
-                          {isCompleted && (
-                            deliveryAssigned ? (
+                            <button
+                              className="btn btn-sm shrink-0"
+                              style={{ borderColor: SOFT, background: SOFT, color: NAVY }}
+                              onClick={() => { setFilter("all"); navigate(`/owner/orders/${o._id}`); }}
+                            >
+                              View details
+                            </button>
+
+                            {(o.status || "").toLowerCase() !== "ready" &&
+                             (o.status || "").toLowerCase() !== "completed" && (
                               <button
-                                className="btn btn-sm"
-                                style={{ background: SOFT, color: NAVY, borderColor: SOFT }}
-                                title="Delivery already assigned"
-                                onClick={() => navigate("/owner/deliveries")}
-                              >
-                                Assigned Delivery
-                              </button>
-                            ) : (
-                              <button
-                                className="btn btn-sm text-white disabled:opacity-50 disabled:cursor-not-allowed"
+                                className="btn btn-sm text-white disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
                                 style={{ background: NAVY, borderColor: NAVY }}
-                                onClick={() => { setDeliveryOrder(o); setDeliveryOpen(true); }}
-                                disabled={!canAssignDelivery}
-                                title={
-                                  canAssignDelivery
-                                    ? ""
-                                    : "Enable when order is Completed and delivery mode is 'Delivery'."
-                                }
+                                onClick={() => openAssign(o)}
+                                disabled={isSubmitted}
                               >
-                                Assign Delivery
+                                Assign Task
                               </button>
-                            )
-                          )}
+                            )}
+
+                            {isCompleted && (
+                              deliveryAssigned ? (
+                                <button
+                                  className="btn btn-sm shrink-0"
+                                  style={{ background: SOFT, color: NAVY, borderColor: SOFT }}
+                                  title="Delivery already assigned"
+                                  onClick={() => navigate("/owner/deliveries")}
+                                >
+                                  Assigned Delivery
+                                </button>
+                              ) : (
+                                <button
+                                  className="btn btn-sm text-white disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+                                  style={{ background: NAVY, borderColor: NAVY }}
+                                  onClick={() => { setDeliveryOrder(o); setDeliveryOpen(true); }}
+                                  disabled={!canAssignDelivery}
+                                  title={canAssignDelivery ? "" : "Enable when order is Completed and delivery mode is 'Delivery'."}
+                                >
+                                  Assign Delivery
+                                </button>
+                              )
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );

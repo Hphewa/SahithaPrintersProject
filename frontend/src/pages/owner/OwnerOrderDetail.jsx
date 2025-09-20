@@ -73,6 +73,7 @@ export default function OwnerOrderDetail() {
         } else if (typeof qRef === "string") {
           setQuotation(await getQuotation(qRef));
         } else if (qRef?._id && Object.keys(qRef).length <= 3) {
+          // looks like only an ID was populated
           setQuotation(await getQuotation(qRef._id));
         } else {
           setQuotation(qRef);
@@ -109,45 +110,130 @@ export default function OwnerOrderDetail() {
 
   const advanceAmount = order?.advanceAmount ?? order?.advance_amount ?? null;
 
-  // try many shapes for a design file (string, object with url, array)
+  // DESIGN FILE — cover many shapes (string, url field, array, product-level, order-level, quotation-level)
   const rawDesign =
     firstNonEmpty(
+      // quotation-level
       quotation?.designFile?.url,
+      quotation?.design_file?.url,
       quotation?.designFileUrl,
       quotation?.design_file_url,
-      quotation?.designFile_path,
+      quotation?.designFilePath,
+      quotation?.design_file_path,
       quotation?.designFile,
+      // sometimes array(s)
       quotation?.designFiles?.[0]?.url,
       quotation?.designFiles?.[0],
+      // product nested under quotation
+      quotation?.product?.designFile?.url,
+      quotation?.product?.designFileUrl,
+      quotation?.product?.design_file_url,
+      quotation?.product?.designFilePath,
+      quotation?.product?.design_file_path,
+      // order-level
       order?.designFile?.url,
+      order?.design_file?.url,
       order?.designFileUrl,
       order?.design_file_url,
-      order?.designFile_path,
+      order?.designFilePath,
+      order?.design_file_path,
       order?.designFile
     ) || null;
 
   const qDesignFileUrl = makeUrl(rawDesign);
   const qDesignFileName = fileNameFromPath(rawDesign);
 
-  // quotation details
+  // QUOTATION DETAILS (more robust fallbacks)
   const qNumber =
-    quotation?.quotationNo || quotation?.qtnNo || quotation?._id || "-";
-  const qQty = quotation?.quantity ?? quotation?.qty ?? "-";
-  const qColor = quotation?.colorMode || quotation?.color_mode || "-";
-  const qSides = quotation?.sides ?? quotation?.side ?? "-";
-  const qPaper =
-    quotation?.paperTypeId?.paperType || quotation?.paperType || "-";
-  const qSize =
-    quotation?.sizeId?.size || quotation?.size || quotation?.sizeName || "-";
+    quotation?.quotationNo ||
+    quotation?.qtnNo ||
+    quotation?.qtn_no ||
+    quotation?._id ||
+    "-";
+
+  const qQty =
+    quotation?.quantity ??
+    quotation?.qty ??
+    quotation?.qtyCount ??
+    "-";
+
+  const qColor =
+    quotation?.colorMode ||
+    quotation?.color_mode ||
+    quotation?.color ||
+    quotation?.product?.colorMode ||
+    quotation?.productId?.colorMode ||
+    "-";
+
+  const qSides =
+    quotation?.sides ??
+    quotation?.side ??
+    quotation?.product?.sides ??
+    quotation?.productId?.sides ??
+    "-";
+
+  // PAPER + SIZE — try many shapes (quotation-level, nested product/productId, order-level)
+  const qPaper = firstNonEmpty(
+    quotation?.paperTypeId?.paperType,
+    quotation?.paperTypeId?.name,
+    quotation?.paperType?.name,
+    quotation?.paperType,
+    quotation?.paper_type,
+    quotation?.paper,
+    // nested product
+    quotation?.product?.paperTypeId?.paperType,
+    quotation?.product?.paperTypeId?.name,
+    quotation?.product?.paperType?.name,
+    quotation?.product?.paperType,
+    quotation?.product?.paper,
+    // nested productId
+    quotation?.productId?.paperTypeId?.paperType,
+    quotation?.productId?.paperTypeId?.name,
+    quotation?.productId?.paperType?.name,
+    quotation?.productId?.paperType,
+    quotation?.productId?.paper,
+    // order-level fallbacks
+    order?.paperTypeId?.paperType,
+    order?.paperType,
+    order?.paper_type,
+    order?.paper
+  ) || "-";
+
+  const qSize = firstNonEmpty(
+    quotation?.sizeId?.size,
+    quotation?.sizeId?.name,
+    quotation?.sizeName,
+    quotation?.size,
+    // nested product
+    quotation?.product?.sizeId?.size,
+    quotation?.product?.sizeId?.name,
+    quotation?.product?.sizeName,
+    quotation?.product?.size,
+    // nested productId
+    quotation?.productId?.sizeId?.size,
+    quotation?.productId?.sizeId?.name,
+    quotation?.productId?.sizeName,
+    quotation?.productId?.size,
+    // order-level fallbacks
+    order?.sizeId?.size,
+    order?.sizeId?.name,
+    order?.sizeName,
+    order?.size
+  ) || "-";
+
   const qPlaced = quotation?.createdAt || quotation?.created_at;
 
   const qProductName =
-    order?.productId?.productName ||
-    quotation?.productId?.productName ||
-    quotation?.product?.productName ||
-    quotation?.product?.name ||
-    quotation?.productName ||
-    "-";
+    firstNonEmpty(
+      order?.product?.name,
+      order?.productId?.productName,
+      order?.productId?.name,
+      quotation?.productId?.productName,
+      quotation?.productId?.name,
+      quotation?.product?.productName,
+      quotation?.product?.name,
+      quotation?.productName
+    ) || "-";
 
   // customer (email row removed by request)
   const cust = order?.customerId || {};
@@ -282,7 +368,7 @@ export default function OwnerOrderDetail() {
               </div>
             </Card>
 
-            {/* ----- Quotation (comments removed) ----- */}
+            {/* ----- Quotation ----- */}
             <Card title="Quotation" className="mt-5">
               {!quotation && <div>No quotation details available.</div>}
               {quotation && (

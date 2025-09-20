@@ -40,7 +40,7 @@ export default function AssignTaskModal({
     type: "designing",
     assignedTo: "",
     priority: "medium",
-    status: "assigned",
+    status: "assigned", // default & locked on create
     description: "",
     remarks: "",
     dueDate: "",
@@ -70,6 +70,7 @@ export default function AssignTaskModal({
       type: initialType,
       assignedTo: "",
       dueDate: "",
+      status: "assigned", // re-assert when opening
     }));
     loadGates();
     loadAssignees(initialType);
@@ -143,7 +144,7 @@ export default function AssignTaskModal({
     try {
       setBusy(true);
       setErr("");
-      const payload = { ...form, dueDate: new Date(form.dueDate).toISOString() };
+      const payload = { ...form, status: "assigned", dueDate: new Date(form.dueDate).toISOString() }; // enforce on backend payload too
       await createTaskForOrder(order._id, payload);
       onCreated?.();
       onClose();
@@ -348,6 +349,7 @@ export default function AssignTaskModal({
                   </select>
                 </div>
 
+                {/* Status - locked to 'assigned' on create */}
                 <div>
                   <div style={label}>Status</div>
                   <select
@@ -355,9 +357,11 @@ export default function AssignTaskModal({
                     name="status"
                     value={form.status}
                     onChange={onChange}
+                    disabled // freeze the field in the assign flow
+                    title="Status is fixed to 'assigned' when creating a task"
                   >
                     {STATUSES.map((s) => (
-                      <option key={s} value={s}>
+                      <option key={s} value={s} disabled={s !== "assigned"}>
                         {s}
                       </option>
                     ))}
