@@ -12,6 +12,28 @@ const multer = require("multer");
 const fs = require("fs");
 const path = require("path");
 
+// helpers to accept role families on some routes
+function hasRole(req, role) {
+  const r = (req.user?.role || "").toLowerCase();
+  const roles = (req.user?.roles || []).map((x) => (x || "").toLowerCase());
+  return r === role || roles.includes(role);
+}
+function requireAdminLike(req, res, next) {
+  const ok =
+    hasRole(req, "owner") ||
+    hasRole(req, "order_manager") ||
+    hasRole(req, "inventory_manager") ||
+    hasRole(req, "admin");
+  if (!ok) return res.status(403).json({ message: "Forbidden: requires role admin" });
+  next();
+}
+function requireWorkerLike(req, res, next) {
+  const ok = hasRole(req, "worker") || hasRole(req, "designer") || hasRole(req, "delivery");
+  if (!ok) return res.status(403).json({ message: "Forbidden: requires role worker" });
+  next();
+}
+
+
 const workerStorage = multer.diskStorage({
   destination: (_req, _file, cb) => {
     const dir = path.join(__dirname, "..", "uploads", "workers");
@@ -49,6 +71,7 @@ router.get("/suppliers/:id", U.getSupplier);
 
 // ===== UPDATE =====
 router.put("/persons/:personId", U.updatePerson);
+router.put("/persons/:personId/password", auth, U.updatePasswordByPerson);
 router.put("/customers/:id", U.updateCustomer);
 
 // accept optional new profile image for worker
@@ -71,17 +94,17 @@ router.delete("/suppliers/:id", U.deleteSupplier);
 router.get("/customers/by-person/:personId", auth, requireRole("customer"), U.getCustomerByPerson);
 router.put("/customers/by-person/:personId", auth, requireRole("customer"), U.updateCustomerByPerson);
 
-// Worker profile (must be logged in as worker)
-router.get("/workers/by-person/:personId", auth, requireRole("worker"), U.getWorkerByPerson);
-router.put("/workers/by-person/:personId", auth, requireRole("worker"), U.updateWorkerByPerson);
+// Worker profile (must be logged in as any worker-like role)
+router.get("/workers/by-person/:personId", auth, requireWorkerLike, U.getWorkerByPerson);
+router.put("/workers/by-person/:personId", auth, requireWorkerLike, U.updateWorkerByPerson);
 
 // Supplier profile (must be logged in as supplier)
 router.get("/suppliers/by-person/:personId", auth, requireRole("supplier"), U.getSupplierByPerson);
 // ⬇️ now accepts an optional "document" file
 router.put("/suppliers/by-person/:personId", auth, requireRole("supplier"), upload.single("document"), U.updateSupplierByPerson);
 
-// Admin profile (must be logged in as admin)
-router.get("/admins/by-person/:personId", auth, requireRole("admin"), U.getAdminByPerson);
-router.put("/admins/by-person/:personId", auth, requireRole("admin"), U.updateAdminByPerson);
+// Admin profile (must be logged in as any admin-like role)
+router.get("/admins/by-person/:personId", auth, requireAdminLike, U.getAdminByPerson);
+router.put("/admins/by-person/:personId", auth, requireAdminLike, U.updateAdminByPerson);
 
 module.exports = router;

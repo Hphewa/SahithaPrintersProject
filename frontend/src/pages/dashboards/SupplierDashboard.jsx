@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import SupplyCalendarMini from "../../components/SupplyCalendarMini";
 
 export default function SupplierDashboard() {
   return (
@@ -13,6 +14,12 @@ export default function SupplierDashboard() {
           New / My Orders
         </Link>
       </div>
+
+      <div className="mt-6">
+        <h3 className="text-lg font-medium mb-2">Raw Material Calendar</h3>
+        <SupplyCalendarMini role="supplier" />
+      </div>
     </div>
   );
 }
+

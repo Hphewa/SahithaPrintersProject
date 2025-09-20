@@ -3,7 +3,7 @@ import { Route, Routes } from "react-router-dom";
 
 import Home from "../pages/Home";
 import Login from "../pages/Login";
-import ProductsBrowse from "../pages/ProductsBrowse";   
+import ProductsBrowse from "../pages/ProductsBrowse";
 import RegisterCustomer from "../pages/RegisterCustomer";
 
 import ProtectedRoute from "../components/ProtectedRoute";
@@ -49,6 +49,7 @@ import ProductCreate from "../pages/inventory/ProductCreate";
 import ProductsList from "../pages/inventory/ProductsList";
 import ProductEdit from "../pages/inventory/ProductEdit";
 
+
 /** Inventory – supply orders */
 import SupplyOrderCreate from "../pages/inventory/SupplyOrderCreate";
 import SupplyOrdersList from "../pages/inventory/SupplyOrdersList";
@@ -79,16 +80,30 @@ import MaterialUsageInbox from "../pages/inventory/MaterialUsageInbox";
 import SupplyMonthly from "../pages/inventory/reports/SupplyMonthly";
 
 
+/** NEW: About page (public) */
+import About from "../pages/About";
+import HelpCenter from "../pages/support/HelpCenter";
+import NewTicket from "../pages/support/NewTicket";
+import ChatPage from "../pages/support/ChatPage";
+
 
 export default function AppRoutes() {
   return (
     <Routes>
       {/* Public */}
       <Route path="/" element={<Home />} />
-       <Route path="/products" element={<ProductsBrowse />} /> 
+
+      <Route path="/products" element={<ProductsBrowse />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register/customer" element={<RegisterCustomer />} />
       <Route path="/products/:id" element={<ProductPublic />} />
+      {/* NEW: public About route */}
+      <Route path="/about" element={<About />} />
+
+      {/* Make Help Center PUBLIC so anyone can open it */}
+      <Route path="/support" element={<HelpCenter />} />
+      <Route path="/support/ticket" element={<NewTicket />} />
+      <Route path="/chat" element={<ChatPage />} />
 
       {/* Generic protected routes */}
       <Route element={<ProtectedRoute />}>
@@ -149,8 +164,7 @@ export default function AppRoutes() {
           <Route path="/owner/confirm-orders" element={<ConfirmOrders />} />
           <Route path="/owner/orders/:id" element={<OwnerOrderDetail />} />
           <Route path="/owner/deliveries" element={<DeliveryOrders />} />
-        <Route path="/owner/task-report" element={<TaskReportPage />} />
-
+          <Route path="/owner/task-report" element={<TaskReportPage />} />
         </Route>
       </Route>
 
@@ -173,15 +187,10 @@ export default function AppRoutes() {
           <Route path="/inventory/supply-orders" element={<SupplyOrdersList />} />
           <Route path="/inventory/supply-orders/new" element={<SupplyOrderCreate />} />
           <Route path="/inventory/supply-orders/:id" element={<SupplyOrderDetail />} />
-        
 
           <Route path="/inventory/usages" element={<MaterialUsageInbox />} />
-         // ...inside the inventory_manager block...
-         <Route path="/inventory/reports/supply-monthly" element={<SupplyMonthly />} />
-
-
-
-
+          {/* ...inside the inventory_manager block... */}
+          <Route path="/inventory/reports/supply-monthly" element={<SupplyMonthly />} />
         </Route>
       </Route>
 
@@ -206,7 +215,6 @@ export default function AppRoutes() {
           <Route path="/order-manager/reports/monthly" element={<OMMonthlyReport />} />
         </Route>
       </Route>
- 
     </Routes>
   );
 }

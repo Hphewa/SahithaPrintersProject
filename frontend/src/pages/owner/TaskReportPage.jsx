@@ -3,6 +3,9 @@ import { useEffect, useMemo, useState } from "react";
 
 /* ------------------ helpers: auth + base url ------------------ */
 const API_BASE = process.env.REACT_APP_API_BASE_URL || "http://localhost:5000";
+const NAVY = "#0B2A6B";
+const SOFT = "#F3F5F8";
+const WHITE = "#FFFFFF";
 
 function getAuthToken() {
   return (
@@ -17,7 +20,11 @@ function authHeaders() {
 }
 function nowString() {
   const d = new Date();
-  return d.toLocaleDateString() + " – " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return (
+    d.toLocaleDateString() +
+    " – " +
+    d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+  );
 }
 
 /* ---------------------------- page ---------------------------- */
@@ -70,7 +77,7 @@ export default function TaskReportPage() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `task-report_${new Date().toISOString().slice(0,10)}.pdf`;
+      a.download = `task-report_${new Date().toISOString().slice(0, 10)}.pdf`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -89,139 +96,415 @@ export default function TaskReportPage() {
       map.set(key, (map.get(key) || 0) + (r.total || 0));
     });
     const label = (k) =>
-      k === "designer" ? "Designer"
-      : k === "worker" ? "Worker"
-      : k === "delivery" ? "Delivery"
-      : k.charAt(0).toUpperCase() + k.slice(1);
-    return Array.from(map.entries()).map(([k, v]) => ({ role: label(k), total: v }));
+      k === "designer"
+        ? "Designer"
+        : k === "worker"
+        ? "Worker"
+        : k === "delivery"
+        ? "Delivery"
+        : k.charAt(0).toUpperCase() + k.slice(1);
+    return Array.from(map.entries()).map(([k, v]) => ({
+      role: label(k),
+      total: v,
+    }));
   }, [data]);
 
+  /* ---------------------------- UI ---------------------------- */
   return (
-    <div className="container" style={{ padding: "16px 20px" }}>
-      {/* ======================= Header ======================= */}
-      <header style={{
-        display: "flex", alignItems: "center",
-        justifyContent: "space-between", marginBottom: 12
-      }}>
-        <div>
-          <h2 style={{ margin: 0 }}>Task Management Report</h2>
-          <div style={{ color: "#666", fontSize: 12 }}>
-            Sahitha Printers – Owner View
-          </div>
-          <div style={{ color: "#888", fontSize: 12, marginTop: 2 }}>
-            {nowString()}
-          </div>
+    <div
+      style={{
+        minHeight: "100vh",
+        background: SOFT,
+        padding: "20px",
+      }}
+    >
+      <div
+        style={{
+          maxWidth: 1100,
+          margin: "0 auto",
+        }}
+      >
+        {/* ======================= Header ======================= */}
+        <div
+          style={{
+            position: "sticky",
+            top: 0,
+            zIndex: 10,
+            marginBottom: 16,
+            background: WHITE,
+            border: `1px solid ${SOFT}`,
+            borderRadius: 16,
+            boxShadow: "0 2px 10px rgba(0,0,0,0.04)",
+          }}
+        >
+          <header
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              padding: "16px 18px",
+            }}
+          >
+            <div>
+              <h2
+                style={{
+                  margin: 0,
+                  color: NAVY,
+                  letterSpacing: 0.2,
+                }}
+              >
+                Task Management Report
+              </h2>
+              <div
+                style={{
+                  color: NAVY,
+                  opacity: 0.8,
+                  fontSize: 12,
+                  marginTop: 2,
+                }}
+              >
+                Sahitha Printers – Owner View
+              </div>
+              <div
+                style={{
+                  color: NAVY,
+                  opacity: 0.6,
+                  fontSize: 12,
+                  marginTop: 2,
+                }}
+              >
+                {nowString()}
+              </div>
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                gap: 8,
+                alignItems: "center",
+                flexWrap: "wrap",
+              }}
+            >
+              <Select
+                value={dateBy}
+                onChange={(e) => setDateBy(e.target.value)}
+              >
+                <option value="created">Created date</option>
+                <option value="due">Due date</option>
+              </Select>
+
+              <InputDate value={from} onChange={(e) => setFrom(e.target.value)} />
+              <InputDate value={to} onChange={(e) => setTo(e.target.value)} />
+
+              <Button onClick={fetchReport} disabled={loading}>
+                {loading ? "Loading…" : "Refresh"}
+              </Button>
+              <ButtonOutline onClick={downloadPDF} disabled={!data}>
+                Download PDF
+              </ButtonOutline>
+            </div>
+          </header>
         </div>
 
-        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <select value={dateBy} onChange={(e) => setDateBy(e.target.value)}>
-            <option value="created">Created date</option>
-            <option value="due">Due date</option>
-          </select>
-          <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-          <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-          <button onClick={fetchReport} disabled={loading}>
-            {loading ? "Loading..." : "Refresh"}
-          </button>
-          <button onClick={downloadPDF} disabled={!data}>
-            Download PDF
-          </button>
-        </div>
-      </header>
+        {/* =================== Content Sections =================== */}
+        {!data && (
+          <EmptyState
+            label={loading ? "Loading…" : "No data"}
+            hint={!loading ? "Adjust the filters and click Refresh." : ""}
+          />
+        )}
 
-      {/* =================== Content Sections =================== */}
-      {!data && <div>{loading ? "Loading..." : "No data"}</div>}
+        {data && (
+          <>
+            {/* Summary cards */}
+            <section style={{ marginTop: 6 }}>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(5,1fr)",
+                  gap: 12,
+                }}
+              >
+                <StatCard title="Total Tasks" value={data.totals.total} />
+                <StatCard
+                  title={`Completed (${data.percentages.completed}%)`}
+                  value={data.totals.completed}
+                />
+                <StatCard
+                  title={`In Progress (${data.percentages.inProgress}%)`}
+                  value={data.totals.inProgress}
+                />
+                <StatCard
+                  title={`Pending (${data.percentages.pending}%)`}
+                  value={data.totals.pending}
+                />
+                <StatCard
+                  title={`Late (${data.percentages.late}%)`}
+                  value={data.totals.late}
+                />
+              </div>
+            </section>
 
-      {data && (
-        <>
-          {/* 2) Employee-wise Task Summary (core table) */}
-          <section style={{ marginTop: 10 }}>
-            <h3 style={{ marginTop: 0 }}>Employee-wise Task Summary</h3>
-            <div style={{ overflowX: "auto" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse" }}>
-                <thead>
-                  <tr>
-                    {["Employee Name", "Role", "Total Tasks", "Completed", "In Progress", "Pending", "Late Tasks"].map((h) => (
-                      <th key={h} style={th}>{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.byEmployee.map((r) => (
-                    <tr key={r.employeeId}>
-                      <td style={td}>{r.employeeName}</td>
-                      <td style={td}>{r.role}</td>
-                      <td style={td}>{r.total}</td>
-                      <td style={td}>{r.completed}</td>
-                      <td style={td}>{r.in_progress}</td>
-                      <td style={td}>{r.pending}</td>
-                      <td style={td}>{r.late}</td>
-                    </tr>
-                  ))}
-                  {!data.byEmployee.length && (
-                    <tr><td style={td} colSpan={7}>No tasks in this period.</td></tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </section>
-
-          {/* 3) Summary Dashboard */}
-          <section style={{ marginTop: 16 }}>
-            <h3 style={{ marginTop: 0 }}>Summary Dashboard</h3>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(5,1fr)", gap: 12 }}>
-              <Card title="Total Tasks" value={data.totals.total} />
-              <Card title={`✅ Completed (${data.percentages.completed}%)`} value={data.totals.completed} />
-              <Card title={`🔄 In Progress (${data.percentages.inProgress}%)`} value={data.totals.inProgress} />
-              <Card title={`⏳ Pending (${data.percentages.pending}%)`} value={data.totals.pending} />
-              <Card title={`⚠️ Late (${data.percentages.late}%)`} value={data.totals.late} />
-            </div>
-          </section>
-
-          {/* 4) Optional – Task Distribution by Role (UI only) */}
-          {roleDistribution.length > 0 && (
-            <section style={{ marginTop: 16 }}>
-              <h3 style={{ marginTop: 0 }}>Task Distribution by Role</h3>
+            {/* Employee-wise Task Summary */}
+            <Section title="Employee-wise Task Summary">
               <div style={{ overflowX: "auto" }}>
-                <table style={{ width: "100%", maxWidth: 520, borderCollapse: "collapse" }}>
+                <table style={table}>
                   <thead>
                     <tr>
-                      <th style={th}>Role</th>
-                      <th style={th}>Total Tasks</th>
+                      {[
+                        "Employee Name",
+                        "Role",
+                        "Total Tasks",
+                        "Completed",
+                        "In Progress",
+                        "Pending",
+                        "Late Tasks",
+                      ].map((h) => (
+                        <th key={h} style={th}>
+                          {h}
+                        </th>
+                      ))}
                     </tr>
                   </thead>
                   <tbody>
-                    {roleDistribution.map((r) => (
-                      <tr key={r.role}>
+                    {data.byEmployee.map((r) => (
+                      <tr key={r.employeeId} style={row}>
+                        <td style={td}>{r.employeeName}</td>
                         <td style={td}>{r.role}</td>
-                        <td style={td}>{r.total}</td>
+                        <td style={tdMono}>{r.total}</td>
+                        <td style={tdMono}>{r.completed}</td>
+                        <td style={tdMono}>{r.in_progress}</td>
+                        <td style={tdMono}>{r.pending}</td>
+                        <td style={tdMono}>{r.late}</td>
                       </tr>
                     ))}
+                    {!data.byEmployee.length && (
+                      <tr>
+                        <td style={td} colSpan={7}>
+                          No tasks in this period.
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
               </div>
-            </section>
-          )}
+            </Section>
 
-          {/* 5) Footer */}
-          <footer style={{ marginTop: 24, color: "#666", fontSize: 12 }}>
-            Generated by: Owner Account – Sahitha Printers • For internal use only
-          </footer>
-        </>
-      )}
+            {/* Role Distribution (optional) */}
+            {roleDistribution.length > 0 && (
+              <Section title="Task Distribution by Role">
+                <div style={{ overflowX: "auto" }}>
+                  <table
+                    style={{ ...table, maxWidth: 520, marginLeft: 0 }}
+                  >
+                    <thead>
+                      <tr>
+                        <th style={th}>Role</th>
+                        <th style={th}>Total Tasks</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {roleDistribution.map((r) => (
+                        <tr key={r.role} style={row}>
+                          <td style={td}>{r.role}</td>
+                          <td style={tdMono}>{r.total}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </Section>
+            )}
+
+            {/* Footer */}
+            <footer
+              style={{
+                marginTop: 24,
+                color: NAVY,
+                opacity: 0.7,
+                fontSize: 12,
+                textAlign: "center",
+              }}
+            >
+              Generated by: Owner Account – Sahitha Printers • For internal use
+              only
+            </footer>
+          </>
+        )}
+      </div>
     </div>
   );
 }
 
-/* ---------------------------- small UI ---------------------------- */
-const th = { textAlign: "left", borderBottom: "1px solid #e5e7eb", padding: "8px" };
-const td = { borderBottom: "1px solid #f3f4f6", padding: "8px" };
+/* ---------------------------- UI bits ---------------------------- */
 
-function Card({ title, value }) {
+function Section({ title, children }) {
   return (
-    <div style={{ border: "1px solid #e5e7eb", borderRadius: 12, padding: "12px" }}>
-      <div style={{ fontSize: 12, color: "#6b7280" }}>{title}</div>
-      <div style={{ fontSize: 22, fontWeight: 700 }}>{value}</div>
+    <section
+      style={{
+        marginTop: 16,
+        background: WHITE,
+        border: `1px solid ${SOFT}`,
+        borderRadius: 16,
+        boxShadow: "0 2px 10px rgba(0,0,0,0.04)",
+      }}
+    >
+      <div
+        style={{
+          padding: "14px 18px",
+          borderBottom: `1px solid ${SOFT}`,
+          color: NAVY,
+          fontWeight: 600,
+        }}
+      >
+        {title}
+      </div>
+      <div style={{ padding: "14px 18px" }}>{children}</div>
+    </section>
+  );
+}
+
+function Button({ children, ...props }) {
+  return (
+    <button
+      {...props}
+      style={{
+        background: NAVY,
+        color: WHITE,
+        border: `1px solid ${NAVY}`,
+        borderRadius: 10,
+        padding: "10px 14px",
+        fontWeight: 600,
+        cursor: "pointer",
+        opacity: props.disabled ? 0.6 : 1,
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+function ButtonOutline({ children, ...props }) {
+  return (
+    <button
+      {...props}
+      style={{
+        background: WHITE,
+        color: NAVY,
+        border: `1px solid ${NAVY}`,
+        borderRadius: 10,
+        padding: "10px 14px",
+        fontWeight: 600,
+        cursor: "pointer",
+        opacity: props.disabled ? 0.6 : 1,
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+function Select(props) {
+  return (
+    <select
+      {...props}
+      style={{
+        background: WHITE,
+        color: NAVY,
+        border: `1px solid ${NAVY}`,
+        borderRadius: 10,
+        padding: "10px 12px",
+        fontWeight: 600,
+      }}
+    />
+  );
+}
+
+function InputDate(props) {
+  return (
+    <input
+      type="date"
+      {...props}
+      style={{
+        background: WHITE,
+        color: NAVY,
+        border: `1px solid ${NAVY}`,
+        borderRadius: 10,
+        padding: "10px 12px",
+        fontWeight: 600,
+      }}
+    />
+  );
+}
+
+function StatCard({ title, value }) {
+  return (
+    <div
+      style={{
+        background: WHITE,
+        border: `1px solid ${SOFT}`,
+        borderRadius: 16,
+        padding: "14px",
+        boxShadow: "0 2px 10px rgba(0,0,0,0.04)",
+      }}
+    >
+      <div style={{ fontSize: 12, color: NAVY, opacity: 0.7 }}>{title}</div>
+      <div style={{ fontSize: 24, fontWeight: 800, color: NAVY }}>{value}</div>
     </div>
   );
 }
+
+function EmptyState({ label, hint }) {
+  return (
+    <div
+      style={{
+        background: WHITE,
+        border: `1px solid ${SOFT}`,
+        borderRadius: 16,
+        padding: "24px",
+        textAlign: "center",
+        color: NAVY,
+      }}
+    >
+      <div style={{ fontWeight: 700 }}>{label}</div>
+      {hint ? <div style={{ opacity: 0.7, marginTop: 4 }}>{hint}</div> : null}
+    </div>
+  );
+}
+
+/* --------------------------- table styles --------------------------- */
+const table = {
+  width: "100%",
+  borderCollapse: "separate",
+  borderSpacing: 0,
+  background: WHITE,
+  border: `1px solid ${SOFT}`,
+  borderRadius: 12,
+  overflow: "hidden",
+};
+
+const th = {
+  textAlign: "left",
+  padding: "10px 12px",
+  background: SOFT,
+  color: NAVY,
+  fontWeight: 700,
+  borderBottom: `1px solid ${SOFT}`,
+  whiteSpace: "nowrap",
+};
+
+const row = {
+  background: WHITE,
+};
+
+const td = {
+  padding: "10px 12px",
+  borderBottom: `1px solid ${SOFT}`,
+  color: NAVY,
+};
+
+const tdMono = {
+  ...td,
+  fontFamily:
+    'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
+};

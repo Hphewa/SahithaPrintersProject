@@ -65,4 +65,8 @@ router.post(
 // -------------------- Login --------------------
 router.post("/login", AuthController.login);
 
+// -------------------- Change password (self) --------------------
+// body: { currentPassword, newPassword }
+router.put("/change-password", auth, AuthController.changeMyPassword);
+
 module.exports = router;

@@ -128,6 +128,69 @@ export async function getCurrentCustomerIdStrict() {
   return id;
 }
 
+
+// ---- Display name helper (per role) ----
+export async function fetchMyDisplayName() {
+  const u = getCurrentUser();
+  if (!u?.person_id) return "";
+
+  const pid = u.person_id;
+  const primary = (u.primary || "").toLowerCase();
+
+  try {
+    if (primary === "customer") {
+      const { data } = await api.get(`/api/users/customers/by-person/${pid}`);
+      const d = data?.data || data || {};
+      return (d.first_name || "").toString().trim();
+    }
+
+    if (primary === "supplier") {
+      const { data } = await api.get(`/api/users/suppliers/by-person/${pid}`);
+      const d = data?.data || data || {};
+      return (d.name || "").toString().trim();
+    }
+
+    // Admins come back with primary "owner" | "order_manager" | "inventory_manager"
+    if (["owner", "order_manager", "inventory_manager", "admin"].includes(primary)) {
+      const { data } = await api.get(`/api/users/admins/by-person/${pid}`);
+      const d = data?.data || data || {};
+      return (d.name || "").toString().trim();
+    }
+
+    // Workers: designer | worker | delivery
+    if (["designer", "worker", "delivery"].includes(primary)) {
+      const { data } = await api.get(`/api/users/workers/by-person/${pid}`);
+      const d = data?.data || data || {};
+      return (d.name || "").toString().trim();
+    }
+
+    return "";
+  } catch {
+    return "";
+  }
+}
+
+
+export async function changeMyPassword({ currentPassword, newPassword }) {
+  const u = getCurrentUser();
+  if (!u?.person_id) throw new Error("Not signed in");
+  const { data } = await api.put(`/api/users/persons/${u.person_id}/password`, {
+    current_password: currentPassword || "",
+    new_password: newPassword,
+  });
+  return data;
+}
+
+// --- Change my password (self) ---
+// export async function changeMyPassword({ currentPassword, newPassword }) {
+//   const { data } = await api.put(`/api/auth/change-password`, {
+//     currentPassword,
+//     newPassword,
+//   });
+//   return data;
+// }
+
+
 /* =========================
  * Workers
  * ========================= */
@@ -695,6 +758,13 @@ export async function receiveSupplyOrder(
   if (factor != null) body.factor = factor;
   const { data } = await api.post(`/api/supply-orders/${id}/receive`, body);
   return data.data || data;
+}
+
+// Calendar: supply events
+export async function listSupplyCalendar(params = {}) {
+  const query = new URLSearchParams(params).toString();
+  const { data } = await api.get(`/api/calendar/supply?${query}`);
+  return data.events || [];
 }
 
 

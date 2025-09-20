@@ -21,8 +21,6 @@ export default function Login() {
     setBusy(true);
 
     try {
-      // NOTE: keep as "/auth/login" if your backend mounts auth at /auth.
-      // If your server uses "/api/auth/login", change it here.
       const { data } = await api.post("/auth/login", { email, password });
 
       if (!data?.user) {
@@ -30,38 +28,27 @@ export default function Login() {
         return;
       }
 
-      // Accept a few common token keys
       const token = data.token || data.accessToken || data.jwt;
       if (!token) {
         setErr("Login succeeded but token missing from response.");
         return;
       }
 
-      // Persist for axios interceptor
       localStorage.setItem("sp_token", token);
-      // (optional, harmless) also set "token" in case any legacy code reads it
       localStorage.setItem("token", token);
-
-      // Persist the user (must include { primary, person_id, roles })
       localStorage.setItem("sp_user", JSON.stringify(data.user));
-
-      // Clear cached customerId so helpers re-resolve it for THIS user
       localStorage.removeItem("customerId");
 
-      // Set app auth context
       login(data.user);
 
-      // Redirect
       const from = location.state?.from || "";
       const primary = canonicalRole(data.user.primary);
 
       if (from) {
         navigate(from, { replace: true });
       } else if (primary === "customer") {
-        // Customers land on home (your customer quick actions live there)
         navigate("/", { replace: true });
       } else {
-        // Everyone else -> role dashboard
         navigate(pathForRole(primary, data.user.roles), { replace: true });
       }
     } catch (e2) {
@@ -72,39 +59,46 @@ export default function Login() {
   };
 
   return (
-    <div className="max-w-md mx-auto p-6 mt-10 border rounded-lg">
-      <h2 className="text-xl font-semibold mb-4">Login</h2>
-      {err && <div className="text-red-600 mb-3">{err}</div>}
+    <div className="flex justify-center items-center min-h-screen bg-[#F3F5F8]">
+      <div className="w-full max-w-md bg-white p-8 rounded-2xl shadow-lg">
+        <h2 className="text-2xl font-bold text-center text-[#001f54] mb-6">
+          Login
+        </h2>
+        {err && <div className="text-red-600 mb-3 text-center">{err}</div>}
 
-      <form onSubmit={onSubmit} className="grid gap-3">
-        <input
-          type="email"
-          className="input input-bordered"
-          placeholder="Email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required
-        />
-        <input
-          type="password"
-          className="input input-bordered"
-          placeholder="Password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-        />
+        <form onSubmit={onSubmit} className="grid gap-4">
+          <input
+            type="email"
+            className="input input-bordered w-full rounded-lg px-4 py-2 border border-gray-300 focus:outline-none focus:ring-2 focus:ring-[#001f54]"
+            placeholder="Email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+          />
+          <input
+            type="password"
+            className="input input-bordered w-full rounded-lg px-4 py-2 border border-gray-300 focus:outline-none focus:ring-2 focus:ring-[#001f54]"
+            placeholder="Password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
 
-        <button className="btn" disabled={busy}>
-          {busy ? "Signing in..." : "Sign in"}
-        </button>
-      </form>
+          <button
+            className="w-full bg-[#001f54] text-white py-2 rounded-lg font-semibold hover:bg-[#002a75] transition"
+            disabled={busy}
+          >
+            {busy ? "Signing in..." : "Sign in"}
+          </button>
+        </form>
 
-      <p className="text-sm mt-3">
-        New customer?{" "}
-        <Link className="link" to="/register/customer">
-          Create an account
-        </Link>
-      </p>
+        <p className="text-sm mt-4 text-center">
+          New customer?{" "}
+          <Link className="text-[#001f54] font-medium hover:underline" to="/register/customer">
+            Create an account
+          </Link>
+        </p>
+      </div>
     </div>
   );
 }

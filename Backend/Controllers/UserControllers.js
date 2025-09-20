@@ -805,6 +805,37 @@ exports.getCustomerByPerson = async (req, res) => {
   }
 };
 
+exports.updatePasswordByPerson = async (req, res) => {
+  try {
+    const personId = req.params.personId;
+    const { current_password = "", new_password = "" } = req.body || {};
+
+    if (!new_password || new_password.length < 6) {
+      return res.status(400).json({ message: "New password must be at least 6 characters" });
+    }
+
+    // Must be the same logged-in person
+    if (!req.user?._id || String(req.user._id) !== String(personId)) {
+      return res.status(403).json({ message: "Forbidden" });
+    }
+
+    const person = await Person.findById(personId);
+    if (!person) return res.status(404).json({ message: "User not found" });
+
+    // Verify current password (if the account already has one)
+    if (person.password_hash) {
+      const ok = await bcrypt.compare(current_password, person.password_hash);
+      if (!ok) return res.status(401).json({ message: "Current password is incorrect" });
+    }
+
+    const hash = await bcrypt.hash(new_password, 12);
+    await Person.updateOne({ _id: personId }, { $set: { password_hash: hash } });
+
+    return res.json({ message: "Password updated" });
+  } catch (err) {
+    return res.status(500).json({ message: err.message });
+  }
+};
 
 
 
