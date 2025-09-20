@@ -697,6 +697,13 @@ export async function receiveSupplyOrder(
   return data.data || data;
 }
 
+// Calendar: supply events
+export async function listSupplyCalendar(params = {}) {
+  const query = new URLSearchParams(params).toString();
+  const { data } = await api.get(`/api/calendar/supply?${query}`);
+  return data.events || [];
+}
+
 
 /* =========================
  * Stock Alerts
