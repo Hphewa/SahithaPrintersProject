@@ -195,6 +195,7 @@ export default function Navbar() {
 
         {/* Center links */}
         <div className="ml-6 hidden md:flex items-center gap-5 text-sm">
+
           {/* Products, About, Need Help? → visible to GUESTS and CUSTOMERS only */}
           {showPublicLinks && (
             <>
@@ -204,10 +205,11 @@ export default function Navbar() {
               <Link to="/about" className="hover:underline" style={{ color: NAVY }}>
                 About
               </Link>
-              <Link to="/contact" className="hover:underline" style={{ color: NAVY }}>
+              <Link to="/support" className="hover:underline" style={{ color: NAVY }}>
                 Need Help?
               </Link>
             </>
+
           )}
         </div>
 

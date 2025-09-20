@@ -1,259 +1,241 @@
+// frontend/src/pages/work/MyTasks.jsx
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { listMyTasks, updateTask, getCurrentUser } from "../../services/api";
 import TaskDetailsModal from "./TaskDetailsModal";
-import TaskUsageModal from "./TaskUsageModal"; // <-- NEW
+import TaskUsageModal from "./TaskUsageModal";
 
-function fmtDate(d) {
-  if (!d) return "-";
-  const x = new Date(d);
-  return Number.isNaN(x.getTime()) ? "-" : x.toLocaleDateString();
+/* Palette (only these three) */
+const NAVY = "#0B2A6B";
+const SOFT = "#F3F5F8";
+const WHITE = "#FFFFFF";
+
+/* ---------- helpers ---------- */
+function fmtDate(d){ if(!d) return "-"; const x=new Date(d); return Number.isNaN(x.getTime())?"-":x.toLocaleDateString(); }
+function daysLeft(due){ if(!due) return null; const x=new Date(due), t=new Date(); x.setHours(0,0,0,0); t.setHours(0,0,0,0); return Math.round((x-t)/(1000*60*60*24)); }
+function pick(o,keys,f=""){ for(const k of keys) if(o?.[k]) return o[k]; return f; }
+function prodName(o){ const q=o?.quotationId; const p=q?.productId||q?.product; return pick(p,["name","productName"],"-"); }
+function sizeLabel(o){ const s=o?.quotationId?.sizeId; if(!s) return "-"; return s?.label||s?.name||`${s?.width||""}x${s?.height||""}`.replace(/^x$/,"-"); }
+function colorMode(o){ return pick(o?.quotationId,["colorMode","color_mode"],"-"); }
+function sides(o){ return String(pick(o?.quotationId,["sides"],"-")); }
+
+/* ---------- atoms ---------- */
+const wrap   = { maxWidth: 1080, margin: "0 auto", padding: "20px 16px" };
+const title  = { color: NAVY, fontSize: 22, fontWeight: 800, margin: 0 };
+
+const bar    = { display:"flex", gap:10, alignItems:"center", flexWrap:"wrap" };
+const input  = { height:40, padding:"0 12px", borderRadius:12, border:"1px solid #E3E8EF", background:WHITE, color:NAVY, fontWeight:600, outline:"none" };
+const select = { ...input };
+const btnPrimary = { height:40, padding:"0 14px", borderRadius:12, border:`1px solid ${NAVY}`, background:NAVY, color:WHITE, fontWeight:800, cursor:"pointer" };
+
+function Chip({ children }) {
+  return (
+    <span style={{
+      display:"inline-flex", alignItems:"center", height:24, padding:"0 10px",
+      borderRadius:999, background:WHITE, border:`1px solid #E3E8EF`,
+      color:NAVY, fontWeight:800, fontSize:12
+    }}>{children}</span>
+  );
 }
-function daysLeft(due) {
-  if (!due) return null;
-  const x = new Date(due);
-  const today = new Date();
-  x.setHours(0, 0, 0, 0);
-  today.setHours(0, 0, 0, 0);
-  return Math.round((x - today) / (1000 * 60 * 60 * 24));
+function DueBadge({ due }) {
+  const d = daysLeft(due);
+  if (d == null) return null;
+  return <Chip>{d < 0 ? "overdue" : d === 0 ? "today" : `${d}d`}</Chip>;
 }
-function dlBadge(due) {
-  const dl = daysLeft(due);
-  if (dl == null) return null;
-  if (dl < 0) return <span className="badge badge-error">overdue</span>;
-  if (dl === 0) return <span className="badge badge-warning">today</span>;
-  if (dl <= 2) return <span className="badge badge-warning">{dl}d</span>;
-  return <span className="badge badge-ghost">{dl}d</span>;
+function LabelVal({ label, value }) {
+  return (
+    <div style={{ display:"grid", gap:4, minWidth:0 }}>
+      <div style={{ fontSize:12, color:NAVY, opacity:.7 }}>{label}</div>
+      <div style={{ fontWeight:700, color:NAVY, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{value}</div>
+    </div>
+  );
 }
-function pick(obj, keys, fallback = "") {
-  for (const k of keys) if (obj?.[k]) return obj[k];
-  return fallback;
+function GhostBtn({ children, disabled, onClick, title }) {
+  return (
+    <button
+      title={title}
+      onClick={onClick}
+      disabled={disabled}
+      style={{
+        height:34, padding:"0 12px", borderRadius:999,
+        border:"1px solid #E3E8EF", background:WHITE, color:NAVY,
+        fontWeight:800, cursor: disabled ? "default" : "pointer",
+        opacity: disabled ? .5 : 1
+      }}
+    >
+      {children}
+    </button>
+  );
 }
-function prodName(o) {
-  const q = o?.quotationId;
-  const p = q?.productId || q?.product;
-  return pick(p, ["name", "productName"], "-");
-}
-function sizeLabel(o) {
-  const s = o?.quotationId?.sizeId;
-  if (!s) return "-";
-  return s?.label || s?.name || `${s?.width || ""}x${s?.height || ""}`.replace(/^x$/, "-");
-}
-function colorMode(o) { return pick(o?.quotationId, ["colorMode", "color_mode"], "-"); }
-function sides(o) { return String(pick(o?.quotationId, ["sides"], "-")); }
 
-export default function MyTasks() {
-  const user = getCurrentUser();
+/* ---------- page ---------- */
+export default function MyTasks(){
+  getCurrentUser();
 
-  const [rows, setRows] = useState([]);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
+  const [rows,setRows]=useState([]);
+  const [busy,setBusy]=useState(false);
+  const [err,setErr]=useState("");
+  const [open,setOpen]=useState(false);
+  const [activeTask,setActiveTask]=useState(null);
+  const [openUsage,setOpenUsage]=useState(false);
+  const [usageTask,setUsageTask]=useState(null);
 
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [q, setQ] = useState(searchParams.get("q") || "");
-  const [filter, setFilter] = useState(searchParams.get("filter") || "active"); // active|done|blocked|all
+  const [sp,setSP]=useSearchParams();
+  const [q,setQ]=useState(sp.get("q")||"");
+  const [filter,setFilter]=useState(sp.get("filter")||"active");
 
-  // details modal
-  const [open, setOpen] = useState(false);
-  const [activeTask, setActiveTask] = useState(null);
-
-  // usage modal (NEW)
-  const [openUsage, setOpenUsage] = useState(false);
-  const [usageTask, setUsageTask] = useState(null);
-
-  const load = useCallback(async () => {
+  const load=useCallback(async()=>{
     setBusy(true); setErr("");
-    try {
-      const list = await listMyTasks(); // backend returns *all* my tasks
-      setRows(list);
-    } catch (e) {
-      setErr(e?.response?.data?.message || e.message);
-    } finally {
-      setBusy(false);
-    }
-  }, []);
+    try { setRows(await listMyTasks()); } catch(e){ setErr(e?.response?.data?.message||e.message); }
+    finally { setBusy(false); }
+  },[]);
+  useEffect(()=>{ load(); },[load]);
 
-  useEffect(() => { load(); }, [load]);
+  const heading = useMemo(()=>{
+    const hasD=rows.some(t=>t.type==="designing"), hasP=rows.some(t=>t.type==="printing");
+    if(hasD&&!hasP) return "Assigned Designing Tasks";
+    if(hasP&&!hasD) return "Assigned Printing Tasks";
+    return "Assigned Tasks";
+  },[rows]);
 
-  // detect phase for page heading only
-  const phase = useMemo(() => {
-    const hasDesign = rows.some(t => t.type === "designing");
-    const hasPrint  = rows.some(t => t.type === "printing");
-    if (hasDesign && !hasPrint) return "designing";
-    if (hasPrint && !hasDesign) return "printing";
-    return "mixed";
-  }, [rows]);
-
-  const data = useMemo(() => {
-    return rows
-      .filter(t => {
-        if (filter === "active") return !["done", "cancelled"].includes(t.status);
-        if (filter === "done") return t.status === "done";
-        if (filter === "blocked") return t.status === "blocked";
+  const data = useMemo(()=>(
+    rows
+      .filter(t=>{
+        if(filter==="active") return !["done","cancelled"].includes(t.status);
+        if(filter==="done") return t.status==="done";
+        if(filter==="blocked") return t.status==="blocked";
         return true;
       })
-      .filter(t => {
-        if (!q) return true;
-        const o = t.orderId || {};
-        const hay = [t.title, o.orderNo, prodName(o), o?.customerId?.name, o?.customerId?.first_name]
-          .join(" ")
-          .toLowerCase();
+      .filter(t=>{
+        if(!q) return true;
+        const o=t.orderId||{};
+        const hay=[t.title,o.orderNo,prodName(o),o?.customerId?.name,o?.customerId?.first_name].join(" ").toLowerCase();
         return hay.includes(q.toLowerCase());
-      });
-  }, [rows, filter, q]);
+      })
+  ),[rows,filter,q]);
 
-  async function setStatus(task, status) {
-    try {
-      await updateTask(task._id, { status });
-      await load();
-    } catch (e) {
-      alert(e?.response?.data?.message || e.message);
-    }
-  }
-
-  function updateFilter(next) {
-    setFilter(next);
-    if (next) searchParams.set("filter", next);
-    else searchParams.delete("filter");
-    setSearchParams(searchParams, { replace: true });
-  }
-
-  function updateQuery(next) {
-    setQ(next);
-    if (next) searchParams.set("q", next);
-    else searchParams.delete("q");
-    setSearchParams(searchParams, { replace: true });
-  }
-
-  const heading =
-    phase === "designing" ? "Assigned Designing Tasks"
-    : phase === "printing" ? "Assigned Printing Tasks"
-    : "Assigned Tasks";
+  async function setStatus(task,status){ await updateTask(task._id,{status}); await load(); }
+  function updFilter(v){ setFilter(v); if(v) sp.set("filter",v); else sp.delete("filter"); setSP(sp,{replace:true}); }
+  function updQuery(v){ setQ(v); if(v) sp.set("q",v); else sp.delete("q"); setSP(sp,{replace:true}); }
 
   return (
-    <div className="max-w-7xl mx-auto p-6">
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-4">
-        <h2 className="text-xl font-semibold">{heading}</h2>
-        <div className="flex items-center gap-2">
-          <input
-            className="input input-bordered w-60"
-            placeholder="Search order / product / customer"
-            value={q}
-            onChange={e => updateQuery(e.target.value)}
-          />
-          <select
-            className="select select-bordered"
-            value={filter}
-            onChange={e => updateFilter(e.target.value)}
-          >
+    <div style={wrap}>
+      {/* Header */}
+      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:12, marginBottom:12, flexWrap:"wrap" }}>
+        <h2 style={title}>{heading}</h2>
+        <div style={bar}>
+          <input style={{...input, width:320}} placeholder="Search order / product / customer" value={q} onChange={e=>updQuery(e.target.value)} />
+          <select style={select} value={filter} onChange={e=>updFilter(e.target.value)}>
             <option value="active">active</option>
             <option value="done">done</option>
             <option value="blocked">blocked</option>
             <option value="all">all</option>
           </select>
-          <button className="btn" onClick={load}>Refresh</button>
+          <button style={btnPrimary} onClick={load}>Refresh</button>
         </div>
       </div>
 
-      {err && <div className="alert alert-error mb-3">{err}</div>}
-      {busy ? <div>Loading…</div> : null}
+      {/* List */}
+      {busy && <div style={{color:NAVY,fontWeight:800, padding:"6px 2px"}}>Loading…</div>}
+      {err && (
+        <div style={{border:`1px solid #E3E8EF`, color:NAVY, background:WHITE, padding:10, borderRadius:12, fontWeight:700, marginBottom:12}}>
+          {err}
+        </div>
+      )}
+      {!busy && data.length===0 && (
+        <div style={{color:NAVY, opacity:.7, textAlign:"center", padding:"28px 0", fontWeight:800}}>No tasks found.</div>
+      )}
 
-      <div className="overflow-x-auto">
-        <table className="table table-zebra">
-          <thead>
-            <tr>
-              <th>Task</th>
-              <th>Order</th>
-              <th>Product</th>
-              <th>Size</th>
-              <th>Color/Sides</th>
-              <th>Due</th>
-              <th>Priority</th>
-              <th>Status</th>
-              <th className="text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.map(t => {
-              const o = t.orderId || {};
-              const canOpenUsage = t.status === "done"; // <-- only when done
-              return (
-                <tr key={t._id}>
-                  <td className="whitespace-pre">{t.title}</td>
-                  <td>{o.orderNo || "-"}</td>
-                  <td>{prodName(o)}</td>
-                  <td>{sizeLabel(o)}</td>
-                  <td>{colorMode(o)} / {sides(o)}</td>
-                  <td>
-                    <div className="flex items-center gap-2">
-                      <span>{fmtDate(t.dueDate)}</span> {dlBadge(t.dueDate)}
-                    </div>
-                  </td>
-                  <td><span className="badge">{t.priority}</span></td>
-                  <td><b>{t.status}</b></td>
-                  <td className="text-right">
-                    <div className="flex flex-wrap justify-end gap-2">
-                      <button
-                        className="btn btn-xs"
-                        onClick={() => { setActiveTask(t); setOpen(true); }}
-                      >
-                        View
-                      </button>
+      <div style={{ display:"grid", gap:12 }}>
+        {data.map((t)=> {
+          const o = t.orderId || {};
+          const canUsage = t.status === "done";
+          return (
+            <div
+              key={t._id}
+              style={{
+                border:"1px solid #EDEFF3",
+                background:WHITE,
+                borderRadius:16,
+                boxShadow:"0 8px 24px rgba(11,42,107,0.06)",
+                transition:"transform .12s ease, box-shadow .12s ease"
+              }}
+              onMouseEnter={(e)=>{ e.currentTarget.style.transform="translateY(-2px)"; e.currentTarget.style.boxShadow="0 12px 28px rgba(11,42,107,0.10)"; }}
+              onMouseLeave={(e)=>{ e.currentTarget.style.transform="none"; e.currentTarget.style.boxShadow="0 8px 24px rgba(11,42,107,0.06)"; }}
+            >
+              {/* header */}
+              <div style={{
+                display:"flex", justifyContent:"space-between", alignItems:"center",
+                padding:"12px 14px", background: SOFT, borderBottom:"1px solid #EDEFF3"
+              }}>
+                <div style={{ display:"flex", gap:10, alignItems:"center", minWidth:0 }}>
+                  <div style={{ color:NAVY, fontWeight:800, fontSize:16, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>
+                    {t.title}
+                  </div>
+                  <Chip>{o.orderNo || "-"}</Chip>
+                </div>
+                <div style={{ display:"flex", gap:8, alignItems:"center" }}>
+                  <Chip>{t.priority}</Chip>
+                  <Chip>{t.status}</Chip>
+                  <DueBadge due={t.dueDate}/>
+                </div>
+              </div>
 
-                      {/* NEW: Usage button — only enabled when task is DONE */}
-                      <button
-                        className={`btn btn-xs ${canOpenUsage ? "btn-accent" : "btn-disabled"}`}
-                        disabled={!canOpenUsage}
-                        title={canOpenUsage ? "Record / edit material usage" : "Enabled when task is done"}
-                        onClick={() => { setUsageTask(t); setOpenUsage(true); }}
-                      >
-                        Usage
-                      </button>
+              {/* body */}
+              <div style={{ display:"grid", gridTemplateColumns:"1fr auto", gap:16, padding:"14px" }}>
+                {/* details grid */}
+                <div style={{
+                  display:"grid", gap:12,
+                  gridTemplateColumns:"repeat(2, minmax(220px, 1fr))"
+                }}>
+                  <LabelVal label="Product" value={prodName(o)} />
+                  <LabelVal label="Size" value={sizeLabel(o)} />
+                  <LabelVal label="Color / Sides" value={`${colorMode(o)} / ${sides(o)}`} />
+                  <LabelVal label="Due date" value={fmtDate(t.dueDate)} />
+                </div>
 
-                      {t.status === "assigned" &&
-                        <button className="btn btn-xs" onClick={() => setStatus(t, "in_progress")}>Start</button>}
-                      {t.status === "in_progress" &&
-                        <button className="btn btn-xs btn-success" onClick={() => setStatus(t, "done")}>Done</button>}
-                      {t.status !== "blocked" &&
-                        <button className="btn btn-xs btn-warning" onClick={() => setStatus(t, "blocked")}>Block</button>}
-                      {t.status === "blocked" &&
-                        <button className="btn btn-xs" onClick={() => setStatus(t, "in_progress")}>Unblock</button>}
-                      {t.status !== "cancelled" &&
-                        <button className="btn btn-xs btn-ghost" onClick={() => setStatus(t, "cancelled")}>Cancel</button>}
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-            {(!busy && data.length === 0) && (
-              <tr><td colSpan={9} className="text-center opacity-70 py-8">No tasks found.</td></tr>
-            )}
-          </tbody>
-        </table>
+                {/* actions */}
+                <div style={{ display:"flex", alignItems:"center", gap:8, justifyContent:"flex-end", flexWrap:"wrap" }}>
+                  <button
+                    style={{ height:34, padding:"0 14px", borderRadius:999, border:`1px solid ${NAVY}`, background:NAVY, color:WHITE, fontWeight:800, cursor:"pointer" }}
+                    onClick={()=>{ setActiveTask(t); setOpen(true); }}
+                  >
+                    View
+                  </button>
+
+                  <GhostBtn
+                    onClick={()=>{ if(canUsage){ setUsageTask(t); setOpenUsage(true);} }}
+                    disabled={!canUsage}
+                    title={canUsage ? "Record / edit material usage" : "Enabled when task is done"}
+                  >
+                    Usage
+                  </GhostBtn>
+
+                  {t.status==="assigned"    && <GhostBtn onClick={()=>setStatus(t,"in_progress")}>Start</GhostBtn>}
+                  {t.status==="in_progress" && <GhostBtn onClick={()=>setStatus(t,"done")}>Done</GhostBtn>}
+                  {t.status!=="blocked"     && <GhostBtn onClick={()=>setStatus(t,"blocked")}>Block</GhostBtn>}
+                  {t.status==="blocked"     && <GhostBtn onClick={()=>setStatus(t,"in_progress")}>Unblock</GhostBtn>}
+                  {t.status!=="cancelled"   && <GhostBtn onClick={()=>setStatus(t,"cancelled")}>Cancel</GhostBtn>}
+                </div>
+              </div>
+            </div>
+          );
+        })}
       </div>
 
+      {/* Modals */}
       <TaskDetailsModal
         open={open}
         task={activeTask}
-        onClose={() => setOpen(false)}
-        onStatusChange={async (status) => {
-          if (!activeTask) return;
-          await updateTask(activeTask._id, { status });
-          await load();
-        }}
-        onSaveRemarks={async (remarks) => {
-          if (!activeTask) return;
-          await updateTask(activeTask._id, { remarks });
-          await load();
-        }}
+        onClose={()=>setOpen(false)}
+        onStatusChange={async (status)=>{ if(!activeTask) return; await updateTask(activeTask._id,{status}); await load(); }}
+        onSaveRemarks={async (remarks)=>{ if(!activeTask) return; await updateTask(activeTask._id,{remarks}); await load(); }}
       />
-
-      {/* NEW: usage modal */}
       <TaskUsageModal
         open={openUsage}
         task={usageTask}
-        onClose={() => setOpenUsage(false)}
-        onSaved={load}     // refresh list after save
+        onClose={()=>setOpenUsage(false)}
+        onSaved={load}
       />
     </div>
   );

@@ -8,9 +8,7 @@ const { Server } = require("socket.io");
 const cron = require("node-cron");
 
 /* ---------------- CONFIG ---------------- */
-
 const PORT = 5000;
-
 
 // If you keep these hardcoded creds, leave as-is:
 const DB_USERNAME = "hphewa2";
@@ -32,7 +30,7 @@ const supplyOrderRoutes       = require("./Routes/SupplyOrderRoutes");
 const supplierMaterialRoutes  = require("./Routes/SupplierMaterialRoutes");
 const taskReportRoutes        = require("./Routes/TaskReportRoutes");
 const NotificationRoutes      = require("./Routes/NotificationRoutes");
-const supplyReportRoutes = require("./Routes/SupplyReportRoutes"); 
+const supplyReportRoutes      = require("./Routes/SupplyReportRoutes");
 
 // ⬇️ mount BOTH report routers
 const orderReportRoutes       = require("./Routes/OReportRoutes");   // /api/reports/monthly (orders)
@@ -41,6 +39,9 @@ const inventoryReportRoutes   = require("./Routes/ReportRoutes");    // /api/rep
 // Stock alerts
 const stockAlertRoutes        = require("./Routes/StockAlertRoutes");
 const { nightlyRecheck }      = require("./Controllers/stockMonitor");
+
+/* ✅ Chat API (added) */
+const chatRouter              = require("./Routes/chatRoutes"); // /api/chat
 
 /* ---------------- APP & MIDDLEWARE ---------------- */
 const app = express();
@@ -83,7 +84,10 @@ app.use("/api/supplier-materials", supplierMaterialRoutes);
 app.use("/api/task-report", taskReportRoutes);
 app.use("/api/notifications", NotificationRoutes);
 app.use("/api/stock-alerts", stockAlertRoutes);
-app.use("/api/supply-reports", supplyReportRoutes);   
+app.use("/api/supply-reports", supplyReportRoutes);
+
+/* ✅ mount chat routes (added) */
+app.use("/api/chat", chatRouter);
 
 /* ---------------- SOCKET.IO ---------------- */
 const server = http.createServer(app);

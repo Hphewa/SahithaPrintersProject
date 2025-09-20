@@ -6,6 +6,89 @@ import {
   submitTaskUsage,
 } from "../../services/api";
 
+/* ---------- Theme (navy / soft / white only) ---------- */
+const NAVY = "#0B2A6B";
+const SOFT = "#F3F5F8";
+const WHITE = "#FFFFFF";
+
+/* UI atoms */
+const modalOverlay = {
+  position: "fixed",
+  inset: 0,
+  background: "rgba(11,42,107,0.25)", // navy tint
+  zIndex: 50,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  padding: 16,
+};
+
+const card = {
+  width: "100%",
+  maxWidth: 720,
+  background: WHITE,
+  borderRadius: 16,
+  boxShadow: "0 18px 50px rgba(11,42,107,0.15)",
+  border: `1px solid ${SOFT}`,
+  padding: 16,
+};
+
+const h3 = { margin: 0, fontSize: 18, fontWeight: 800, color: NAVY };
+
+const btn = {
+  height: 40,
+  padding: "0 16px",
+  borderRadius: 999,
+  border: `1px solid ${NAVY}`,
+  background: WHITE,
+  color: NAVY,
+  fontWeight: 800,
+  cursor: "pointer",
+};
+const btnPrimary = { ...btn, background: NAVY, color: WHITE };
+const btnSm = { ...btn, height: 32, padding: "0 12px" };
+const btnSmPrimary = { ...btnPrimary, height: 32, padding: "0 12px" };
+
+const input = {
+  height: 40,
+  padding: "0 12px",
+  borderRadius: 10,
+  border: `1px solid ${NAVY}`,
+  background: WHITE,
+  color: NAVY,
+  fontWeight: 600,
+  outline: "none",
+  width: "100%",
+};
+const select = { ...input };
+const textarea = {
+  ...input,
+  height: "auto",
+  minHeight: 96,
+  paddingTop: 10,
+  paddingBottom: 10,
+  resize: "vertical",
+};
+
+function Badge({ children, tone = "ghost" }) {
+  const base = {
+    display: "inline-flex",
+    alignItems: "center",
+    height: 26,
+    borderRadius: 999,
+    padding: "0 10px",
+    fontSize: 12,
+    fontWeight: 800,
+    border: `1px solid ${NAVY}`,
+    color: NAVY,
+    background: WHITE,
+    whiteSpace: "nowrap",
+  };
+  const muted = tone === "muted" ? { background: SOFT, borderColor: SOFT } : {};
+  const solid = tone === "solid" ? { background: NAVY, color: WHITE } : {};
+  return <span style={{ ...base, ...muted, ...solid }}>{children}</span>;
+}
+
 export default function TaskUsageModal({ open, task, onClose, onSaved }) {
   const [materials, setMaterials] = useState([]);
   const [items, setItems] = useState([{ material: "", qty: "" }]);
@@ -21,13 +104,11 @@ export default function TaskUsageModal({ open, task, onClose, onSaved }) {
     (async () => {
       setLoading(true);
       try {
-        // ✅ load materials for dropdown (this already returns an array)
         const mres = await listRawMaterials();
-        const list = Array.isArray(mres) ? mres : (mres?.data || []);
+        const list = Array.isArray(mres) ? mres : mres?.data || [];
         setMaterials(list);
 
-        // load existing usage (if any)
-        const existing = await getTaskUsage(task._id); // may be null
+        const existing = await getTaskUsage(task._id);
         if (existing) {
           setItems(
             (existing.items || []).map((it) => ({
@@ -90,79 +171,67 @@ export default function TaskUsageModal({ open, task, onClose, onSaved }) {
   const title = `Material Usage for ${task?.title || "Task"}`;
 
   return (
-    <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
-      <form className="bg-white rounded-lg w-full max-w-2xl p-4" onSubmit={onSubmit}>
-        <div className="flex items-center justify-between mb-2">
-          <h3 className="text-lg font-semibold">{title}</h3>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
+    <div style={modalOverlay}>
+      <form style={card} onSubmit={onSubmit}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+          <h3 style={h3}>{title}</h3>
+          <button type="button" style={btnSm} onClick={onClose}>
             Close
           </button>
         </div>
 
         {loading ? (
-          <div>Loading…</div>
+          <div style={{ color: NAVY, fontWeight: 800 }}>Loading…</div>
         ) : (
           <>
-            <div className="text-xs text-gray-600 mb-3">
-              Status:{" "}
-              <span
-                className={`badge ${
-                  status === "approved"
-                    ? "badge-success"
-                    : status === "rejected"
-                    ? "badge-warning"
-                    : status === "pending"
-                    ? "badge-info"
-                    : "badge-ghost"
-                }`}
-              >
+            {/* Status row */}
+            <div style={{ fontSize: 12, color: NAVY, opacity: 0.85, marginBottom: 12, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              <span>Status:</span>
+              <Badge tone={status === "pending" ? "muted" : status === "approved" ? "solid" : "ghost"}>
                 {status || "draft"}
-              </span>
-              {locked && (
-                <span className="ml-2 text-red-600">
-                  Approved by inventory – edits are locked.
-                </span>
-              )}
-              {!locked && status === "pending" && (
-                <span className="ml-2">You can update until it is approved.</span>
-              )}
+              </Badge>
+              {locked ? (
+                <span style={{ opacity: 0.7 }}>Approved by inventory – edits are locked.</span>
+              ) : status === "pending" ? (
+                <span style={{ opacity: 0.7 }}>You can update until it is approved.</span>
+              ) : null}
             </div>
 
-            <div className="space-y-2">
+            {/* Items */}
+            <div style={{ display: "grid", gap: 10 }}>
               {items.map((row, idx) => (
-                <div key={idx} className="grid grid-cols-12 gap-2 items-center">
-                  <div className="col-span-8">
-                    <select
-                      className="select select-bordered w-full"
-                      value={row.material}
-                      disabled={locked}
-                      onChange={(e) => setItem(idx, { material: e.target.value })}
-                    >
-                      <option value="">-- select material --</option>
-                      {materials.map((m) => (
-                        <option key={m._id} value={m._id}>
-                          {m.materialId} — {m.name} ({m.uom})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="col-span-3">
-                    <input
-                      className="input input-bordered w-full"
-                      type="number"
-                      min="0"
-                      placeholder="Qty"
-                      value={row.qty}
-                      disabled={locked}
-                      onChange={(e) => setItem(idx, { qty: e.target.value })}
-                    />
-                  </div>
-                  <div className="col-span-1 text-right">
+                <div key={idx} style={{ display: "grid", gridTemplateColumns: "1fr 140px 40px", gap: 8, alignItems: "center" }}>
+                  <select
+                    style={select}
+                    value={row.material}
+                    disabled={locked}
+                    onChange={(e) => setItem(idx, { material: e.target.value })}
+                  >
+                    <option value="">-- select material --</option>
+                    {materials.map((m) => (
+                      <option key={m._id} value={m._id}>
+                        {m.materialId} — {m.name} ({m.uom})
+                      </option>
+                    ))}
+                  </select>
+
+                  <input
+                    style={input}
+                    type="number"
+                    min="0"
+                    placeholder="Qty"
+                    value={row.qty}
+                    disabled={locked}
+                    onChange={(e) => setItem(idx, { qty: e.target.value })}
+                  />
+
+                  <div style={{ textAlign: "right" }}>
                     {!locked && (
                       <button
                         type="button"
-                        className="btn btn-ghost btn-sm"
+                        style={btnSm}
                         onClick={() => removeRow(idx)}
+                        title="Remove"
                       >
                         ✕
                       </button>
@@ -173,17 +242,20 @@ export default function TaskUsageModal({ open, task, onClose, onSaved }) {
             </div>
 
             {!locked && (
-              <div className="mt-2">
-                <button type="button" className="btn btn-sm" onClick={addRow}>
+              <div style={{ marginTop: 8 }}>
+                <button type="button" style={btnSm} onClick={addRow}>
                   + Add item
                 </button>
               </div>
             )}
 
-            <div className="mt-3">
-              <label className="text-xs block mb-1">Note</label>
+            {/* Note */}
+            <div style={{ marginTop: 12 }}>
+              <label style={{ fontSize: 12, color: NAVY, opacity: 0.8, display: "block", marginBottom: 6 }}>
+                Note
+              </label>
               <textarea
-                className="textarea textarea-bordered w-full"
+                style={textarea}
                 rows={3}
                 value={note}
                 disabled={locked}
@@ -192,11 +264,12 @@ export default function TaskUsageModal({ open, task, onClose, onSaved }) {
               />
             </div>
 
-            <div className="mt-4 flex justify-end gap-2">
-              <button type="button" className="btn" onClick={onClose}>
+            {/* Actions */}
+            <div style={{ marginTop: 16, display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <button type="button" style={btn} onClick={onClose}>
                 Cancel
               </button>
-              <button className="btn btn-primary" disabled={saving || locked}>
+              <button style={btnPrimary} disabled={saving || locked}>
                 {saving ? "Saving…" : "Save usage"}
               </button>
             </div>

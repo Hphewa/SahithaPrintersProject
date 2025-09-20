@@ -3,7 +3,7 @@ import { Route, Routes } from "react-router-dom";
 
 import Home from "../pages/Home";
 import Login from "../pages/Login";
-import ProductsBrowse from "../pages/ProductsBrowse";   
+import ProductsBrowse from "../pages/ProductsBrowse";
 import RegisterCustomer from "../pages/RegisterCustomer";
 
 import ProtectedRoute from "../components/ProtectedRoute";
@@ -78,20 +78,31 @@ import ProductPublic from "../pages/ProductPublic";
 import MaterialUsageInbox from "../pages/inventory/MaterialUsageInbox";
 import SupplyMonthly from "../pages/inventory/reports/SupplyMonthly";
 
+
 /** NEW: About page (public) */
 import About from "../pages/About";
+import HelpCenter from "../pages/support/HelpCenter";
+import NewTicket from "../pages/support/NewTicket";
+import ChatPage from "../pages/support/ChatPage";
+
 
 export default function AppRoutes() {
   return (
     <Routes>
       {/* Public */}
       <Route path="/" element={<Home />} />
-      <Route path="/products" element={<ProductsBrowse />} /> 
+
+      <Route path="/products" element={<ProductsBrowse />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register/customer" element={<RegisterCustomer />} />
       <Route path="/products/:id" element={<ProductPublic />} />
       {/* NEW: public About route */}
       <Route path="/about" element={<About />} />
+
+      {/* Make Help Center PUBLIC so anyone can open it */}
+      <Route path="/support" element={<HelpCenter />} />
+      <Route path="/support/ticket" element={<NewTicket />} />
+      <Route path="/chat" element={<ChatPage />} />
 
       {/* Generic protected routes */}
       <Route element={<ProtectedRoute />}>

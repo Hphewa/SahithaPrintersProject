@@ -2,6 +2,12 @@
 import { useEffect, useState } from "react";
 import { getCurrentUser } from "../../services/api";
 
+/* -------- palette -------- */
+const NAVY  = "#0B2A6B";
+const SOFT  = "#F3F5F8";
+const WHITE = "#FFFFFF";
+
+/* -------- helpers -------- */
 function pick(obj, keys, fallback = "") { for (const k of keys) if (obj?.[k]) return obj[k]; return fallback; }
 function prodName(o) { const q = o?.quotationId; const p = q?.productId || q?.product; return pick(p, ["name","productName"], "-"); }
 function sizeLabel(o) { const s = o?.quotationId?.sizeId; if (!s) return "-"; return s?.label || s?.name || `${s?.width||""}x${s?.height||""}`.replace(/^x$/,"-"); }
@@ -14,6 +20,44 @@ function customerPhone(o) { const c = o?.customerId || o?.orderId?.customerId; r
 function shopPhone() { return process.env.REACT_APP_SHOP_WHATSAPP || "9477XXXXXXX"; }
 function wa(num, text) { return `https://wa.me/${num}?text=${encodeURIComponent(text||"")}`; }
 
+/* -------- tiny atoms (inline styles) -------- */
+const overlay = {
+  position: "fixed", inset: 0, background: "rgba(11,42,107,0.20)",
+  display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000
+};
+const box = {
+  width: "min(760px, 92vw)", background: WHITE, borderRadius: 16,
+  border: `1px solid ${SOFT}`, boxShadow: "0 24px 80px rgba(11,42,107,0.18)",
+  overflow: "hidden"
+};
+const header = { padding: "16px 18px", background: SOFT, borderBottom: `1px solid ${SOFT}` };
+const title = { margin: 0, color: NAVY, fontWeight: 800, fontSize: 18 };
+const sub = { color: NAVY, opacity: 0.7, fontSize: 12, marginTop: 4 };
+
+const content = { padding: 18, color: NAVY };
+const grid = { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 };
+const label = { fontSize: 12, color: NAVY, opacity: 0.7 };
+const value = { fontWeight: 700, color: NAVY };
+
+const chip = {
+  display: "inline-flex", alignItems: "center", height: 26, padding: "0 10px",
+  borderRadius: 999, background: SOFT, color: NAVY, fontWeight: 800, fontSize: 12
+};
+
+const btn = {
+  height: 36, padding: "0 14px", borderRadius: 999,
+  border: `1px solid ${NAVY}`, background: WHITE, color: NAVY, fontWeight: 800,
+  cursor: "pointer"
+};
+const btnPrimary = { ...btn, background: NAVY, color: WHITE };
+const footer = { padding: 16, borderTop: `1px solid ${SOFT}`, background: WHITE, display: "flex", justifyContent: "flex-end", gap: 8 };
+
+const inputBase = {
+  width: "100%", minHeight: 96, borderRadius: 12, border: `1px solid ${NAVY}`,
+  padding: 12, outline: "none", color: NAVY, background: WHITE, fontWeight: 600
+};
+const link = { color: NAVY, fontWeight: 800, textDecoration: "underline" };
+
 export default function TaskDetailsModal({ open, task, onClose, onStatusChange, onSaveRemarks }) {
   const u = getCurrentUser();
   const [remarks, setRemarks] = useState(task?.remarks || "");
@@ -21,9 +65,7 @@ export default function TaskDetailsModal({ open, task, onClose, onStatusChange, 
   const o = task?.orderId || null;
   const c = o?.customerId || null;
 
-  useEffect(() => {
-    setRemarks(task?.remarks || "");
-  }, [task?._id]); // re-sync when task changes
+  useEffect(() => { setRemarks(task?.remarks || ""); }, [task?._id]);
 
   if (!open || !task) return null;
 
@@ -32,67 +74,80 @@ export default function TaskDetailsModal({ open, task, onClose, onStatusChange, 
   const hello = `Hello, this is ${u?.name || "the designer"} from Sahitha Printers about your order ${o?.orderNo || ""}.`;
 
   return (
-    <div className="modal modal-open">
-      <div className="modal-box max-w-3xl">
-        <h3 className="font-bold text-lg mb-2">{task.title}</h3>
-        <div className="text-sm opacity-70 mb-4">Order: {o?.orderNo || "-"}</div>
+    <div style={overlay}>
+      <div style={box}>
+        {/* Header */}
+        <div style={header}>
+          <h3 style={title}>{task.title}</h3>
+          <div style={sub}>Order: {o?.orderNo || "-"}</div>
+        </div>
 
-        <div className="grid sm:grid-cols-2 gap-3 text-sm">
-          <div>
-            <div><b>Product:</b> {prodName(o)}</div>
-            <div><b>Size:</b> {sizeLabel(o)}</div>
-            <div><b>Color / Sides:</b> {colorMode(o)} / {sides(o)}</div>
-            <div><b>Quantity:</b> {o?.quantity ?? "-"}</div>
-            <div><b>Due:</b> {fmtDate(task.dueDate)}</div>
-            <div><b>Status:</b> {task.status}</div>
+        {/* Body */}
+        <div style={content}>
+          <div style={grid}>
+            <div>
+              <div><span style={label}>Product</span><div style={value}>{prodName(o)}</div></div>
+              <div><span style={label}>Size</span><div style={value}>{sizeLabel(o)}</div></div>
+              <div><span style={label}>Color / Sides</span><div style={value}>{colorMode(o)} / {sides(o)}</div></div>
+              <div><span style={label}>Quantity</span><div style={value}>{o?.quantity ?? "-"}</div></div>
+            </div>
+            <div>
+              <div><span style={label}>Due</span><div style={value}>{fmtDate(task.dueDate)}</div></div>
+              <div><span style={label}>Status</span><div style={value}><span style={chip}>{task.status}</span></div></div>
+              <div><span style={label}>Customer</span><div style={value}>{c?.name || c?.first_name || "-"}</div></div>
+              <div><span style={label}>Phone</span><div style={value}>{c?.phone_number || "-"}</div></div>
+              <div><span style={label}>Delivery</span><div style={value}>{o?.deliveryMode || "-"}</div></div>
+              {file && (
+                <div style={{ marginTop: 6 }}>
+                  <span style={label}>Design file</span>{" "}
+                  <a style={link} href={file} target="_blank" rel="noreferrer">Open</a>
+                </div>
+              )}
+            </div>
           </div>
-          <div>
-            <div><b>Customer:</b> {c?.name || c?.first_name || "-"}</div>
-            <div><b>Phone:</b> {c?.phone_number || "-"}</div>
-            <div><b>Delivery mode:</b> {o?.deliveryMode || "-"}</div>
-            {file && (
-              <div>
-                <b>Design file:</b>{" "}
-                <a className="link" href={file} target="_blank" rel="noreferrer">Open</a>
-              </div>
+
+          {/* Quick actions */}
+          <div style={{ marginTop: 12, display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {custPhone && (
+              <a style={btn} href={wa(custPhone, hello)} target="_blank" rel="noreferrer">WhatsApp Customer</a>
             )}
-          </div>
-        </div>
-
-        <div className="mt-4 flex flex-wrap gap-2">
-          {custPhone && (
-            <a className="btn btn-sm" href={wa(custPhone, hello)} target="_blank" rel="noreferrer">
-              WhatsApp Customer
+            <a
+              style={btn}
+              href={wa(shopPhone(), `Hi, I'm the designer for order ${o?.orderNo || ""}.`)}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Shop WhatsApp
             </a>
-          )}
-          <a className="btn btn-sm btn-ghost" href={wa(shopPhone(), `Hi, I'm the designer for order ${o?.orderNo || ""}.`)} target="_blank" rel="noreferrer">
-            Shop WhatsApp
-          </a>
-        </div>
+          </div>
 
-        <div className="mt-5">
-          <label className="label"><span className="label-text">Message / note to owner</span></label>
-          <textarea
-            className="textarea textarea-bordered w-full min-h-24"
-            placeholder="Type a note (saved in task.remarks, visible to owner)"
-            value={remarks}
-            onChange={e => setRemarks(e.target.value)}
-          />
-          <div className="mt-2 flex gap-2">
-            <button className="btn btn-sm" onClick={() => onSaveRemarks(remarks)}>Save Note</button>
+          {/* Note box */}
+          <div style={{ marginTop: 16 }}>
+            <div style={label}>Message / note to owner</div>
+            <textarea
+              style={inputBase}
+              placeholder="Type a note (saved in task.remarks, visible to owner)"
+              value={remarks}
+              onChange={(e) => setRemarks(e.target.value)}
+            />
+            <div style={{ marginTop: 8 }}>
+              <button style={btn} onClick={() => onSaveRemarks(remarks)}>Save Note</button>
+            </div>
+          </div>
+
+          {/* Status actions */}
+          <div style={{ marginTop: 16, display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {task.status === "assigned"    && <button style={btn} onClick={() => onStatusChange("in_progress")}>Start</button>}
+            {task.status === "in_progress" && <button style={btnPrimary} onClick={() => onStatusChange("done")}>Mark done</button>}
+            {task.status !== "blocked"     && <button style={btn} onClick={() => onStatusChange("blocked")}>Block</button>}
+            {task.status === "blocked"     && <button style={btn} onClick={() => onStatusChange("in_progress")}>Unblock</button>}
+            {task.status !== "cancelled"   && <button style={btn} onClick={() => onStatusChange("cancelled")}>Cancel</button>}
           </div>
         </div>
 
-        <div className="mt-5 flex flex-wrap gap-2">
-          {task.status === "assigned"    && <button className="btn btn-sm" onClick={() => onStatusChange("in_progress")}>Start</button>}
-          {task.status === "in_progress" && <button className="btn btn-sm btn-success" onClick={() => onStatusChange("done")}>Mark done</button>}
-          {task.status !== "blocked"     && <button className="btn btn-sm btn-warning" onClick={() => onStatusChange("blocked")}>Block</button>}
-          {task.status === "blocked"     && <button className="btn btn-sm" onClick={() => onStatusChange("in_progress")}>Unblock</button>}
-          {task.status !== "cancelled"   && <button className="btn btn-sm btn-ghost" onClick={() => onStatusChange("cancelled")}>Cancel</button>}
-        </div>
-
-        <div className="modal-action">
-          <button className="btn" onClick={onClose}>Close</button>
+        {/* Footer */}
+        <div style={footer}>
+          <button style={btnPrimary} onClick={onClose}>Close</button>
         </div>
       </div>
     </div>
