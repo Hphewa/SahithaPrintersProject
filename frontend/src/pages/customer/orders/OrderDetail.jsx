@@ -6,8 +6,13 @@ import {
   getOrder,
   uploadFinalReceipt,
   getCurrentCustomerIdStrict,
-  getDeliveryByOrder, // <-- already in your services/api
+  getDeliveryByOrder,
 } from "../../../services/api";
+
+/* ===== Brand palette (match the rest of the app) ===== */
+const NAVY = "#0B2A6B";
+const CLOUD = "#F3F5F8";
+const WHITE = "#FFFFFF";
 
 /** Order flow (left → right) */
 const ORDER_FLOW = [
@@ -52,6 +57,28 @@ const DELIVERY_LABEL = {
   cancelled: "Cancelled",
 };
 
+/* Small helper to color a status badge nicely */
+const orderStatusTone = (status = "") => {
+  switch (status) {
+    case "submitted":
+      return "bg-blue-50 text-blue-700 ring-blue-200";
+    case "confirmed":
+      return "bg-blue-100 text-blue-800 ring-blue-200";
+    case "designing":
+      return "bg-sky-50 text-sky-700 ring-sky-200";
+    case "printing":
+      return "bg-blue-50 text-blue-700 ring-blue-200";
+    case "ready":
+      return "bg-emerald-50 text-emerald-700 ring-emerald-200";
+    case "completed":
+      return "bg-emerald-100 text-emerald-800 ring-emerald-200";
+    case "cancelled":
+      return "bg-red-50 text-red-700 ring-red-200";
+    default:
+      return "bg-gray-100 text-gray-700 ring-gray-200";
+  }
+};
+
 export default function OrderDetail() {
   const { id } = useParams();
   const [o, setO] = useState(null);
@@ -76,7 +103,6 @@ export default function OrderDetail() {
     (async () => {
       setLoading(true);
       try {
-        // must be logged in as a customer
         let customerId;
         try {
           customerId = await getCurrentCustomerIdStrict();
@@ -179,7 +205,7 @@ export default function OrderDetail() {
       <div className="p-6 max-w-xl mx-auto">
         <div className="text-red-600">Please sign in as a customer to view orders.</div>
         <div className="mt-2">
-          <Link to="/login" className="text-indigo-600 hover:underline">
+          <Link to="/login" className="text-blue-600 hover:underline">
             Go to login
           </Link>
         </div>
@@ -191,7 +217,7 @@ export default function OrderDetail() {
       <div className="p-6 max-w-xl mx-auto">
         You do not have access to this order.
         <div className="mt-2">
-          <Link to="/customer/orders" className="text-indigo-600 hover:underline">
+          <Link to="/customer/orders" className="text-blue-600 hover:underline">
             ← Back to orders
           </Link>
         </div>
@@ -205,25 +231,46 @@ export default function OrderDetail() {
   const adv = o.payments?.advance || {};
   const fin = o.payments?.final || {};
 
+  const statusPill = orderStatusTone(o.status);
+
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="max-w-5xl mx-auto px-4 py-8 space-y-6">
+    <div className="min-h-screen" style={{ background: CLOUD }}>
+      <div className="max-w-6xl mx-auto px-4 py-8 space-y-6">
         {/* Header */}
-        <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-semibold">
-            Order <span className="font-mono">{o.orderNo || ""}</span>
-          </h1>
-          <Link to="/customer/orders" className="text-indigo-600 hover:underline">
-            ← Back to orders
-          </Link>
+        <div className="rounded-2xl p-5 shadow-sm" style={{ background: WHITE }}>
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-2xl font-semibold" style={{ color: NAVY }}>
+                Order <span className="font-mono">{o.orderNo || ""}</span>
+              </h1>
+              <div className="mt-2">
+                <span
+                  className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs ring-1 ${statusPill}`}
+                >
+                  <span className="inline-block w-1.5 h-1.5 rounded-full bg-current opacity-70" />
+                  {ORDER_LABEL[o.status] || o.status}
+                </span>
+              </div>
+            </div>
+            <Link
+              to="/customer/orders"
+              className="hover:underline text-sm"
+              style={{ color: NAVY }}
+            >
+              ← Back to orders
+            </Link>
+          </div>
         </div>
 
         {/* Summary + Payment */}
-        <div className="grid gap-6 md:grid-cols-2">
+        <div className="grid gap-6 lg:grid-cols-2">
           <Card title="Order Summary">
             <Item label="Quotation #" value={o.quotationId?.quotationNo} />
             <Item label="Product" value={o.productId?.productName} />
-            <Item label="Total" value={`Rs. ${Number(o.totalPrice || 0).toLocaleString()}`} />
+            <Item
+              label="Total"
+              value={`Rs. ${Number(o.totalPrice || 0).toLocaleString()}`}
+            />
             <Item
               label="Delivery"
               value={
@@ -236,61 +283,88 @@ export default function OrderDetail() {
           </Card>
 
           <Card title="Payment">
-            <div className="text-sm">
-              <SectionLabel>Advance</SectionLabel>
-              <div>Amount: Rs. {Number(adv.amount ?? 0).toLocaleString()}</div>
-              <div>Verified: {adv.verified ? "Yes" : "No"}</div>
-              {adv.receiptUrl && (
-                <a
-                  className="text-indigo-600 hover:underline"
-                  href={`${API_BASE}${adv.receiptUrl}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  View receipt
-                </a>
-              )}
+            <div className="grid gap-4 sm:grid-cols-2">
+              {/* Advance */}
+              <div className="rounded-xl border p-4">
+                <SectionHeader>Advance</SectionHeader>
+                <KV label="Amount" value={`Rs. ${Number(adv.amount ?? 0).toLocaleString()}`} />
+                <KV
+                  label="Verified"
+                  value={
+                    <Badge tone={adv.verified ? "ok" : "warn"}>
+                      {adv.verified ? "Yes" : "No"}
+                    </Badge>
+                  }
+                />
+                {adv.receiptUrl && (
+                  <a
+                    className="text-blue-600 hover:underline mt-2 inline-block text-sm"
+                    href={`${API_BASE}${adv.receiptUrl}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    View receipt
+                  </a>
+                )}
+              </div>
 
-              <div className="h-px my-3 bg-gray-200" />
-
-              <SectionLabel>Final</SectionLabel>
-              <div>Amount: Rs. {Number(fin.amount ?? 0).toLocaleString()}</div>
-              <div>Verified: {fin.verified ? "Yes" : "No"}</div>
-              {fin.receiptUrl && (
-                <a
-                  className="text-indigo-600 hover:underline"
-                  href={`${API_BASE}${fin.receiptUrl}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  View receipt
-                </a>
-              )}
+              {/* Final */}
+              <div className="rounded-xl border p-4">
+                <SectionHeader>Final</SectionHeader>
+                <KV label="Amount" value={`Rs. ${Number(fin.amount ?? 0).toLocaleString()}`} />
+                <KV
+                  label="Verified"
+                  value={
+                    <Badge tone={fin.verified ? "ok" : "muted"}>
+                      {fin.verified ? "Yes" : "No"}
+                    </Badge>
+                  }
+                />
+                {fin.receiptUrl && (
+                  <a
+                    className="text-blue-600 hover:underline mt-2 inline-block text-sm"
+                    href={`${API_BASE}${fin.receiptUrl}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    View receipt
+                  </a>
+                )}
+              </div>
             </div>
           </Card>
         </div>
 
         {/* Order Timeline */}
         <Card title="Order Timeline">
-          <Stepper
+          <FancyStepper
             steps={ORDER_FLOW}
             labels={ORDER_LABEL}
             current={o.status}
-            color="indigo"
+            color="blue"
           />
         </Card>
 
-        {/* Delivery Timeline (only if delivery mode) */}
+        {/* Delivery */}
         <Card title="Delivery">
           {(o.deliveryMode || "") !== "delivery" ? (
-            <div className="text-gray-600">Pickup at shop.</div>
+            <div className="rounded-xl border p-4 bg-white" style={{ borderColor: CLOUD }}>
+              <div className="text-gray-700">
+                <span className="font-medium" style={{ color: NAVY }}>
+                  Pickup at shop:
+                </span>{" "}
+                We’ll notify you once your order is ready. Bring your order number{" "}
+                <span className="font-mono">{o.orderNo || ""}</span> to collect it from{" "}
+                <span className="font-medium">Sahitha Printers (Pannipitiya)</span>.
+              </div>
+            </div>
           ) : loadingDelivery ? (
             <div>Loading delivery…</div>
           ) : !delivery ? (
             <div className="text-gray-600">Not assigned yet.</div>
           ) : (
-            <div className="space-y-4">
-              <Stepper
+            <div className="space-y-5">
+              <FancyStepper
                 steps={DELIVERY_FLOW}
                 labels={DELIVERY_LABEL}
                 current={delivery.status}
@@ -327,15 +401,19 @@ export default function OrderDetail() {
                 <Info
                   label="Distance"
                   value={
-                    delivery.distanceKm ? `${Number(delivery.distanceKm).toFixed(1)} km` : "—"
+                    delivery.distanceKm
+                      ? `${Number(delivery.distanceKm).toFixed(1)} km`
+                      : "—"
                   }
                 />
+
                 {delivery.note ? (
                   <div className="md:col-span-2">
                     <div className="text-gray-600">Note</div>
                     <div className="mt-1 p-3 rounded-lg bg-gray-50">{delivery.note}</div>
                   </div>
                 ) : null}
+
                 {delivery.status === "cancelled" && (
                   <div className="md:col-span-2">
                     <div className="text-red-700 font-medium mb-1">Cancelled</div>
@@ -355,11 +433,19 @@ export default function OrderDetail() {
 
         {/* Upload final when ready (owner only) */}
         {canUploadFinal && (
-          <form onSubmit={onUpload} className="bg-white shadow rounded-2xl p-6 space-y-3">
-            <div className="font-semibold">Upload Final Payment</div>
+          <form
+            onSubmit={onUpload}
+            className="shadow rounded-2xl p-6 space-y-3"
+            style={{ background: WHITE }}
+          >
+            <div className="font-semibold" style={{ color: NAVY }}>
+              Upload Final Payment
+            </div>
             <div className="grid gap-3 md:grid-cols-3">
               <div>
-                <label className="block text-sm font-medium mb-1">Final Amount</label>
+                <label className="block text-sm font-medium mb-1" style={{ color: NAVY }}>
+                  Final Amount
+                </label>
                 <input
                   type="number"
                   min={0}
@@ -369,7 +455,9 @@ export default function OrderDetail() {
                 />
               </div>
               <div className="md:col-span-2">
-                <label className="block text-sm font-medium mb-1">Final Slip</label>
+                <label className="block text-sm font-medium mb-1" style={{ color: NAVY }}>
+                  Final Slip
+                </label>
                 <input
                   type="file"
                   accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.webp"
@@ -380,7 +468,8 @@ export default function OrderDetail() {
             <div className="flex justify-end">
               <button
                 disabled={uploading}
-                className="px-4 py-2 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50"
+                className="px-4 py-2 rounded-lg text-white hover:opacity-90 disabled:opacity-50"
+                style={{ background: NAVY }}
               >
                 {uploading ? "Uploading…" : "Submit Final Payment"}
               </button>
@@ -392,12 +481,15 @@ export default function OrderDetail() {
   );
 }
 
-/* ---------- UI bits ---------- */
-
+/* ---------- UI bits (presentation only; no logic changes) ---------- */
 function Card({ title, children }) {
   return (
-    <div className="bg-white shadow rounded-2xl p-6">
-      <div className="font-semibold mb-3">{title}</div>
+    <div className="shadow rounded-2xl p-6" style={{ background: WHITE }}>
+      <div className="flex items-center justify-between mb-3">
+        <div className="font-semibold" style={{ color: NAVY }}>
+          {title}
+        </div>
+      </div>
       {children}
     </div>
   );
@@ -410,6 +502,14 @@ function Item({ label, value }) {
     </div>
   );
 }
+function KV({ label, value }) {
+  return (
+    <div className="flex items-center justify-between text-sm">
+      <span className="text-gray-600">{label}</span>
+      <span className="font-medium">{value}</span>
+    </div>
+  );
+}
 function Info({ label, value }) {
   return (
     <div>
@@ -418,45 +518,127 @@ function Info({ label, value }) {
     </div>
   );
 }
-function SectionLabel({ children }) {
-  return <div className="font-medium mb-1">{children}</div>;
+function SectionHeader({ children }) {
+  return (
+    <div className="font-medium mb-2" style={{ color: NAVY }}>
+      {children}
+    </div>
+  );
+}
+function Badge({ tone = "ok", children }) {
+  const map = {
+    ok: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+    warn: "bg-amber-50 text-amber-700 ring-amber-200",
+    muted: "bg-gray-100 text-gray-700 ring-gray-200",
+  };
+  return (
+    <span className={`px-2 py-0.5 rounded-full text-xs ring-1 ${map[tone] || map.muted}`}>
+      {children}
+    </span>
+  );
 }
 
 /**
- * Stepper – horizontal pill + connector stepper.
- * Every step up to and including the current one is colored.
- * color: "indigo" | "emerald"
+ * FancyStepper – modern, attractive horizontal stepper.
+ * - Circles w/ check for completed
+ * - Pulsing dot for current
+ * - Subtle progress bar underneath
+ * - Tooltips on hover (labels)
+ * color: "blue" | "emerald"
  */
-function Stepper({ steps, labels, current, color = "indigo" }) {
+function FancyStepper({ steps, labels, current, color = "blue" }) {
   const idx = steps.findIndex((s) => s === current);
   const activeIdx = idx < 0 ? -1 : idx;
-  const doneColor =
-    color === "emerald"
-      ? "bg-emerald-600 text-white"
-      : "bg-indigo-600 text-white";
-  const borderDone =
-    color === "emerald" ? "bg-emerald-200" : "bg-indigo-200";
+
+  const theme = color === "emerald"
+    ? {
+        bar: "bg-emerald-100",
+        barFill: "bg-emerald-500",
+        circleDone: "bg-emerald-600 text-white",
+        circleTodo: "bg-gray-200 text-gray-600",
+        circleCurrentRing: "ring-2 ring-emerald-300",
+        label: "text-emerald-800",
+      }
+    : {
+        bar: "bg-blue-100",
+        barFill: "bg-blue-600",
+        circleDone: "bg-blue-600 text-white",
+        circleTodo: "bg-gray-200 text-gray-600",
+        circleCurrentRing: "ring-2 ring-blue-300",
+        label: "text-blue-800",
+      };
+
+  const progress =
+    activeIdx <= 0 ? 0 : Math.min(100, (activeIdx / (steps.length - 1)) * 100);
 
   return (
     <div className="relative">
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+      {/* progress bar */}
+      <div className={`absolute left-0 right-0 top-5 h-1 rounded ${theme.bar}`} />
+      <div
+        className={`absolute left-0 top-5 h-1 rounded ${theme.barFill}`}
+        style={{ width: `${progress}%` }}
+      />
+
+      {/* steps */}
+      <div className="relative flex items-center justify-between gap-2 overflow-x-auto pb-2">
         {steps.map((s, i) => {
-          const passed = activeIdx >= i && activeIdx !== -1;
-          const pill = passed
-            ? `px-3 py-1 rounded-full text-xs ${doneColor}`
-            : "px-3 py-1 rounded-full text-xs bg-gray-200 text-gray-700";
-        return (
-          <div key={s} className="flex items-center">
-            <span className={pill}>{labels[s] || s}</span>
-            {i < steps.length - 1 && (
-              <span
-                className={`mx-2 h-1 w-10 rounded ${passed ? borderDone : "bg-gray-200"}`}
-              />
-            )}
-          </div>
-        );
+          const passed = activeIdx > i || (activeIdx === steps.length - 1 && steps[activeIdx] !== "cancelled" && i <= activeIdx);
+          const isCurrent = activeIdx === i;
+          const isCancelled = steps[i] === "cancelled" && activeIdx === i;
+
+          return (
+            <div key={s} className="flex flex-col items-center shrink-0 w-28">
+              {/* circle */}
+              <div
+                className={[
+                  "w-10 h-10 rounded-full flex items-center justify-center transition",
+                  passed && !isCancelled ? theme.circleDone : theme.circleTodo,
+                  isCurrent ? theme.circleCurrentRing : "",
+                ].join(" ")}
+                title={labels[s] || s}
+              >
+                {passed && !isCurrent && !isCancelled ? (
+                  <CheckIcon />
+                ) : isCancelled ? (
+                  <CrossIcon />
+                ) : isCurrent ? (
+                  <span className="relative flex h-2.5 w-2.5">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full opacity-75"
+                      style={{ background: color === "emerald" ? "#059669" : "#2563eb" }}
+                    />
+                    <span className="relative inline-flex rounded-full h-2.5 w-2.5"
+                      style={{ background: color === "emerald" ? "#059669" : "#2563eb" }}
+                    />
+                  </span>
+                ) : (
+                  <span className="text-xs font-medium">{i + 1}</span>
+                )}
+              </div>
+              {/* label */}
+              <div className={`mt-2 text-[11px] text-center font-medium ${theme.label}`}>
+                {labels[s] || s}
+              </div>
+            </div>
+          );
         })}
       </div>
     </div>
+  );
+}
+
+/* icons */
+function CheckIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor">
+      <path strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" d="M5 12l4 4L19 6" />
+    </svg>
+  );
+}
+function CrossIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor">
+      <path strokeWidth="2.2" strokeLinecap="round" d="M6 6l12 12M18 6L6 18" />
+    </svg>
   );
 }
