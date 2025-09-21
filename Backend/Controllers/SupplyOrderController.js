@@ -171,6 +171,32 @@ exports.supplierUpdateStatus = async (req, res) => {
   }
 };
 
+// Supplier can view a single order that belongs to them
+exports.getOneForSupplier = async (req, res) => {
+  try {
+    const id = req.params.id;
+    if (!isId(id)) return res.status(400).json({ message: "Invalid id" });
+
+    const supplierId = await getSupplierIdFromReq(req);
+    if (!supplierId) return res.status(401).json({ message: "Unauthorized" });
+
+    const doc = await SupplyOrder.findOne({ _id: id, supplier: supplierId })
+      .populate("material", "materialId name category uom")
+      .populate("supplier", "name company_name")
+      .populate("orderedBy", "usermail");
+
+    if (!doc) {
+      return res.status(404).json({ message: "Order not found for this supplier" });
+    }
+
+    return res.json({ data: decorate(doc) });
+  } catch (err) {
+    return res.status(500).json({ message: err.message });
+  }
+};
+
+
+
 /* ======================= INVENTORY MANAGER (IM) ======================= */
 
 /** GET /api/supply-orders/suppliers-for/:materialId */

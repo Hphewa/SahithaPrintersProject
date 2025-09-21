@@ -17,6 +17,7 @@ import SupplierDashboard from "../pages/dashboards/SupplierDashboard";
 import WorkerDashboard from "../pages/dashboards/WorkerDashboard";
 import DeliveryDashboard from "../pages/dashboards/DeliveryDashboard";
 import SupplierSupplyOrdersList from "../pages/supplier/SupplierSupplyOrdersList";
+import SupplierSupplyOrderDetail from "../pages/supplier/SupplierSupplyOrderDetail";
 
 // single profile component for all roles
 import AccountProfile from "../pages/AccountProfile";
@@ -118,11 +119,12 @@ export default function AppRoutes() {
       </Route>
 
       <Route element={<ProtectedRoute />}>
-        <Route element={<RoleRoute allow={["supplier"]} />}>
-          <Route path="/supplier" element={<SupplierDashboard />} />
-          <Route path="/supplier/supply-orders" element={<SupplierSupplyOrdersList />} />
-        </Route>
-      </Route>
+  <Route element={<RoleRoute allow={["supplier"]} />}>
+    <Route path="/supplier" element={<SupplierDashboard />} />
+    <Route path="/supplier/supply-orders" element={<SupplierSupplyOrdersList />} />
+    <Route path="/supplier/supply-orders/:id" element={<SupplierSupplyOrderDetail />} /> {/* NEW */}
+  </Route>
+</Route>
 
       {/* Workers & Designers */}
       <Route element={<ProtectedRoute />}>

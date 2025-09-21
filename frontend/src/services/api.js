@@ -704,6 +704,14 @@ export async function listSupplyCalendar(params = {}) {
   return data.events || [];
 }
 
+// frontend/src/services/api.js  ✅ FIXED
+export async function getMySupplyOrder(id) {
+  const { data } = await api.get(`/api/supply-orders/${id}/mine`);
+  return data?.data || data;
+}
+
+
+
 
 /* =========================
  * Stock Alerts
