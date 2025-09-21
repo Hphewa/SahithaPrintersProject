@@ -55,13 +55,13 @@ export default function OwnerHome() {
 
       {/* Primary actions */}
       <section className="max-w-6xl mx-auto px-4 py-6 owner-scope">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
           {/* Manage Workers */}
           <Link
             to="/owner/workers"
-            className="group rounded-2xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition"
+            className="group rounded-2xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition h-full"
           >
-            <div className="p-6">
+            <div className="p-6 flex h-full flex-col">
               <div className="flex items-center justify-between">
                 <div
                   className="h-12 w-12 rounded-xl flex items-center justify-center text-xl"
@@ -93,7 +93,7 @@ export default function OwnerHome() {
                 Add, edit, and organize your staff and designers.
               </p>
 
-              <div className="mt-5">
+              <div className="mt-auto pt-5">
                 <span className="btn">Open</span>
               </div>
             </div>
@@ -102,9 +102,9 @@ export default function OwnerHome() {
           {/* Confirm Orders */}
           <Link
             to="/owner/confirm-orders"
-            className="group rounded-2xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition"
+            className="group rounded-2xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition h-full"
           >
-            <div className="p-6">
+            <div className="p-6 flex h-full flex-col">
               <div className="flex items-center justify-between">
                 <div
                   className="h-12 w-12 rounded-xl flex items-center justify-center text-xl"
@@ -136,7 +136,7 @@ export default function OwnerHome() {
                 Review and approve newly placed customer orders.
               </p>
 
-              <div className="mt-5">
+              <div className="mt-auto pt-5">
                 <span className="btn">Open</span>
               </div>
             </div>
@@ -145,9 +145,9 @@ export default function OwnerHome() {
           {/* Task Report */}
           <Link
             to="/owner/task-report"
-            className="group rounded-2xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition"
+            className="group rounded-2xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition h-full"
           >
-            <div className="p-6">
+            <div className="p-6 flex h-full flex-col">
               <div className="flex items-center justify-between">
                 <div
                   className="h-12 w-12 rounded-xl flex items-center justify-center text-xl"
@@ -177,6 +177,49 @@ export default function OwnerHome() {
               </h3>
               <p className="mt-1 text-sm text-slate-600">
                 Track progress and workloads across teams.
+              </p>
+
+              <div className="mt-auto pt-5">
+                <span className="btn">Open</span>
+              </div>
+            </div>
+          </Link>
+
+          {/* NEW: Delivery Calendar quick link */}
+          <Link
+            to="/owner/delivery-calendar"
+            className="group rounded-2xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition"
+          >
+            <div className="p-6">
+              <div className="flex items-center justify-between">
+                <div
+                  className="h-12 w-12 rounded-xl flex items-center justify-center text-xl"
+                  style={{ backgroundColor: `${NAVY}0D`, color: NAVY }}
+                  aria-hidden
+                >
+                  🗓️
+                </div>
+                <svg
+                  className="h-6 w-6 opacity-60 group-hover:translate-x-0.5 transition"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  style={{ color: NAVY }}
+                >
+                  <path
+                    d="M9 5l7 7-7 7"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </div>
+
+              <h3 className="mt-4 text-lg font-semibold" style={{ color: NAVY }}>
+                Delivery Calendar
+              </h3>
+              <p className="mt-1 text-sm text-slate-600">
+                Hover dates to see all deliveries.
               </p>
 
               <div className="mt-5">

@@ -2,7 +2,7 @@
 const PDFDocument = require("pdfkit");
 const Task = require("../Model/Task");
 
-// ---------- helpers ----------
+/* ------------------ helpers ------------------ */
 function startOfDay(d = new Date()) { d.setHours(0, 0, 0, 0); return d; }
 function endOfDay(d = new Date())   { d.setHours(23, 59, 59, 999); return d; }
 function fmt(d) {
@@ -23,7 +23,7 @@ function parseRange(q) {
   return { field, from, to };
 }
 
-// ---------- shared aggregator ----------
+/* ------------------ data builder ------------------ */
 async function buildReport(query) {
   const { field, from, to } = parseRange(query);
   const today0 = startOfDay();
@@ -72,7 +72,7 @@ async function buildReport(query) {
         isDone:       { $eq: ["$status", "done"] },
         isInProgress: { $eq: ["$status", "in_progress"] },
         isPending:    { $in: ["$status", ["assigned", "blocked"]] },
-        isLate:       { $and: [ { $lt: ["$dueDate", today0] }, { $ne: ["$status", "done"] } ] },
+        isLate:       { $and: [ { $lt: ["$dueDate", startOfDay()] }, { $ne: ["$status", "done"] } ] },
       }
     },
     { $group: {
@@ -103,7 +103,6 @@ async function buildReport(query) {
     { $limit: 5 }
   ]);
 
-  // Role reductions (for insights + mini bars)
   const roleBreakdown = byEmployee.reduce((acc, r) => {
     const role = (r.role || "Unknown").toLowerCase();
     if (!acc[role]) acc[role] = { total: 0, completed: 0, in_progress: 0, pending: 0, late: 0 };
@@ -137,7 +136,7 @@ async function buildReport(query) {
   };
 }
 
-// ---------- routes ----------
+/* ------------------ routes: JSON ------------------ */
 exports.getJSON = async (req, res) => {
   try {
     const report = await buildReport(req.query);
@@ -147,11 +146,12 @@ exports.getJSON = async (req, res) => {
   }
 };
 
+/* ------------------ routes: PDF ------------------ */
 exports.getPDF = async (req, res) => {
   try {
     const report = await buildReport(req.query);
 
-    // ===== theme =====
+    /* ===== theme ===== */
     const C = {
       headerBlue:  "#1f3fa3",
       headerGreen: "#106a4a",
@@ -163,14 +163,15 @@ exports.getPDF = async (req, res) => {
       late:        "#e53935",
       roleWorker:  "#6c71c4",
       roleDesigner:"#2aa198",
-      tableHeadBg: "#203ea2",
+      tableHeadBg: "#203ea2",      // employee table
       tableHeadFg: "#ffffff",
       rowAlt:      "#f5f7fb",
       cardBorder:  "#d9dde3",
       cardBg:      "#f9fafb",
       meta:        "#475467",
       barBack:     "#E9EEF5",
-      barText:     "#0F172A"
+      barText:     "#0F172A",
+      lateHeadBg:  "#c1121f"       // red header for Late Tasks
     };
 
     const doc = new PDFDocument({ margin: 40, size: "A4" });
@@ -179,17 +180,30 @@ exports.getPDF = async (req, res) => {
     res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
     doc.pipe(res);
 
-    // layout + utilities
-    const LEFT = 40, RIGHT = LEFT + 495, PAGE_BOTTOM_Y = 800;
+    /* ===== layout utils ===== */
+    const PAGE_W = doc.page.width, PAGE_H = doc.page.height;
+    const LEFT = doc.page.margins.left, RIGHT = PAGE_W - doc.page.margins.right;
+    const CONTENT_W = RIGHT - LEFT;
+    const FOOTER_H = 24;
     const avgChar = 6;
+
     const truncateToWidth = (str, widthPx) => {
       const maxChars = Math.max(1, Math.floor(widthPx / avgChar));
       const s = String(str || "");
       return s.length > maxChars ? s.slice(0, maxChars - 1) + "…" : s;
     };
-    const ensureSpace = (h) => { if (doc.y + h > PAGE_BOTTOM_Y) doc.addPage(); };
 
-    // drawing helpers
+    function addPageIfNeeded(blockHeight) {
+      const bottomSafe = PAGE_H - doc.page.margins.bottom - FOOTER_H - 6;
+      if (doc.y + blockHeight > bottomSafe) doc.addPage();
+    }
+    function sectionHeader(title, extraH = 22) {
+      addPageIfNeeded(extraH);
+      doc.fontSize(12).fillColor("#000").text(title, LEFT, undefined, { underline: true, width: CONTENT_W });
+      doc.moveDown(0.2);
+    }
+
+    /* ===== drawing helpers ===== */
     function card(x, y, w, h, headerColor, title) {
       doc.save()
         .roundedRect(x, y, w, h, 10)
@@ -211,70 +225,19 @@ exports.getPDF = async (req, res) => {
       doc.save().rect(x, y, 10, 10).fill(color).restore();
       doc.fillColor("#000").fontSize(9).text(label, x + 14, y - 1);
     }
-    function sectionHeader(title) {
-      doc.fontSize(12).fillColor("#000").text(title, LEFT, undefined, { underline: true, width: 495 });
-      doc.moveDown(0.2);
-    }
-    // Draw a small dot and text (avoids Unicode bullets)
     function dotBullet(x, y, color, text) {
       doc.save().circle(x, y + 4, 3).fill(color).restore();
-      doc.fillColor("#000").fontSize(10).text(text, x + 10, y, { width: 470 });
+      doc.fillColor("#000").fontSize(10).text(text, x + 10, y, { width: CONTENT_W - 20 });
     }
     function miniProgressBar(x, y, w, h, ratio, color, leftLabel) {
-      // labels above
       doc.fontSize(9).fillColor(C.barText).text(leftLabel, x, y);
       const pctText = `${Math.round(Math.max(0, Math.min(1, ratio)) * 100)}% Completed`;
       doc.fontSize(9).fillColor(C.barText).text(pctText, x + w - 110, y, { width: 110, align: "right" });
-      // bar background
       const by = y + 12;
       doc.save().roundedRect(x, by, w, h, Math.min(h/2, 6)).fill(C.barBack).restore();
-      // fill
       const fillW = Math.round(w * Math.max(0, Math.min(1, ratio)));
       doc.save().roundedRect(x, by, fillW, h, Math.min(h/2, 6)).fill(color).restore();
     }
-
-    // ===== Title & period =====
-    doc.fontSize(16).text("Sahitha Printers", LEFT, undefined, { continued: true }).text(" — Task Management Report");
-    doc.moveDown(0.3);
-    doc.fontSize(10).fillColor(C.textMuted)
-       .text(`Generated: ${fmt(new Date())}`)
-       .text(`Period (${report.range.field === "dueDate" ? "due date" : "created date"}): ${fmt(report.range.from)}  →  ${fmt(report.range.to)}`)
-       .fillColor("#000");
-    doc.moveDown(0.5);
-    doc.moveTo(LEFT, doc.y).lineTo(RIGHT, doc.y).strokeColor(C.grid).stroke();
-
-    // ===== Summary card (NO PIE) =====
-    const cardY = doc.y + 10;
-    const cardH = 210;
-    card(LEFT, cardY, 495, cardH, C.headerBlue, "Summary Dashboard");
-
-    // KPI pills
-    const mY = cardY + 42;
-    metricPill(LEFT + 12,          mY, 114, 54, "Completed",   report.donut.completed);
-    metricPill(LEFT + 12 + 122,    mY, 114, 54, "In Progress", report.donut.inProgress);
-    metricPill(LEFT + 12 + 244,    mY, 114, 54, "Pending",     report.donut.pending);
-    metricPill(LEFT + 12 + 366,    mY, 114, 54, "Late",        report.donut.late);
-
-    // Insights
-    const insightsX = LEFT + 16;
-    const insightsTop = mY + 70;
-    doc.fontSize(11).text("Overall Trends & Insights", insightsX, insightsTop, { underline: true, width: 300 });
-    doc.fontSize(10)
-       .text(`• ${pct(report.donut.completed, report.donut.donutTotal || 1)}% of charted tasks completed.`, insightsX, insightsTop + 18, { width: 460 })
-       .text(`• ${report.donut.late} late task(s) (late is not included in the chart).`, insightsX, insightsTop + 34, { width: 460 });
-
-    let ly = insightsTop + 56;
-    legendItem(insightsX, ly, C.completed, `Completed (${report.donut.completed})`); ly += 16;
-    legendItem(insightsX, ly, C.inProgress, `In Progress (${report.donut.inProgress})`); ly += 16;
-    legendItem(insightsX, ly, C.pending, `Pending (${report.donut.pending})`);
-
-    // ===== Role distribution stripe =====
-    const roleHdrY = cardY + cardH + 12;
-    doc.save().roundedRect(LEFT, roleHdrY, 495, 30, 12).fill(C.headerGreen).restore();
-    doc.fillColor("#fff").fontSize(12).text("Task distribution by role", LEFT + 14, roleHdrY + 8);
-    doc.fillColor("#000");
-
-    // quick bar chart
     function drawBarChart(x, y, w, h, labels, values, colors) {
       const maxV = Math.max(...values, 1), gap = 16, count = values.length;
       const barW = Math.min(60, (w - gap * (count + 1)) / count);
@@ -289,63 +252,133 @@ exports.getPDF = async (req, res) => {
       });
       doc.strokeColor(C.grid).lineWidth(0.6).moveTo(x, y + h).lineTo(x + w, y + h).stroke();
     }
+    function drawHBarList(x, y, w, rowH, rows, colorLeft, colorRight) {
+      const pad = 8;
+      const max = Math.max(...rows.map(r => r.completed), 1);
+      rows.forEach((r, i) => {
+        addPageIfNeeded(rowH + 6);
+        const yy = y + i * rowH;
+        doc.font("Helvetica-Bold").fontSize(10).fillColor("#111")
+           .text(`${i + 1}. ${r.employeeName}`, x, yy + 2, { width: w - 120 });
+        const info = `Completed ${r.completed}/${r.total} • Late ${r.late}`;
+        doc.font("Helvetica").fontSize(9).fillColor(C.meta)
+           .text(info, x, yy + 14, { width: w - 120 });
+
+        const barX = x + pad, barY = yy + rowH - 10, barW = w - 2*pad, barH = 8;
+        const fillW = Math.round((r.completed / max) * barW);
+        const grad = doc.linearGradient(barX, barY, barX + fillW, barY);
+        grad.stop(0, "#34d399").stop(1, "#059669");
+        doc.save().roundedRect(barX, barY, barW, barH, 4).fill(C.barBack).restore();
+        doc.save().roundedRect(barX, barY, fillW, barH, 4).fill(grad).restore();
+      });
+      return y + rows.length * rowH;
+    }
+
+    /* ===== Title ===== */
+    doc.fontSize(16).text("Sahitha Printers", LEFT, undefined, { continued: true }).text(" — Task Management Report");
+    doc.moveDown(0.3);
+    doc.fontSize(10).fillColor(C.textMuted)
+       .text(`Generated: ${fmt(new Date())}`)
+       .text(`Period (${report.range.field === "dueDate" ? "due date" : "created date"}): ${fmt(report.range.from)}  →  ${fmt(report.range.to)}`)
+       .fillColor("#000");
+    doc.moveDown(0.5);
+    doc.moveTo(LEFT, doc.y).lineTo(RIGHT, doc.y).strokeColor(C.grid).stroke();
+
+    /* ===== Summary card ===== */
+    const cardY = doc.y + 10;
+    const cardH = 210;
+    card(LEFT, cardY, CONTENT_W, cardH, C.headerBlue, "Summary Dashboard");
+
+    const mY = cardY + 42;
+    metricPill(LEFT + 12,                mY, 130, 54, "Completed",   report.donut.completed);
+    metricPill(LEFT + 12 + 140,          mY, 130, 54, "In Progress", report.donut.inProgress);
+    metricPill(LEFT + 12 + 140 * 2,      mY, 130, 54, "Pending",     report.donut.pending);
+    metricPill(LEFT + 12 + 140 * 3 - 10, mY, 130, 54, "Late",        report.donut.late);
+
+    const insightsX = LEFT + 16;
+    const insightsTop = mY + 70;
+    doc.fontSize(11).text("Overall Trends & Insights", insightsX, insightsTop, { underline: true, width: CONTENT_W - 32 });
+    doc.fontSize(10)
+       .text(`• ${pct(report.donut.completed, report.donut.donutTotal || 1)}% of charted tasks completed.`, insightsX, insightsTop + 18, { width: CONTENT_W - 32 })
+       .text(`• ${report.donut.late} late task(s) (late is not included in the chart).`, insightsX, insightsTop + 34, { width: CONTENT_W - 32 });
+
+    let ly = insightsTop + 56;
+    legendItem(insightsX, ly, C.completed, `Completed (${report.donut.completed})`); ly += 16;
+    legendItem(insightsX, ly, C.inProgress, `In Progress (${report.donut.inProgress})`); ly += 16;
+    legendItem(insightsX, ly, C.pending, `Pending (${report.donut.pending})`);
+
+    /* ===== Role distribution ===== */
+    const roleHdrY = cardY + cardH + 12;
+    addPageIfNeeded(44 + 150 + 20);
+    doc.save().roundedRect(LEFT, roleHdrY, CONTENT_W, 30, 12).fill(C.headerGreen).restore();
+    doc.fillColor("#fff").fontSize(12).text("Task distribution by role", LEFT + 14, roleHdrY + 8);
+    doc.fillColor("#000");
 
     const rb = report.roleBreakdown;
     const rt = { designer: rb.designer?.total || 0, worker: rb.worker?.total || 0 };
     const barLabels = Object.keys(rt);
     const barValues = barLabels.map(k => rt[k]);
     const barColors = barLabels.map(k => (k === "designer" ? C.roleDesigner : C.roleWorker));
-    const chartX = LEFT + 16, chartY = roleHdrY + 44;
-    drawBarChart(chartX, chartY, 463, 150, barLabels, barValues, barColors);
 
-    // ===== Role Trends & Insights (clean bullets, no emoji) =====
+    const CHART_H = 150;
+    const GAP_BELOW_CHART = 40;
+    const chartX = LEFT + 16, chartY = roleHdrY + 44;
+    drawBarChart(chartX, chartY, CONTENT_W - 32, CHART_H, barLabels, barValues, barColors);
+
+    let infoY = chartY + CHART_H + GAP_BELOW_CHART;
+    addPageIfNeeded(120);
+    doc.fontSize(11).text("Role Trends & Insights", LEFT + 16, infoY, { underline: true });
     const shareDesigner = pct(rt.designer, report.totals.total);
     const shareWorker   = pct(rt.worker,   report.totals.total);
     const compRateDesigner = rb.designer?.total ? rb.designer.completed / rb.designer.total : 0;
     const compRateWorker   = rb.worker?.total   ? rb.worker.completed   / rb.worker.total   : 0;
 
-    let infoY = chartY + 170;
-    ensureSpace(128);
-    doc.fontSize(11).text("Role Trends & Insights", LEFT + 16, infoY, { underline: true });
     infoY += 6;
-
     dotBullet(LEFT + 16, infoY += 12, C.roleDesigner, `Designers handled ${rt.designer} tasks (${shareDesigner}% of all tasks).`);
     dotBullet(LEFT + 16, infoY += 16, C.roleWorker,   `Workers handled ${rt.worker} tasks (${shareWorker}% of all tasks).`);
-    dotBullet(LEFT + 16, infoY += 16, C.completed,    `Designers' completion rate: ${pct(rb.designer?.completed||0, rb.designer?.total||0)}%`);
-
-    // ===== Mini Progress Bars per role (labels above; no overlap) =====
-    const barsX = LEFT + 16, barsW = 430, barsH = 10, gapY = 18;
+    dotBullet(LEFT + 16, infoY += 16, C.completed,    `Designers' completion rate: ${pct(rb.designer?.completed||0, rb.designer?.total||0)}%.`);
     infoY += 12;
-    miniProgressBar(barsX, infoY, barsW, barsH, compRateDesigner, C.roleDesigner, "Designer");
-    infoY += barsH + gapY;
-    miniProgressBar(barsX, infoY, barsW, barsH, compRateWorker,   C.roleWorker,   "Worker");
+    miniProgressBar(LEFT + 16, infoY, CONTENT_W - 60, 10, compRateDesigner, C.roleDesigner, "Designer");
+    infoY += 28;
+    miniProgressBar(LEFT + 16, infoY, CONTENT_W - 60, 10, compRateWorker,   C.roleWorker,   "Worker");
 
-    // ===== Employee table =====
+    /* ===== Employee table ===== */
     doc.addPage();
-    doc.fontSize(14).text("Employee-wise Task Summary", LEFT, 50, { width: 495 });
+    doc.fontSize(14).text("Employee-wise Task Summary", LEFT, 50, { width: CONTENT_W });
     doc.moveTo(LEFT, 68).lineTo(RIGHT, 68).strokeColor(C.grid).stroke();
 
     const cols = [
-      { key: "employeeName", label: "Employee",    width: 150 },
-      { key: "role",         label: "Role",        width: 65  },
-      { key: "total",        label: "Total",       width: 45  },
-      { key: "completed",    label: "Completed",   width: 60  },
-      { key: "in_progress",  label: "In Progress", width: 75  },
-      { key: "pending",      label: "Pending",     width: 55  },
-      { key: "late",         label: "Late",        width: 45  },
+      { key: "employeeName", label: "Employee",    width: 160 },
+      { key: "role",         label: "Role",        width: 70  },
+      { key: "total",        label: "Total",       width: 48  },
+      { key: "completed",    label: "Completed",   width: 72  },
+      { key: "in_progress",  label: "In Progress", width: 82  },
+      { key: "pending",      label: "Pending",     width: 62  },
+      { key: "late",         label: "Late",        width: 48  },
     ];
 
     let x = LEFT, y = 74;
+    const headerH = 22, rowH = 20;
 
-    doc.save().rect(LEFT, y, 495, 22).fill(C.tableHeadBg).restore();
+    doc.save().rect(LEFT, y, CONTENT_W, headerH).fill(C.tableHeadBg).restore();
     doc.font("Helvetica-Bold").fontSize(10).fillColor(C.tableHeadFg);
     cols.forEach(c => { doc.text(c.label, x + 6, y + 6, { width: c.width - 8 }); x += c.width; });
     doc.fillColor("#000").font("Helvetica");
-    y += 22;
+    y += headerH;
 
     report.byEmployee.forEach((row, idx) => {
-      const rowH = 20;
-      if (idx % 2 === 1) { doc.save().rect(LEFT, y, 495, rowH).fill(C.rowAlt).restore(); }
+      if (y + rowH > PAGE_H - doc.page.margins.bottom - FOOTER_H) {
+        doc.addPage();
+        x = LEFT; y = 50;
+        doc.fontSize(14).text("Employee-wise Task Summary (cont.)", LEFT, y, { width: CONTENT_W });
+        y += 18;
+        doc.save().rect(LEFT, y, CONTENT_W, headerH).fill(C.tableHeadBg).restore();
+        doc.font("Helvetica-Bold").fontSize(10).fillColor(C.tableHeadFg);
+        cols.forEach(c => { doc.text(c.label, x + 6, y + 6, { width: c.width - 8 }); x += c.width; });
+        doc.fillColor("#000").font("Helvetica");
+        y += headerH;
+      }
+      if (idx % 2 === 1) { doc.save().rect(LEFT, y, CONTENT_W, rowH).fill(C.rowAlt).restore(); }
       x = LEFT;
       cols.forEach(c => {
         const v = truncateToWidth(row[c.key], c.width - 8);
@@ -353,40 +386,82 @@ exports.getPDF = async (req, res) => {
         x += c.width;
       });
       y += rowH;
-      if (y > 760) { doc.addPage(); y = 50; }
     });
 
     doc.strokeColor(C.grid).moveTo(LEFT, y + 6).lineTo(RIGHT, y + 6).stroke();
     doc.y = y + 14;
 
-    // ===== Top Performers =====
+    /* ===== Top Performers ===== */
     sectionHeader("Top Performers");
-    report.topPerformers.forEach((r, idx) => {
-      const onTimeCompleted = Math.max(0, r.completed - Math.min(r.late, r.completed));
-      const onTimePct = r.completed > 0 ? Math.round((onTimeCompleted / r.completed) * 100) : 0;
-      doc.font("Helvetica-Bold").fontSize(10)
-         .text(`${idx + 1}. ${r.employeeName}`, LEFT, undefined, { width: 495 });
-      doc.font("Helvetica").fontSize(10).fillColor(C.meta)
-         .text(`Completed ${r.completed}/${r.total} • On-time ${onTimePct}% • Late ${r.late}`, LEFT, undefined, { width: 495 });
-      doc.moveDown(0.2).fillColor("#000");
-    });
+    const afterBarsY = drawHBarList(LEFT, doc.y, CONTENT_W, 36, report.topPerformers, "#34d399", "#059669");
+    doc.y = afterBarsY + 10;
 
-    // ===== Late Tasks =====
-    if (report.lateTop.length) {
+    /* ===== Late Tasks — simplified table: Task · Type · Employee · Due (Due widened) ===== */
+    if ((report.lateTop || []).length) {
       sectionHeader("Late Tasks (Top 5)");
-      report.lateTop.forEach((r, i) => {
-        doc.font("Helvetica-Bold").fontSize(10)
-           .text(`${i + 1}. ${r.title}  [${r.type}]`, LEFT, undefined, { width: 495 });
-        doc.font("Helvetica").fontSize(10).fillColor(C.meta)
-           .text(`${r.employeeName} (${r.role}) • Order ${r.orderId} • Due ${fmt(r.dueDate)}`, LEFT, undefined, { width: 495 });
-        doc.moveDown(0.2).fillColor("#000");
+
+      // Wider Due column for full date/time visibility
+      const L = [
+        { key: "title",        label: "Task",     width: Math.floor(CONTENT_W * 0.38) }, // 38%
+        { key: "type",         label: "Type",     width: Math.floor(CONTENT_W * 0.16) }, // 16%
+        { key: "employeeName", label: "Employee", width: Math.floor(CONTENT_W * 0.22) }, // 22%
+        { key: "dueDate",      label: "Due",      width: Math.floor(CONTENT_W * 0.24) }, // 24%
+      ];
+      const wSum = L.reduce((s, c) => s + c.width, 0);
+      L[L.length - 1].width += (CONTENT_W - wSum);
+
+      const rowH2 = 24, headH2 = 22;
+      let lx = LEFT, ly2 = doc.y;
+
+      addPageIfNeeded(headH2 + rowH2 * (report.lateTop.length + 1));
+
+      // red header
+      doc.save().rect(LEFT, ly2, CONTENT_W, headH2).fill(C.lateHeadBg).restore();
+      doc.font("Helvetica-Bold").fontSize(10).fillColor("#fff");
+      L.forEach(c => { doc.text(c.label, lx + 8, ly2 + 6, { width: c.width - 12 }); lx += c.width; });
+      doc.fillColor("#000").font("Helvetica");
+      ly2 += headH2;
+
+      report.lateTop.forEach((row, idx) => {
+        if (ly2 + rowH2 > PAGE_H - doc.page.margins.bottom - FOOTER_H) {
+          // new page – repeat header
+          doc.addPage();
+          lx = LEFT; ly2 = 50;
+          doc.fontSize(14).text("Late Tasks (Top 5) — continued", LEFT, ly2, { width: CONTENT_W });
+          ly2 += 18;
+          doc.save().rect(LEFT, ly2, CONTENT_W, headH2).fill(C.lateHeadBg).restore();
+          doc.font("Helvetica-Bold").fontSize(10).fillColor("#fff");
+          L.forEach(c => { doc.text(c.label, lx + 8, ly2 + 6, { width: c.width - 12 }); lx += c.width; });
+          doc.fillColor("#000").font("Helvetica");
+          ly2 += headH2;
+        }
+
+        if (idx % 2 === 1) { doc.save().rect(LEFT, ly2, CONTENT_W, rowH2).fill(C.rowAlt).restore(); }
+
+        lx = LEFT;
+        L.forEach(c => {
+          let val = row[c.key];
+          if (c.key === "dueDate") {
+            // show full date/time (no truncation), right-aligned
+            val = fmt(val);
+            doc.fontSize(10).text(val, lx + 8, ly2 + 6, { width: c.width - 12, align: "right" });
+          } else {
+            const txt = truncateToWidth(val, c.width - 12);
+            doc.fontSize(10).text(String(txt ?? ""), lx + 8, ly2 + 6, { width: c.width - 12 });
+          }
+          lx += c.width;
+        });
+
+        ly2 += rowH2;
       });
+
+      doc.y = ly2 + 6;
     }
 
-    // Footer
-    doc.moveDown(1);
+    /* ===== Footer (last page only) ===== */
+    const footerY = Math.min(PAGE_H - doc.page.margins.bottom, doc.y + 20);
     doc.fontSize(9).fillColor(C.textMuted)
-       .text("Generated by Owner · For internal use only", LEFT, 800, { align: "center" });
+       .text("Generated by Owner · For internal use only", LEFT, footerY, { width: CONTENT_W, align: "center" });
 
     doc.end();
   } catch (e) {

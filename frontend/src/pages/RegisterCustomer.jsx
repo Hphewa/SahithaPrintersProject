@@ -5,6 +5,10 @@ import api from "../services/api";
 import { useAuth } from "../context/AuthContext";
 import { pathForRole } from "../app/redirectByRole";
 
+/* --- Theme --- */
+const NAVY = "#0B2A6B";
+const BG = "#F3F5F8";
+
 export default function RegisterCustomer() {
   const [form, setForm] = useState({
     first_name: "",
@@ -85,67 +89,107 @@ export default function RegisterCustomer() {
   };
 
   return (
-    <div className="max-w-lg mx-auto p-6 mt-10 border rounded-lg">
-      <h2 className="text-xl font-semibold mb-4">Create customer account</h2>
-      {err && <div className="text-red-600 mb-3">{err}</div>}
+    <div className="min-h-screen" style={{ backgroundColor: BG }}>
+      <section className="max-w-xl mx-auto px-4 py-12">
+        <div
+          className="bg-white rounded-2xl shadow-sm border p-6 md:p-8"
+          style={{ borderColor: "#E5EAF2" }}
+        >
+          <h2
+            className="text-2xl md:text-3xl font-semibold mb-2"
+            style={{ color: NAVY }}
+          >
+            Create customer account
+          </h2>
+          <p className="text-sm mb-4 text-slate-600">
+            Join Sahitha Printers to place and track your orders.
+          </p>
 
-      <form onSubmit={onSubmit} className="grid gap-3">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <input
-            className="input input-bordered"
-            placeholder="First name"
-            name="first_name"
-            value={form.first_name}
-            onChange={onChange}
-            required
-          />
-          <input
-            className="input input-bordered"
-            placeholder="Last name"
-            name="last_name"
-            value={form.last_name}
-            onChange={onChange}
-            required
-          />
+          {err && (
+            <div
+              className="rounded-xl px-3 py-2 text-sm mb-3"
+              style={{ background: `${NAVY}10`, color: NAVY }}
+            >
+              {err}
+            </div>
+          )}
+
+          <form onSubmit={onSubmit} className="grid gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <input
+                className="input input-bordered rounded-xl"
+                style={{ borderColor: `${NAVY}33` }}
+                placeholder="First name"
+                name="first_name"
+                value={form.first_name}
+                onChange={onChange}
+                required
+              />
+              <input
+                className="input input-bordered rounded-xl"
+                style={{ borderColor: `${NAVY}33` }}
+                placeholder="Last name"
+                name="last_name"
+                value={form.last_name}
+                onChange={onChange}
+                required
+              />
+            </div>
+
+            <input
+              type="email"
+              className="input input-bordered rounded-xl"
+              style={{ borderColor: `${NAVY}33` }}
+              placeholder="Email"
+              name="email"
+              value={form.email}
+              onChange={onChange}
+              required
+            />
+
+            <input
+              type="password"
+              className="input input-bordered rounded-xl"
+              style={{ borderColor: `${NAVY}33` }}
+              placeholder="Password (min 6 chars)"
+              name="password"
+              value={form.password}
+              onChange={onChange}
+              minLength={6}
+              required
+            />
+
+            <input
+              className="input input-bordered rounded-xl"
+              style={{ borderColor: `${NAVY}33` }}
+              placeholder="Phone number (optional)"
+              name="phone_number"
+              value={form.phone_number}
+              onChange={onChange}
+            />
+
+            <button
+              className="btn w-full rounded-full mt-2"
+              style={{
+                backgroundColor: NAVY,
+                borderColor: NAVY,
+                color: "#fff",
+                height: 44,
+              }}
+              disabled={busy}
+            >
+              {busy ? "Creating..." : "Create account"}
+            </button>
+          </form>
+
+          <p className="text-sm mt-4">
+            Already have an account?{" "}
+            <Link className="link" style={{ color: NAVY }} to="/login">
+              Log in
+            </Link>
+          </p>
         </div>
-
-        <input
-          type="email"
-          className="input input-bordered"
-          placeholder="Email"
-          name="email"
-          value={form.email}
-          onChange={onChange}
-          required
-        />
-
-        <input
-          type="password"
-          className="input input-bordered"
-          placeholder="Password (min 6 chars)"
-          name="password"
-          value={form.password}
-          onChange={onChange}
-          minLength={6}
-          required
-        />
-
-        <input
-          className="input input-bordered"
-          placeholder="Phone number (optional)"
-          name="phone_number"
-          value={form.phone_number}
-          onChange={onChange}
-        />
-
-        <button className="btn" disabled={busy}>
-          {busy ? "Creating..." : "Create account"}
-        </button>
-      </form>
-
-      <p className="text-sm mt-3">
-        Already have an account? <Link className="link" to="/login">Log in</Link>
-      </p>
+      </section>
     </div>
   );
 }

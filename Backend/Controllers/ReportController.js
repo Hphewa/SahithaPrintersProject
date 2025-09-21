@@ -1,4 +1,3 @@
-// Backend/Controllers/ReportController.js
 const dayjs = require("dayjs");
 const mongoose = require("mongoose");
 
@@ -30,7 +29,7 @@ async function avgDailyUsageLast30() {
     {
       $group: {
         _id: "$items.material",
-        total: { $sum: { $multiply: ["$items.qty", -1] } }, // make positive
+        total: { $sum: { $multiply: ["$items.qty", -1] } },
       },
     },
   ]);
@@ -159,20 +158,38 @@ exports.inventoryMonthly = async (req, res) => {
       totalSkus: materials.length,
       alertsOpened: opened.length,
       alertsResolved: resolved.length,
-      avgDaysOfCover: null, // keep null for now; you can compute a real average later
+      avgDaysOfCover: null,
     };
+
+    // 10) Current raw-material snapshot
+    const materialsSnapshot = materials.map(m => {
+      const min = Number(m.reorderLevel || 0);
+      const qty = Number(m.quantity || 0);
+      const critEdge = Math.max(1, Math.floor(min * (m.criticalBelowPct ?? 0.5)));
+      const severity = min > 0 && qty <= critEdge ? "critical" : (qty < min ? "low" : "ok");
+      return {
+        materialId: m.materialId,
+        name: m.name,
+        category: m.category || "Other",
+        uom: m.uom,
+        quantity: qty,
+        reorderLevel: min,
+        severity,
+      };
+    });
 
     return res.json({
       ok: true,
       data: {
         monthLabel: label,
         kpis,
-        severityCounts,
+        severityCounts,       // kept (not used on UI now, but harmless)
         alertsByCategory,
         trend: { days: labels, created, resolved: resolvedPerDay },
         categorySummary,
         topAtRisk,
         predictedStockouts,
+        materialsSnapshot,
       },
     });
   } catch (err) {

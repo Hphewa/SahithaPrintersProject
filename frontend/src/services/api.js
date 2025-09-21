@@ -847,3 +847,9 @@ export async function downloadSupplyMonthlyPDF({ year, month }) {
   a.remove();
   window.URL.revokeObjectURL(url);
 }
+// Delete a single notification
+export async function deleteNotification(id) {
+  // adjust the path if your backend route differs
+  const res = await axios.delete(`/notifications/${id}`);
+  return res.data;
+}
