@@ -55,13 +55,13 @@ export default function OwnerHome() {
 
       {/* Primary actions */}
       <section className="max-w-6xl mx-auto px-4 py-6 owner-scope">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
           {/* Manage Workers */}
           <Link
             to="/owner/workers"
-            className="group rounded-2xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition"
+            className="group rounded-2xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition h-full"
           >
-            <div className="p-6">
+            <div className="p-6 flex h-full flex-col">
               <div className="flex items-center justify-between">
                 <div
                   className="h-12 w-12 rounded-xl flex items-center justify-center text-xl"
@@ -93,7 +93,7 @@ export default function OwnerHome() {
                 Add, edit, and organize your staff and designers.
               </p>
 
-              <div className="mt-5">
+              <div className="mt-auto pt-5">
                 <span className="btn">Open</span>
               </div>
             </div>
@@ -102,9 +102,9 @@ export default function OwnerHome() {
           {/* Confirm Orders */}
           <Link
             to="/owner/confirm-orders"
-            className="group rounded-2xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition"
+            className="group rounded-2xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition h-full"
           >
-            <div className="p-6">
+            <div className="p-6 flex h-full flex-col">
               <div className="flex items-center justify-between">
                 <div
                   className="h-12 w-12 rounded-xl flex items-center justify-center text-xl"
@@ -136,7 +136,7 @@ export default function OwnerHome() {
                 Review and approve newly placed customer orders.
               </p>
 
-              <div className="mt-5">
+              <div className="mt-auto pt-5">
                 <span className="btn">Open</span>
               </div>
             </div>
@@ -145,9 +145,9 @@ export default function OwnerHome() {
           {/* Task Report */}
           <Link
             to="/owner/task-report"
-            className="group rounded-2xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition"
+            className="group rounded-2xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition h-full"
           >
-            <div className="p-6">
+            <div className="p-6 flex h-full flex-col">
               <div className="flex items-center justify-between">
                 <div
                   className="h-12 w-12 rounded-xl flex items-center justify-center text-xl"
@@ -179,7 +179,7 @@ export default function OwnerHome() {
                 Track progress and workloads across teams.
               </p>
 
-              <div className="mt-5">
+              <div className="mt-auto pt-5">
                 <span className="btn">Open</span>
               </div>
             </div>
