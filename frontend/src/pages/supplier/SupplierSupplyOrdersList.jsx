@@ -78,13 +78,11 @@ export default function SupplierSupplyOrdersList() {
     await load();
   }
 
-  // NEW: simple verify/reject — does NOT open the receipt
+  // simple verify/reject — does NOT open the receipt
   async function verify(kind, order, ok = true) {
-    // Optional confirmation; remove if you don't want prompts
     const label = kind === "advance" ? "advance" : "final";
     const msg = ok ? `Mark ${label} payment as VERIFIED?` : `Mark ${label} payment as NOT verified?`;
     if (!window.confirm(msg)) return;
-
     await supplierVerifySupplyPayment(order._id, kind, ok);
     await load();
   }
@@ -94,7 +92,7 @@ export default function SupplierSupplyOrdersList() {
       <div className="flex items-center justify-between mb-4">
         <div>
           <h1 className="text-2xl font-semibold">My Supply Orders</h1>
-          <p className="text-sm opacity-70">Only orders addressed to your supplier account.</p>
+        <p className="text-sm opacity-70">Only orders addressed to your supplier account.</p>
         </div>
         <Link className="btn btn-ghost" to="/supplier">Back to dashboard</Link>
       </div>
@@ -124,7 +122,7 @@ export default function SupplierSupplyOrdersList() {
                 <th className="px-3 py-2">Price</th>
                 <th className="px-3 py-2">Payment</th>
                 <th className="px-3 py-2">Status</th>
-                <th className="px-3 py-2 w-[30rem] text-right">Actions</th>
+                <th className="px-3 py-2 w-[34rem] text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -251,6 +249,11 @@ export default function SupplierSupplyOrdersList() {
 
                     <td className="px-3 py-2">
                       <div className="flex gap-2 justify-end flex-wrap">
+                        {/* NEW: View detail */}
+                        <Link className="btn btn-xs btn-outline" to={`/supplier/supply-orders/${r._id}`}>
+                          View
+                        </Link>
+
                         <button
                           className="btn btn-xs"
                           onClick={() => setConfirmModal({

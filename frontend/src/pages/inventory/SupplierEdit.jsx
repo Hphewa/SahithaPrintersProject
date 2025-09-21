@@ -3,6 +3,14 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import api, { API_BASE, listRawMaterials } from "../../services/api";
 
+/** Theme tokens */
+const THEME = {
+  bgSoft: "#F3F5F8",   // site background
+  navy: "#0B1F44",     // primary
+  navySoft: "#102a5c", // gradient end
+  border: "#E9EDF1",   // subtle borders
+};
+
 export default function SupplierEdit() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -85,7 +93,10 @@ export default function SupplierEdit() {
     );
   }, [materials, form.supply_category]);
 
-  useEffect(() => { setSelected({}); }, [form.supply_category]);
+  // If category changes, start fresh (keeps your original behavior)
+  useEffect(() => {
+    setSelected({});
+  }, [form.supply_category]);
 
   const onChange = (e) => {
     const { name, value } = e.target;
@@ -158,123 +169,309 @@ export default function SupplierEdit() {
     }
   };
 
-  if (busy) return <div className="max-w-3xl mx-auto p-6">Loading…</div>;
+  if (busy) {
+    return (
+      <div className="min-h-[50vh] grid place-items-center" style={{ background: THEME.bgSoft }}>
+        <div className="animate-pulse text-gray-600">Loading…</div>
+      </div>
+    );
+  }
 
   const absDocUrl = existingDocUrl ? `${API_BASE}${existingDocUrl}` : "";
 
   return (
-    <div className="max-w-3xl mx-auto p-6">
-      <h2 className="text-xl font-semibold mb-4">Edit Supplier</h2>
-      {err && <div className="text-red-600 mb-3">{err}</div>}
-
-      <form onSubmit={onSave} className="grid gap-4">
-        <div className="grid md:grid-cols-2 gap-3">
-          <input className="input input-bordered" name="name" placeholder="Contact person name"
-                 value={form.name} onChange={onChange} required />
-          <input className="input input-bordered" name="company_name" placeholder="Company name"
-                 value={form.company_name} onChange={onChange} required />
-          <input className="input input-bordered" type="email" name="email" placeholder="Email"
-                 value={form.email} onChange={onChange} required />
-          <input className="input input-bordered" name="nic" placeholder="NIC"
-                 value={form.nic} onChange={onChange} />
-          <input className="input input-bordered md:col-span-2" name="phone_number" placeholder="Phone"
-                 value={form.phone_number} onChange={onChange} />
-          <input className="input input-bordered md:col-span-2" name="address" placeholder="Address"
-                 value={form.address} onChange={onChange} />
-        </div>
-
-        <div className="grid gap-2">
-          {absDocUrl && (
-            <div className="text-sm">
-              Current document:&nbsp;
-              <a className="link" href={absDocUrl} target="_blank" rel="noreferrer">{absDocUrl}</a>
-            </div>
-          )}
-          <input
-            type="file"
-            accept=".pdf,.ai,.eps,.psd,.png,.jpg,.jpeg,.tif,.tiff,.svg,.zip,.doc,.docx"
-            onChange={(e) => setNewDocument(e.target.files?.[0] || null)}
-            className="file-input file-input-bordered"
-          />
-          <div className="text-xs text-gray-500">Max 15MB. Leave empty to keep the current document.</div>
-        </div>
-
-        <div className="grid md:grid-cols-2 gap-3">
-          <select
-            className="select select-bordered"
-            name="supply_category"
-            value={form.supply_category}
-            onChange={onChange}
-            required
-          >
-            <option value="">-- Select Supply Category --</option>
-            {categories.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-        </div>
-
-        {form.supply_category && (
-          <div className="border rounded-lg p-3">
-            <div className="mb-2 font-medium">Raw materials in “{form.supply_category}”</div>
-            {filteredMaterials.length === 0 ? (
-              <div className="text-sm text-gray-500">No raw materials found in this category.</div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="table table-zebra w-full">
-                  <thead>
-                    <tr>
-                      <th className="w-10">Use</th>
-                      <th>Material</th>
-                      <th className="w-36">Price</th>
-                      <th className="w-40">Lead Time (days)</th>
-                      <th className="w-40">Min Order Qty</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredMaterials.map((m) => {
-                      const sel = selected[m._id];
-                      return (
-                        <tr key={m._id}>
-                          <td>
-                            <input type="checkbox" className="checkbox" checked={!!sel}
-                                   onChange={() => toggleMaterial(m)} />
-                          </td>
-                          <td>
-                            <div className="font-medium">{m.name}</div>
-                            <div className="text-xs opacity-70">{m.description || ""}</div>
-                          </td>
-                          <td>
-                            <input type="number" className="input input-bordered w-full"
-                                   value={sel?.price ?? ""} onChange={(e) => onItemField(m._id,"price",e.target.value)}
-                                   disabled={!sel} min="0" step="0.01" placeholder="e.g. 120.00" />
-                          </td>
-                          <td>
-                            <input type="number" className="input input-bordered w-full"
-                                   value={sel?.leadTimeDays ?? ""} onChange={(e) => onItemField(m._id,"leadTimeDays",e.target.value)}
-                                   disabled={!sel} min="0" step="1" placeholder="e.g. 7" />
-                          </td>
-                          <td>
-                            <input type="number" className="input input-bordered w-full"
-                                   value={sel?.minOrderQty ?? ""} onChange={(e) => onItemField(m._id,"minOrderQty",e.target.value)}
-                                   disabled={!sel} min="0" step="1" placeholder="e.g. 100" />
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-                <div className="text-xs text-gray-500 mt-2">
-                  Tip: Leave price/lead time/min qty blank if unknown — they’ll be omitted.
-                </div>
-              </div>
-            )}
+    <div style={{ backgroundColor: THEME.bgSoft }}>
+      {/* Header / Hero */}
+      <div
+        className="w-full py-6"
+        style={{
+          background: `linear-gradient(90deg, ${THEME.navy} 0%, ${THEME.navySoft} 100%)`,
+          color: "#fff",
+        }}
+      >
+        <div className="max-w-6xl mx-auto px-4 flex items-center justify-between">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight">Edit Supplier</h1>
+            <p className="text-sm opacity-80">Update supplier details and their material links.</p>
           </div>
-        )}
-
-        <div className="flex gap-2">
-          <button className="btn" disabled={saving}>{saving ? "Saving…" : "Save changes"}</button>
-          <Link className="btn btn-ghost" to="/inventory/suppliers">Cancel</Link>
+          <Link
+            to="/inventory/suppliers"
+            className="rounded-lg px-4 py-2 text-sm font-medium"
+            style={{ backgroundColor: "rgba(255,255,255,0.15)" }}
+          >
+            Back to list
+          </Link>
         </div>
-      </form>
+      </div>
+
+      {/* Body */}
+      <div className="max-w-6xl mx-auto px-4 py-8">
+        {err ? (
+          <div
+            className="mb-5 rounded-lg px-4 py-3 text-sm"
+            style={{ background: "#fff1f2", border: "1px solid #fecdd3", color: "#881337" }}
+          >
+            {err}
+          </div>
+        ) : null}
+
+        <form onSubmit={onSave} className="grid lg:grid-cols-3 gap-6">
+          {/* Left: Account + Contact */}
+          <section
+            className="lg:col-span-2 rounded-2xl shadow-sm"
+            style={{ background: "#fff", border: `1px solid ${THEME.border}` }}
+          >
+            <div className="p-5 border-b" style={{ borderColor: THEME.border }}>
+              <h2 className="font-semibold">Account & Company</h2>
+              <p className="text-sm text-gray-500 mt-1">
+                Keep the email up to date—this is the login for the supplier.
+              </p>
+            </div>
+
+            <div className="p-5 grid md:grid-cols-2 gap-4">
+              <Input label="Contact person name" name="name" value={form.name} onChange={onChange} required />
+              <Input label="Company name" name="company_name" value={form.company_name} onChange={onChange} required />
+              <Input type="email" label="Email" name="email" value={form.email} onChange={onChange} required />
+              <Input label="NIC" name="nic" value={form.nic} onChange={onChange} />
+              <div className="md:col-span-2">
+                <Input label="Phone" name="phone_number" value={form.phone_number} onChange={onChange} />
+              </div>
+              <div className="md:col-span-2">
+                <Input label="Address" name="address" value={form.address} onChange={onChange} />
+              </div>
+            </div>
+
+            <div className="px-5 pb-5">
+              {/* Existing doc link */}
+              {absDocUrl ? (
+                <div
+                  className="rounded-xl p-3 mb-3 text-sm"
+                  style={{ background: THEME.bgSoft, border: `1px solid ${THEME.border}` }}
+                >
+                  Current document:&nbsp;
+                  <a className="underline" href={absDocUrl} target="_blank" rel="noreferrer">
+                    {absDocUrl}
+                  </a>
+                </div>
+              ) : null}
+
+              {/* File upload */}
+              <label className="block text-sm font-medium mb-2">Replace document (optional)</label>
+              <label
+                htmlFor="docInput"
+                className="flex items-center justify-between gap-3 rounded-xl px-4 py-3 cursor-pointer"
+                style={{ border: `1px dashed ${THEME.border}`, background: THEME.bgSoft }}
+              >
+                <div className="text-sm">
+                  <div className="font-medium">Choose a file or drag &amp; drop</div>
+                  <div className="text-gray-500">
+                    Accepted: PDF, AI, EPS, PSD, PNG, JPG, TIFF, SVG, ZIP, DOC, DOCX • Max 15MB
+                  </div>
+                  {newDocument ? (
+                    <div className="mt-1 text-gray-700">
+                      Selected: <span className="font-medium">{newDocument.name}</span>
+                    </div>
+                  ) : null}
+                </div>
+                <span
+                  className="px-3 py-2 rounded-lg text-sm font-medium"
+                  style={{ background: THEME.navy, color: "#fff" }}
+                >
+                  Browse
+                </span>
+              </label>
+              <input
+                id="docInput"
+                type="file"
+                accept=".pdf,.ai,.eps,.psd,.png,.jpg,.jpeg,.tif,.tiff,.svg,.zip,.doc,.docx"
+                className="hidden"
+                onChange={(e) => setNewDocument(e.target.files?.[0] || null)}
+              />
+              <div className="text-xs text-gray-500 mt-1">Leave empty to keep the current document.</div>
+            </div>
+          </section>
+
+          {/* Right: Category + Materials */}
+          <section
+            className="rounded-2xl shadow-sm h-fit"
+            style={{ background: "#fff", border: `1px solid ${THEME.border}` }}
+          >
+            <div className="p-5 border-b" style={{ borderColor: THEME.border }}>
+              <h2 className="font-semibold">Supply Category & Materials</h2>
+              <p className="text-sm text-gray-500 mt-1">
+                Only materials in the selected category can be linked to this supplier.
+              </p>
+            </div>
+
+            <div className="p-5">
+              <label className="block text-sm font-medium mb-2">Category</label>
+              <select
+                className="w-full rounded-xl px-3 py-2 border focus:outline-none"
+                style={{ borderColor: THEME.border }}
+                name="supply_category"
+                value={form.supply_category}
+                onChange={onChange}
+                required
+              >
+                <option value="">— Select Supply Category —</option>
+                {categories.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+
+              {form.supply_category ? (
+                <>
+                  <div className="mt-6 mb-2 text-sm font-medium">
+                    Raw materials in “{form.supply_category}”
+                  </div>
+
+                  {filteredMaterials.length === 0 ? (
+                    <div
+                      className="rounded-xl p-3 text-sm text-gray-600"
+                      style={{ background: THEME.bgSoft, border: `1px solid ${THEME.border}` }}
+                    >
+                      No raw materials found in this category.
+                    </div>
+                  ) : (
+                    <div
+                      className="rounded-xl overflow-hidden"
+                      style={{ border: `1px solid ${THEME.border}` }}
+                    >
+                      <table className="w-full text-sm">
+                        <thead
+                          className="text-left text-gray-600"
+                          style={{ background: THEME.bgSoft }}
+                        >
+                          <tr>
+                            <th className="px-3 py-2 w-12">Use</th>
+                            <th className="px-3 py-2">Material</th>
+                            <th className="px-3 py-2 w-36">Price</th>
+                            <th className="px-3 py-2 w-40">Lead Time (days)</th>
+                            <th className="px-3 py-2 w-40">Min Order Qty</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {filteredMaterials.map((m, i) => {
+                            const sel = selected[m._id];
+                            return (
+                              <tr
+                                key={m._id}
+                                className={i % 2 ? "bg-white" : "bg-[rgba(243,245,248,0.5)]"}
+                              >
+                                <td className="px-3 py-2 align-top">
+                                  <input
+                                    type="checkbox"
+                                    className="h-4 w-4"
+                                    checked={!!sel}
+                                    onChange={() => toggleMaterial(m)}
+                                  />
+                                </td>
+                                <td className="px-3 py-2">
+                                  <div className="font-medium">{m.name}</div>
+                                  {m.description ? (
+                                    <div className="text-xs text-gray-500">{m.description}</div>
+                                  ) : null}
+                                </td>
+                                <td className="px-3 py-2">
+                                  <SmallInput
+                                    placeholder="120.00"
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    value={sel?.price ?? ""}
+                                    onChange={(e) => onItemField(m._id, "price", e.target.value)}
+                                    disabled={!sel}
+                                  />
+                                </td>
+                                <td className="px-3 py-2">
+                                  <SmallInput
+                                    placeholder="7"
+                                    type="number"
+                                    min="0"
+                                    step="1"
+                                    value={sel?.leadTimeDays ?? ""}
+                                    onChange={(e) =>
+                                      onItemField(m._id, "leadTimeDays", e.target.value)
+                                    }
+                                    disabled={!sel}
+                                  />
+                                </td>
+                                <td className="px-3 py-2">
+                                  <SmallInput
+                                    placeholder="100"
+                                    type="number"
+                                    min="0"
+                                    step="1"
+                                    value={sel?.minOrderQty ?? ""}
+                                    onChange={(e) =>
+                                      onItemField(m._id, "minOrderQty", e.target.value)
+                                    }
+                                    disabled={!sel}
+                                  />
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  <p className="text-xs text-gray-500 mt-2">
+                    Tip: Leave price/lead time/min qty blank if unknown — they’ll be omitted.
+                  </p>
+                </>
+              ) : null}
+            </div>
+          </section>
+
+          {/* Footer actions */}
+          <div className="lg:col-span-3 flex items-center gap-3 justify-end">
+            <Link
+              to="/inventory/suppliers"
+              className="rounded-xl px-4 py-2 text-sm font-medium"
+              style={{ border: `1px solid ${THEME.border}`, background: "#fff" }}
+            >
+              Cancel
+            </Link>
+            <button
+              type="submit"
+              disabled={saving}
+              className="rounded-xl px-5 py-2.5 text-sm font-semibold shadow-sm disabled:opacity-60"
+              style={{ background: THEME.navy, color: "#fff" }}
+            >
+              {saving ? "Saving…" : "Save changes"}
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
+  );
+}
+
+/* ---------- Small UI helpers ---------- */
+
+function Input({ label, className = "", ...props }) {
+  return (
+    <label className={`block ${className}`}>
+      <span className="block text-sm font-medium mb-1">{label}</span>
+      <input
+        {...props}
+        className="w-full rounded-xl px-3 py-2 border focus:outline-none focus:ring-2 focus:ring-[rgba(11,31,68,0.15)]"
+        style={{ borderColor: THEME.border }}
+      />
+    </label>
+  );
+}
+
+function SmallInput(props) {
+  return (
+    <input
+      {...props}
+      className="w-full rounded-lg px-2 py-1.5 border text-sm focus:outline-none focus:ring-2 focus:ring-[rgba(11,31,68,0.15)] disabled:bg-gray-100"
+      style={{ borderColor: THEME.border }}
+    />
   );
 }
