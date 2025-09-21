@@ -184,6 +184,49 @@ export default function OwnerHome() {
               </div>
             </div>
           </Link>
+
+          {/* NEW: Delivery Calendar quick link */}
+          <Link
+            to="/owner/delivery-calendar"
+            className="group rounded-2xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition"
+          >
+            <div className="p-6">
+              <div className="flex items-center justify-between">
+                <div
+                  className="h-12 w-12 rounded-xl flex items-center justify-center text-xl"
+                  style={{ backgroundColor: `${NAVY}0D`, color: NAVY }}
+                  aria-hidden
+                >
+                  🗓️
+                </div>
+                <svg
+                  className="h-6 w-6 opacity-60 group-hover:translate-x-0.5 transition"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  style={{ color: NAVY }}
+                >
+                  <path
+                    d="M9 5l7 7-7 7"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </div>
+
+              <h3 className="mt-4 text-lg font-semibold" style={{ color: NAVY }}>
+                Delivery Calendar
+              </h3>
+              <p className="mt-1 text-sm text-slate-600">
+                Hover dates to see all deliveries.
+              </p>
+
+              <div className="mt-5">
+                <span className="btn">Open</span>
+              </div>
+            </div>
+          </Link>
         </div>
       </section>
 

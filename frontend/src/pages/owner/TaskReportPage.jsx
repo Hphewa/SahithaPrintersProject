@@ -6,6 +6,7 @@ const API_BASE = process.env.REACT_APP_API_BASE_URL || "http://localhost:5000";
 const NAVY = "#0B2A6B";
 const SOFT = "#F3F5F8";
 const WHITE = "#FFFFFF";
+const RED = "#DC2626";
 
 function getAuthToken() {
   return (
@@ -199,9 +200,11 @@ export default function TaskReportPage() {
               <Button onClick={fetchReport} disabled={loading}>
                 {loading ? "Loading…" : "Refresh"}
               </Button>
-              <ButtonOutline onClick={downloadPDF} disabled={!data}>
+
+              {/* 🔴 Red download button */}
+              <RedButton onClick={downloadPDF} disabled={!data}>
                 Download PDF
-              </ButtonOutline>
+              </RedButton>
             </div>
           </header>
         </div>
@@ -384,17 +387,17 @@ function Button({ children, ...props }) {
   );
 }
 
-function ButtonOutline({ children, ...props }) {
+function RedButton({ children, ...props }) {
   return (
     <button
       {...props}
       style={{
-        background: WHITE,
-        color: NAVY,
-        border: `1px solid ${NAVY}`,
+        background: RED,
+        color: WHITE,
+        border: `1px solid ${RED}`,
         borderRadius: 10,
         padding: "10px 14px",
-        fontWeight: 600,
+        fontWeight: 700,
         cursor: "pointer",
         opacity: props.disabled ? 0.6 : 1,
       }}
