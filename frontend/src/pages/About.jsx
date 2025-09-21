@@ -38,7 +38,7 @@ export default function About() {
                 Explore Products
               </Link>
               <Link
-                to="/need-help"
+                to="/support"
                 className="px-5 py-2 rounded-lg font-medium"
                 style={{ border: `1px solid ${NAVY}`, color: NAVY }}
               >

@@ -23,6 +23,9 @@ function todayISOPlus(days = 0) {
   return `${y}-${m}-${dd}`;
 }
 
+const NAVY = "#0B2A6B";
+const CLOUD = "#F3F5F8";
+
 export default function QuotationCreate() {
   const nav = useNavigate();
   const q = useQuery();
@@ -52,13 +55,13 @@ export default function QuotationCreate() {
 
   // form state
   const [form, setForm] = useState({
-    quantity: "",          // required
-    paperTypeId: "",       // optional
-    sizeId: "",            // optional
-    colorMode: "",         // optional (no default)
-    sides: "",             // optional (no default)
-    needDate: "",          // required (future)
-    comments: "",          // optional
+    quantity: "",
+    paperTypeId: "",
+    sizeId: "",
+    colorMode: "",
+    sides: "",
+    needDate: "",
+    comments: "",
   });
   const [file, setFile] = useState(null);
   const [submitting, setSubmitting] = useState(false);
@@ -102,14 +105,11 @@ export default function QuotationCreate() {
 
   function validate() {
     const next = {};
-    // product
     if (!productId) next.productId = "Please select a product.";
-    // quantity
     const qNum = Number(form.quantity);
     if (!form.quantity || Number.isNaN(qNum) || qNum <= 0) {
       next.quantity = "Quantity is required and must be greater than 0.";
     }
-    // need date: must be strictly after today
     if (!form.needDate) {
       next.needDate = "Please choose a need date.";
     } else {
@@ -130,12 +130,11 @@ export default function QuotationCreate() {
       customerId,
       productId,
       quantity: Number(form.quantity),
-      // only include optionals when chosen
       paperTypeId: form.paperTypeId || undefined,
       sizeId: form.sizeId || undefined,
       colorMode: form.colorMode || undefined,
       sides: form.sides || undefined,
-      needDate: form.needDate, // required and validated
+      needDate: form.needDate,
       comments: form.comments || undefined,
     };
 
@@ -151,17 +150,87 @@ export default function QuotationCreate() {
     }
   };
 
-  const minDate = todayISOPlus(1); // UI guard: tomorrow and beyond
+  const minDate = todayISOPlus(1);
 
   return (
-    <div className="min-h-[70vh] flex items-start sm:items-center justify-center p-4">
-      <div className="w-full max-w-3xl">
+    <div className="min-h-[70vh] p-6" style={{ backgroundColor: CLOUD }}>
+      <div className="mx-auto max-w-5xl">
+        {/* Header */}
         <div className="mb-4 flex items-center justify-between">
-          <h1 className="text-2xl font-semibold">New Quotation</h1>
-          <Link to="/customer/quotations" className="text-gray-800 hover:underline">← Back</Link>
+          <div>
+            <h1 className="text-2xl font-semibold" style={{ color: NAVY }}>
+              New Quotation
+            </h1>
+            <p className="text-sm text-gray-600">
+              Fill out a few details and we’ll prepare your quotation.
+            </p>
+          </div>
+          <Link
+            to="/customer/quotations"
+            className="text-sm hover:opacity-80"
+            style={{ color: NAVY }}
+          >
+            ← Back
+          </Link>
         </div>
 
-        <div className="rounded-2xl border bg-white shadow-sm p-5">
+        {/* PRODUCT CARD ABOVE THE FORM */}
+        <div className="rounded-2xl border border-gray-200 bg-white shadow-sm p-6 mb-6">
+          <SectionTitle n={1} title="Choose product" />
+          {/* Preview (large square) */}
+          {productId && selectedPublic && (
+            <div className="mt-4 rounded-xl border border-gray-200 bg-gray-50 p-4">
+              <div className="flex items-start gap-4">
+                <div className="h-32 w-32 md:h-36 md:w-36 bg-white overflow-hidden rounded-xl border shadow-sm">
+                  {selectedPublic.images?.[0]?.url ? (
+                    <img
+                      src={selectedPublic.images[0].url}
+                      alt=""
+                      className="h-full w-full object-cover"
+                    />
+                  ) : null}
+                </div>
+                <div className="min-w-0">
+                  <div className="font-semibold text-gray-900 truncate">
+                    {selectedPublic.productName}
+                  </div>
+                  <div className="text-sm text-gray-600 line-clamp-3">
+                    {selectedPublic.description || "—"}
+                  </div>
+                  <Link
+                    to={`/products/${selectedPublic._id}`}
+                    className="inline-block mt-1 text-sm text-gray-700 underline hover:no-underline"
+                  >
+                    View details
+                  </Link>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Selector (outside the form but same state) */}
+          <div className="mt-4">
+            <Label required>Product</Label>
+            <select
+              className={`w-full border rounded-md p-2.5 text-sm ${
+                errors.productId ? "border-red-400" : "border-gray-300"
+              }`}
+              value={productId}
+              onChange={(e) => setProductId(e.target.value)}
+            >
+              <option value="">-- select --</option>
+              {products.map((p) => (
+                <option key={p._id} value={p._id}>
+                  {p.productName}
+                </option>
+              ))}
+            </select>
+            {errors.productId && <ErrorMsg>{errors.productId}</ErrorMsg>}
+          </div>
+        </div>
+
+        {/* Main form card: Steps 2–4 */}
+        <div className="rounded-2xl border border-gray-200 bg-white shadow-sm p-6">
           {idLoading ? (
             <div>Loading your account…</div>
           ) : !customerId ? (
@@ -169,202 +238,294 @@ export default function QuotationCreate() {
               We couldn’t find your customer account. Please sign in as a customer.
             </div>
           ) : (
-            <form onSubmit={onSubmit} className="space-y-5">
-              {/* product preview */}
-              {productId && selectedPublic && (
-                <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
-                  <div className="flex items-start gap-4">
-                    <div className="h-20 w-28 bg-white overflow-hidden rounded-lg border">
-                      {selectedPublic.images?.[0]?.url ? (
-                        <img
-                          src={selectedPublic.images[0].url}
-                          alt=""
-                          className="h-full w-full object-cover"
-                        />
-                      ) : null}
-                    </div>
-                    <div>
-                      <div className="font-semibold text-gray-900">
-                        {selectedPublic.productName}
+            <form onSubmit={onSubmit} className="grid gap-8 md:grid-cols-2">
+              {/* LEFT: Steps 2 & 3 */}
+              <div className="space-y-6">
+                {/* Step 2: Job details */}
+                <SectionTitle n={2} title="Job details" />
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <Label required>Quantity</Label>
+                    <input
+                      type="number"
+                      min={1}
+                      className={`w-full border rounded-md p-2.5 text-sm ${
+                        errors.quantity ? "border-red-400" : "border-gray-300"
+                      }`}
+                      value={form.quantity}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, quantity: e.target.value }))
+                      }
+                      placeholder="enter quantity"
+                    />
+                    {errors.quantity && <ErrorMsg>{errors.quantity}</ErrorMsg>}
+                  </div>
+
+                  <div>
+                    <Label required>Need date</Label>
+                    <input
+                      type="date"
+                      className={`w-full border rounded-md p-2.5 text-sm ${
+                        errors.needDate ? "border-red-400" : "border-gray-300"
+                      }`}
+                      value={form.needDate}
+                      min={minDate}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, needDate: e.target.value }))
+                      }
+                    />
+                    <p className="text-xs text-gray-500 mt-1">Must be after today.</p>
+                    {errors.needDate && <ErrorMsg>{errors.needDate}</ErrorMsg>}
+                  </div>
+                </div>
+
+                {/* Step 3: Options */}
+                <SectionTitle n={3} title="Options (optional)" />
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <Label>
+                      Paper <span className="text-gray-400 text-xs">(optional)</span>
+                    </Label>
+                    <select
+                      className="w-full border border-gray-300 rounded-md p-2.5 text-sm"
+                      value={form.paperTypeId}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, paperTypeId: e.target.value }))
+                      }
+                      disabled={!papers.length}
+                    >
+                      <option value="">
+                        {papers.length ? "(none)" : "— no paper options —"}
+                      </option>
+                      {papers.map((p) => (
+                        <option key={p._id} value={p._id}>
+                          {p.paperType} {p.paperPrice ? `(Rs. ${p.paperPrice})` : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <Label>
+                      Size <span className="text-gray-400 text-xs">(optional)</span>
+                    </Label>
+                    <select
+                      className="w-full border border-gray-300 rounded-md p-2.5 text-sm"
+                      value={form.sizeId}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, sizeId: e.target.value }))
+                      }
+                      disabled={!sizes.length}
+                    >
+                      <option value="">
+                        {sizes.length ? "(none)" : "— no size options —"}
+                      </option>
+                      {sizes.map((s) => (
+                        <option key={s._id} value={s._id}>
+                          {s.size}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <Label>
+                      Color mode{" "}
+                      <span className="text-gray-400 text-xs">(optional)</span>
+                    </Label>
+                    <select
+                      className="w-full border border-gray-300 rounded-md p-2.5 text-sm"
+                      value={form.colorMode}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, colorMode: e.target.value }))
+                      }
+                    >
+                      <option value="">(none)</option>
+                      <option>OneColor</option>
+                      <option>TwoColor</option>
+                      <option>FourColor</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <Label>
+                      Sides <span className="text-gray-400 text-xs">(optional)</span>
+                    </Label>
+                    <select
+                      className="w-full border border-gray-300 rounded-md p-2.5 text-sm"
+                      value={form.sides}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, sides: e.target.value }))
+                      }
+                    >
+                      <option value="">(none)</option>
+                      <option>single</option>
+                      <option>double</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              {/* RIGHT: Step 4 + summary & submit */}
+              <div className="space-y-6">
+                <SectionTitle n={4} title="Notes & file (optional)" />
+                <div>
+                  <Label>
+                    Comments <span className="text-gray-400 text-xs">(optional)</span>
+                  </Label>
+                  <textarea
+                    rows={10}
+                    className="w-full border border-gray-300 rounded-md p-2.5 text-sm"
+                    value={form.comments}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, comments: e.target.value }))
+                    }
+                    placeholder="Any notes for the manager (optional)"
+                  />
+                </div>
+
+                <div>
+                  <Label>
+                    Design file <span className="text-gray-400 text-xs">(optional)</span>
+                  </Label>
+                  <div className="rounded-lg border-2 border-dashed border-gray-300 bg-gray-50 p-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <svg
+                          className="h-6 w-6 text-gray-500"
+                          fill="none"
+                          stroke="currentColor"
+                          viewBox="0 0 24 24"
+                        >
+                          <path
+                            strokeWidth="1.5"
+                            d="M12 16v-8m0 0l-3 3m3-3l3 3M6 20h12a2 2 0 002-2V8.414a2 2 0 00-.586-1.414l-3.414-3.414A2 2 0 0014.586 3H6a2 2 0 00-2 2v13a2 2 0 002 2z"
+                          />
+                        </svg>
+                        <div className="text-sm">
+                          <div className="font-medium text-gray-800">
+                            {file ? file.name : "Choose a file"}
+                          </div>
+                          <div className="text-gray-500">
+                            PDF, AI, EPS, PSD, PNG, JPG, TIFF, SVG or ZIP
+                          </div>
+                        </div>
                       </div>
-                      <div className="text-sm text-gray-600 line-clamp-3">
-                        {selectedPublic.description || "—"}
-                      </div>
-                      <Link
-                        to={`/products/${selectedPublic._id}`}
-                        className="inline-block mt-1 text-sm text-gray-700 underline hover:no-underline"
+
+                      <label
+                        className="shrink-0 cursor-pointer rounded-md px-3 py-2 text-sm text-white"
+                        style={{ backgroundColor: NAVY }}
                       >
-                        View details
-                      </Link>
+                        Browse…
+                        <input
+                          type="file"
+                          className="hidden"
+                          accept=".pdf,.ai,.eps,.psd,.png,.jpg,.jpeg,.tif,.tiff,.svg,.zip"
+                          onChange={(e) => setFile(e.target.files?.[0] || null)}
+                        />
+                      </label>
                     </div>
                   </div>
                 </div>
-              )}
 
-              {/* Product (required) */}
-              <div>
-                <label className="block text-sm font-medium mb-1">
-                  Product <span className="text-red-600">*</span>
-                </label>
-                <select
-                  className={`w-full border rounded p-2 ${errors.productId ? "border-red-400" : ""}`}
-                  value={productId}
-                  onChange={(e) => setProductId(e.target.value)}
-                >
-                  <option value="">-- select --</option>
-                  {products.map((p) => (
-                    <option key={p._id} value={p._id}>
-                      {p.productName}
-                    </option>
-                  ))}
-                </select>
-                {errors.productId && <p className="text-xs text-red-600 mt-1">{errors.productId}</p>}
-              </div>
-
-              {/* Qty + Need date (both required) */}
-              <div className="grid gap-4 grid-cols-1 sm:grid-cols-2">
-                <div>
-                  <label className="block text-sm font-medium mb-1">
-                    Quantity <span className="text-red-600">*</span>
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    className={`w-full border rounded p-2 ${errors.quantity ? "border-red-400" : ""}`}
-                    value={form.quantity}
-                    onChange={(e) => setForm((f) => ({ ...f, quantity: e.target.value }))}
-                    placeholder="enter quantity"
-                  />
-                  {errors.quantity && <p className="text-xs text-red-600 mt-1">{errors.quantity}</p>}
+                {/* Summary + submit */}
+                <div className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-xs text-gray-700">
+                  <div className="flex flex-wrap gap-x-6 gap-y-2">
+                    <span>
+                      <strong>Product:</strong>{" "}
+                      {products.find((p) => p._id === productId)?.productName || "—"}
+                    </span>
+                    <span>
+                      <strong>Qty:</strong> {form.quantity || "—"}
+                    </span>
+                    <span>
+                      <strong>Need date:</strong> {form.needDate || "—"}
+                    </span>
+                  </div>
                 </div>
 
-                <div>
-                  <label className="block text-sm font-medium mb-1">
-                    Need date <span className="text-red-600">*</span>
-                  </label>
-                  <input
-                    type="date"
-                    className={`w-full border rounded p-2 ${errors.needDate ? "border-red-400" : ""}`}
-                    value={form.needDate}
-                    min={minDate}
-                    onChange={(e) => setForm((f) => ({ ...f, needDate: e.target.value }))}
-                  />
-                  <p className="text-xs text-gray-500 mt-1">Choose a date after today.</p>
-                  {errors.needDate && <p className="text-xs text-red-600">{errors.needDate}</p>}
-                </div>
-              </div>
-
-              {/* Paper + Size (optional) */}
-              <div className="grid gap-4 grid-cols-1 sm:grid-cols-2">
-                <div>
-                  <label className="block text-sm font-medium mb-1">
-                    Paper <span className="text-gray-400 text-xs">(optional)</span>
-                  </label>
-                  <select
-                    className="w-full border rounded p-2"
-                    value={form.paperTypeId}
-                    onChange={(e) => setForm((f) => ({ ...f, paperTypeId: e.target.value }))}
-                    disabled={!papers.length}
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="px-4 py-2 rounded-md text-white disabled:opacity-50"
+                    style={{ backgroundColor: NAVY }}
                   >
-                    <option value="">{papers.length ? "(none)" : "— no paper options —"}</option>
-                    {papers.map((p) => (
-                      <option key={p._id} value={p._id}>
-                        {p.paperType} {p.paperPrice ? `(Rs. ${p.paperPrice})` : ""}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium mb-1">
-                    Size <span className="text-gray-400 text-xs">(optional)</span>
-                  </label>
-                  <select
-                    className="w-full border rounded p-2"
-                    value={form.sizeId}
-                    onChange={(e) => setForm((f) => ({ ...f, sizeId: e.target.value }))}
-                    disabled={!sizes.length}
-                  >
-                    <option value="">{sizes.length ? "(none)" : "— no size options —"}</option>
-                    {sizes.map((s) => (
-                      <option key={s._id} value={s._id}>
-                        {s.size}
-                      </option>
-                    ))}
-                  </select>
+                    {submitting ? "Submitting..." : "Create Quotation"}
+                  </button>
                 </div>
               </div>
-
-              {/* Color + Sides (optional, no default) */}
-              <div className="grid gap-4 grid-cols-1 sm:grid-cols-2">
-                <div>
-                  <label className="block text-sm font-medium mb-1">
-                    Color mode <span className="text-gray-400 text-xs">(optional)</span>
-                  </label>
-                  <select
-                    className="w-full border rounded p-2"
-                    value={form.colorMode}
-                    onChange={(e) => setForm((f) => ({ ...f, colorMode: e.target.value }))}
-                  >
-                    <option value="">(none)</option>
-                    <option>OneColor</option>
-                    <option>TwoColor</option>
-                    <option>FourColor</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium mb-1">
-                    Sides <span className="text-gray-400 text-xs">(optional)</span>
-                  </label>
-                  <select
-                    className="w-full border rounded p-2"
-                    value={form.sides}
-                    onChange={(e) => setForm((f) => ({ ...f, sides: e.target.value }))}
-                  >
-                    <option value="">(none)</option>
-                    <option>single</option>
-                    <option>double</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Comments (optional) */}
-              <div>
-                <label className="block text-sm font-medium mb-1">
-                  Comments <span className="text-gray-400 text-xs">(optional)</span>
-                </label>
-                <textarea
-                  rows={4}
-                  className="w-full border rounded p-2"
-                  value={form.comments}
-                  onChange={(e) => setForm((f) => ({ ...f, comments: e.target.value }))}
-                  placeholder="Any notes for the manager (optional)"
-                />
-              </div>
-
-              {/* File (optional) */}
-              <div>
-                <label className="block text-sm font-medium mb-1">
-                  Design file <span className="text-gray-400 text-xs">(optional)</span>
-                </label>
-                <input
-                  type="file"
-                  accept=".pdf,.ai,.eps,.psd,.png,.jpg,.jpeg,.tif,.tiff,.svg,.zip"
-                  onChange={(e) => setFile(e.target.files?.[0] || null)}
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={submitting}
-                className="px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-800 disabled:opacity-50"
-              >
-                {submitting ? "Submitting..." : "Create Quotation"}
-              </button>
             </form>
           )}
         </div>
+
+        {/* Tips card BELOW as a wide rectangle */}
+        <div className="mt-6 rounded-2xl border border-gray-200 bg-white shadow-sm p-5">
+          <h3 className="font-semibold mb-2" style={{ color: NAVY }}>
+            Helpful tips
+          </h3>
+          <ul className="grid gap-3 text-sm text-gray-700 md:grid-cols-2">
+            <li className="flex gap-2">
+              <Dot />
+              Choose a product first to see available paper and size options.
+            </li>
+            <li className="flex gap-2">
+              <Dot />
+              Need date must be after today. Earlier dates may incur rush fees.
+            </li>
+            <li className="flex gap-2">
+              <Dot />
+              Uploading a design file helps us quote more accurately.
+            </li>
+            <li className="flex gap-2">
+              <Dot />
+              Add comments if you have finishing requests (lamination, die-cut, etc.).
+            </li>
+          </ul>
+
+          <div className="mt-5 rounded-lg border border-gray-200 p-3 bg-gray-50">
+            <div className="text-xs text-gray-600">
+              Questions? Call us at{" "}
+              <span className="font-medium text-gray-800">011 284 1251</span>{" "}
+              or add details in the comments field. We’re happy to help.
+            </div>
+          </div>
+        </div>
       </div>
     </div>
+  );
+}
+
+/* ---- small presentational atoms ---- */
+function SectionTitle({ n, title }) {
+  return (
+    <div className="flex items-center gap-2">
+      <span
+        className="inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold text-white"
+        style={{ backgroundColor: NAVY }}
+      >
+        {n}
+      </span>
+      <h2 className="text-sm font-semibold text-gray-900">{title}</h2>
+      <div className="flex-1 border-t border-gray-200 ml-2" />
+    </div>
+  );
+}
+
+function Label({ children, required = false }) {
+  return (
+    <label className="block text-sm font-medium mb-1 text-gray-800">
+      {children} {required && <span className="text-red-600">*</span>}
+    </label>
+  );
+}
+
+function ErrorMsg({ children }) {
+  return <p className="text-xs text-red-600 mt-1">{children}</p>;
+}
+
+function Dot() {
+  return (
+    <span className="mt-1 inline-block h-1.5 w-1.5 rounded-full bg-gray-400 shrink-0" />
   );
 }
