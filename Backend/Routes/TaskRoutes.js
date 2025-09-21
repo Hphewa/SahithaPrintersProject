@@ -29,8 +29,7 @@ router.delete("/:id", auth, requireRole("owner"), TaskController.remove);
 /* ------------------------- NEW: USAGE FLOW ------------------------- */
 // Worker/designer submit usage for a task
 router.get("/:id/usage", auth, U.getUsage);
-router.post("/:id/usage", auth, requireRole(["worker", "designer"]), U.submitUsage);
-
+ router.post("/:id/usage", auth, requireRole("worker"), U.submitUsage);
 // Manager inbox + verify
 router.get("/usage/inbox", auth, requireRole("inventory_manager"), U.listUsageInbox);
 router.put("/usage/:usageId/verify", auth, requireRole("inventory_manager"), U.verifyUsage);
