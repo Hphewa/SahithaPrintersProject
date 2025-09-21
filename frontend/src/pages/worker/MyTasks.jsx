@@ -70,8 +70,7 @@ function GhostBtn({ children, disabled, onClick, title }) {
 
 /* ---------- page ---------- */
 export default function MyTasks(){
-  const me = getCurrentUser();                       // { role: "worker" | "designer" | ... }
-  const isWorker = String(me?.role||"").toLowerCase() === "worker";
+  const me = getCurrentUser(); // { role: "worker" | "designer" | ... }
 
   const [rows,setRows]=useState([]);
   const [busy,setBusy]=useState(false);
@@ -150,9 +149,7 @@ export default function MyTasks(){
       <div style={{ display:"grid", gap:12 }}>
         {data.map((t)=> {
           const o = t.orderId || {};
-
-          // Usage visible ONLY to workers AND when task is done
-          const showUsage = isWorker && t.status === "done";
+          const showUsage = t.status === "done"; // <-- show when done
 
           return (
             <div
