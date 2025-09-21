@@ -21,7 +21,6 @@ const NAVY = "#0B2A6B";
 const SOFT = "#F3F5F8";
 
 /* ---------- Small helpers ---------- */
-/** Allowed statuses for editing (blocked/cancelled removed) */
 const STATUSES = ["assigned", "in_progress", "done"];
 
 function fmtDate(d) {
@@ -123,9 +122,7 @@ function TasksDrawer({ open, onClose, order, refreshOrders }) {
     }
   };
 
-  useEffect(() => {
-    if (open) load(false);
-  }, [open, order?._id]); // eslint-disable-line
+  useEffect(() => { if (open) load(false); }, [open, order?._id]); // eslint-disable-line
   useEffect(() => {
     if (!open || !order?._id) return;
     const id = setInterval(() => load(true), 10000);
@@ -155,8 +152,6 @@ function TasksDrawer({ open, onClose, order, refreshOrders }) {
     try {
       await markOrderReady(order._id);
       await refreshOrders?.();
-      onClose();
-      alert("Order marked as READY.");
     } catch (e) {
       alert(e?.response?.data?.message || e.message);
     }
@@ -214,7 +209,6 @@ function TasksDrawer({ open, onClose, order, refreshOrders }) {
                     </div>
 
                     <div className="flex items-center gap-2">
-                      {/* Edit dropdown: only assigned, in_progress, done */}
                       <select
                         className="select select-bordered select-sm"
                         defaultValue={t.status}
@@ -252,7 +246,8 @@ function typeIcon(t) {
   if (t === "printing") return "🖨️";
   return "🧩";
 }
-function statusLook(status) {
+function taskPill(type, status) {
+  const role = niceTypeLabel(type);
   const labelMap = {
     done: "Done",
     in_progress: "In progress",
@@ -261,11 +256,7 @@ function statusLook(status) {
     cancelled: "Cancelled",
   };
   const s = String(status || "").toLowerCase();
-  return { cls: "", label: labelMap[s] || "Not assigned" };
-}
-function taskPill(type, status) {
-  const role = niceTypeLabel(type);
-  const { label } = statusLook(status);
+  const label = labelMap[s] || "Not assigned";
   return (
     <span
       className="inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium shadow-sm shrink-0 whitespace-nowrap"
@@ -341,9 +332,7 @@ export default function ConfirmOrders() {
     }
   }, [filter]);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  useEffect(() => { load(); }, [load]);
 
   // Hydrate missing needDate/productName
   useEffect(() => {
@@ -423,7 +412,7 @@ export default function ConfirmOrders() {
     })();
   }, [rows]); // eslint-disable-line
 
-  // Pull task summaries
+  // Task summaries
   useEffect(() => {
     if (!rows?.length) {
       setTaskSummaries({});
@@ -439,8 +428,7 @@ export default function ConfirmOrders() {
               if (t.type === "designing" || t.type === "printing") byType[t.type] = t.status;
             });
             const prod = (list || []).filter((t) => t.type === "designing" || t.type === "printing");
-            const prodAllDone =
-              prod.length > 0 && prod.every((t) => t.status === "done");
+            const prodAllDone = prod.length > 0 && prod.every((t) => t.status === "done");
             return [o._id, { list: list || [], byType, prodAllDone }];
           } catch {
             return [o._id, { list: [], byType: {}, prodAllDone: false }];
@@ -558,10 +546,10 @@ export default function ConfirmOrders() {
                   {rows.map((o, i) => {
                     const nd = pickNeedDate(o) || needDates[o._id] || null;
                     const pn = pickProductName(o) || productNames[o._id] || "-";
-                    const isSubmitted = (o.status || "").toLowerCase() === "submitted";
 
-                    const isCompleted = (o.status || "").toLowerCase() === "completed";
-                    const canAssignDelivery = isDeliveryAllowed(o);
+                    const status = String(o.status || "").toLowerCase();
+                    const isSubmitted  = status === "submitted";
+                    const isCompleted  = status === "completed";
 
                     const ts = taskSummaries[o._id] || { byType: {}, prodAllDone: false };
                     const zebra = i % 2 ? "white" : "#FCFDFE";
@@ -569,25 +557,25 @@ export default function ConfirmOrders() {
                     const delivery = deliveryByOrder[o._id] || null;
                     const deliveryAssigned = !!delivery && delivery.status !== "cancelled";
 
+                    const mode = String(o?.deliveryMode || o?.delivery_mode || "").toLowerCase();
+                    const isPickup = mode === "pickup";
+
+                    // ✅ Allow assigning tasks for everything except submitted/ready/completed
+                    const allowAssignTask = !["submitted", "ready", "completed"].includes(status);
+
                     return (
                       <tr key={o._id} style={{ background: zebra }}>
                         <td className="font-mono">{o.orderNo}</td>
-                        <td>
-                          {o.customerId?.first_name || o.customerId?.name}{" "}
-                          {o.customerId?.last_name || ""}
-                        </td>
+                        <td>{o.customerId?.first_name || o.customerId?.name} {o.customerId?.last_name || ""}</td>
                         <td className="max-w-xs truncate">{pn}</td>
                         <td>{fmtDate(nd)}</td>
                         <td>
-                          <span
-                            className="px-3 py-1 rounded-full text-xs font-medium"
-                            style={{ background: SOFT, color: NAVY, border: `1px solid ${SOFT}` }}
-                          >
+                          <span className="px-3 py-1 rounded-full text-xs font-medium"
+                                style={{ background: SOFT, color: NAVY, border: `1px solid ${SOFT}` }}>
                             {o.status}
                           </span>
                         </td>
 
-                        {/* TASK STATUS: two lines (stacked) */}
                         <td>
                           <div className="flex flex-col gap-2">
                             {taskPill("designing", ts.byType.designing)}
@@ -595,7 +583,6 @@ export default function ConfirmOrders() {
                           </div>
                         </td>
 
-                        {/* ACTION BUTTONS: single row */}
                         <td className="whitespace-nowrap">
                           <div className="flex items-center gap-2 flex-nowrap overflow-x-auto py-1">
                             <button
@@ -615,20 +602,27 @@ export default function ConfirmOrders() {
                               View details
                             </button>
 
-                            {(o.status || "").toLowerCase() !== "ready" &&
-                             (o.status || "").toLowerCase() !== "completed" && (
+                            {allowAssignTask && (
                               <button
-                                className="btn btn-sm text-white disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+                                className="btn btn-sm text-white shrink-0"
                                 style={{ background: NAVY, borderColor: NAVY }}
                                 onClick={() => openAssign(o)}
-                                disabled={isSubmitted}
                               >
                                 Assign Task
                               </button>
                             )}
 
                             {isCompleted && (
-                              deliveryAssigned ? (
+                              isPickup ? (
+                                <button
+                                  className="btn btn-sm shrink-0"
+                                  style={{ background: SOFT, color: NAVY, borderColor: SOFT }}
+                                  title="Customer pickup — no delivery assignment needed"
+                                  disabled
+                                >
+                                  Pickup Delivery
+                                </button>
+                              ) : deliveryAssigned ? (
                                 <button
                                   className="btn btn-sm shrink-0"
                                   style={{ background: SOFT, color: NAVY, borderColor: SOFT }}
@@ -639,11 +633,11 @@ export default function ConfirmOrders() {
                                 </button>
                               ) : (
                                 <button
-                                  className="btn btn-sm text-white disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+                                  className="btn btn-sm text-white shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
                                   style={{ background: NAVY, borderColor: NAVY }}
                                   onClick={() => { setDeliveryOrder(o); setDeliveryOpen(true); }}
-                                  disabled={!canAssignDelivery}
-                                  title={canAssignDelivery ? "" : "Enable when order is Completed and delivery mode is 'Delivery'."}
+                                  disabled={!isDeliveryAllowed(o)}
+                                  title={isDeliveryAllowed(o) ? "" : "Enable when order is Completed and delivery mode is 'Delivery'."}
                                 >
                                   Assign Delivery
                                 </button>

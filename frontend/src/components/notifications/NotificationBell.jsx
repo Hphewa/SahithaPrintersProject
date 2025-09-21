@@ -6,7 +6,25 @@ import {
   listNotifications,
   markNotificationRead,
   markAllNotificationsRead,
+  deleteNotification, // make sure this exists in services/api
 } from "../../services/api";
+
+/* ---------- helpers to persist client-side hides ---------- */
+const HIDDEN_KEY = "notif:hidden:v1";
+function loadHiddenIds() {
+  try {
+    const raw = localStorage.getItem(HIDDEN_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(arr) ? arr : []);
+  } catch {
+    return new Set();
+  }
+}
+function saveHiddenIds(set) {
+  try {
+    localStorage.setItem(HIDDEN_KEY, JSON.stringify(Array.from(set)));
+  } catch {}
+}
 
 /**
  * Props:
@@ -16,13 +34,19 @@ import {
 export default function NotificationBell({ filter, pageSize = 20 }) {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
-  const [items, setItems] = useState([]);     // newest first
+  const [items, setItems] = useState([]); // newest first
+  const [hiddenIds, setHiddenIds] = useState(() => loadHiddenIds());
   const [unread, setUnread] = useState(0);
   const [loading, setLoading] = useState(false);
 
+  // only show items that aren't in the hidden set, then apply external filter
+  const baseVisible = useMemo(
+    () => items.filter((n) => !hiddenIds.has(n._id || n.id)),
+    [items, hiddenIds]
+  );
   const visible = useMemo(
-    () => (filter ? items.filter(filter) : items),
-    [items, filter]
+    () => (filter ? baseVisible.filter(filter) : baseVisible),
+    [baseVisible, filter]
   );
 
   const unreadCount = useMemo(
@@ -33,30 +57,38 @@ export default function NotificationBell({ filter, pageSize = 20 }) {
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
-      const rows = await listNotifications({ page: 1, limit: pageSize });
-      setItems(rows || []);
+      const rows = (await listNotifications({ page: 1, limit: pageSize })) || [];
+      // keep items but drop anything the user cleared (hiddenIds)
+      const cleaned = rows.filter((n) => !hiddenIds.has(n._id || n.id));
+      setItems(cleaned);
     } catch {
       // swallow
     } finally {
       setLoading(false);
     }
-  }, [pageSize]);
+  }, [pageSize, hiddenIds]);
 
   // initial load
-  useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
 
   // Live push from socket (via bus)
   useEffect(() => {
     const off = bus.on("notify", (arr) => {
       const list = Array.isArray(arr) ? arr : [arr];
-      const toAdd = filter ? list.filter(filter) : list;
+      // drop hidden items, then optional external filter
+      const cleaned = list.filter((n) => !hiddenIds.has(n._id || n.id));
+      const toAdd = filter ? cleaned.filter(filter) : cleaned;
       if (!toAdd.length) return;
       setItems((prev) => [...toAdd, ...prev].slice(0, pageSize));
     });
     return off;
-  }, [filter, pageSize]);
+  }, [filter, pageSize, hiddenIds]);
 
-  useEffect(() => { setUnread(unreadCount); }, [unreadCount]);
+  useEffect(() => {
+    setUnread(unreadCount);
+  }, [unreadCount]);
 
   async function onOpenToggle() {
     const next = !open;
@@ -69,7 +101,9 @@ export default function NotificationBell({ filter, pageSize = 20 }) {
       await markNotificationRead(n._id || n.id);
       setItems((prev) =>
         prev.map((x) =>
-          (x._id || x.id) === (n._id || n.id) ? { ...x, read: true, readAt: new Date().toISOString() } : x
+          (x._id || x.id) === (n._id || n.id)
+            ? { ...x, read: true, readAt: new Date().toISOString() }
+            : x
         )
       );
     } catch {}
@@ -78,8 +112,33 @@ export default function NotificationBell({ filter, pageSize = 20 }) {
   async function onMarkAll() {
     try {
       await markAllNotificationsRead();
-      setItems((prev) => prev.map((x) => ({ ...x, read: true, readAt: new Date().toISOString() })));
+      setItems((prev) =>
+        prev.map((x) => ({ ...x, read: true, readAt: new Date().toISOString() }))
+      );
     } catch {}
+  }
+
+  // Clear = delete on server (if available) + remember hidden locally
+  async function onClearOne(n) {
+    const id = n._id || n.id;
+    try {
+      if (typeof deleteNotification === "function") {
+        await deleteNotification(id);
+      } else {
+        // fallback: at least mark read
+        await markNotificationRead(id);
+      }
+    } catch {
+      // ignore network/API errors; proceed to hide locally
+    } finally {
+      setItems((prev) => prev.filter((x) => (x._id || x.id) !== id));
+      setHiddenIds((prev) => {
+        const next = new Set(prev);
+        next.add(id);
+        saveHiddenIds(next);
+        return next;
+      });
+    }
   }
 
   function openAction(n) {
@@ -134,11 +193,12 @@ export default function NotificationBell({ filter, pageSize = 20 }) {
             {!loading &&
               visible.map((n) => {
                 const key = n._id || n.id;
+                const isRead = n.read || n.readAt;
                 return (
                   <div
                     key={key}
                     className={`px-4 py-3 border-b last:border-0 ${
-                      n.read || n.readAt ? "opacity-70" : ""
+                      isRead ? "opacity-70" : ""
                     }`}
                   >
                     <div className="flex items-start justify-between gap-3">
@@ -157,6 +217,7 @@ export default function NotificationBell({ filter, pageSize = 20 }) {
                           </div>
                         )}
                       </div>
+
                       <div className="flex flex-col items-end gap-2">
                         {n.actionUrl && (
                           <button
@@ -166,7 +227,8 @@ export default function NotificationBell({ filter, pageSize = 20 }) {
                             Open
                           </button>
                         )}
-                        {!n.read && (
+
+                        {!isRead && (
                           <button
                             className="btn btn-ghost btn-xs"
                             onClick={() => onMarkOne(n)}
@@ -174,6 +236,15 @@ export default function NotificationBell({ filter, pageSize = 20 }) {
                             Mark read
                           </button>
                         )}
+
+                        {/* Clear = delete + hide forever */}
+                        <button
+                          className="link text-error text-sm"
+                          onClick={() => onClearOne(n)}
+                          title="Delete this notification"
+                        >
+                          Clear
+                        </button>
                       </div>
                     </div>
                   </div>

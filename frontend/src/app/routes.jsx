@@ -83,8 +83,7 @@ import SupplyMonthly from "../pages/inventory/reports/SupplyMonthly";
 /** NEW: About page (public) */
 import About from "../pages/About";
 import HelpCenter from "../pages/support/HelpCenter";
-import NewTicket from "../pages/support/NewTicket";
-import ChatPage from "../pages/support/ChatPage";
+
 
 
 export default function AppRoutes() {
@@ -102,8 +101,7 @@ export default function AppRoutes() {
 
       {/* Make Help Center PUBLIC so anyone can open it */}
       <Route path="/support" element={<HelpCenter />} />
-      <Route path="/support/ticket" element={<NewTicket />} />
-      <Route path="/chat" element={<ChatPage />} />
+      
 
       {/* Generic protected routes */}
       <Route element={<ProtectedRoute />}>
