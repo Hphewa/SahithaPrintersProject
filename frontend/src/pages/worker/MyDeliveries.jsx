@@ -12,6 +12,18 @@ const NAVY = "#0B2A6B";
 const BG = "#F3F5F8";
 const btnStyle = { backgroundColor: NAVY, color: "#fff", borderColor: NAVY };
 
+/* 🔹 NEW: outline navy + danger red styles for specific action buttons */
+const btnOutlineNavy = {
+  backgroundColor: "#ffffff",
+  color: NAVY,
+  borderColor: NAVY,
+};
+const btnDanger = {
+  backgroundColor: "#DC2626",
+  color: "#fff",
+  borderColor: "#DC2626",
+};
+
 /* ---------- tiny helpers ---------- */
 const S = {
   assigned: ["pending_dispatch", "assigned_to_rider"],
@@ -31,46 +43,30 @@ function mapsUrl(address) {
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address || "")}&travelmode=driving`;
 }
 
-/* ---- STATUS PILL (navy / #F3F5F8 / white only) ----
-   - Same compact “button” size everywhere (px-4 py-1.5, rounded-full)
-   - Different fills within the same palette for readability
+/* ---- UPDATED STATUS PILL (meaningful pastel colors) ----
+   - Same compact “button” size (px-4 py-1.5, rounded-full)
+   - Distinct color per status, matching owner view
 */
 function statusBadge(s) {
-  const key = String(s || "").toLowerCase();
+  const raw = String(s || "");
+  const key = raw.toLowerCase().replaceAll("_", " ").trim();
 
-  /** style presets within allowed palette **/
-  const OUTLINE = {
-    backgroundColor: "#fff",
-    color: NAVY,
-    border: `1px solid ${NAVY}33`,
-  };
-  const SOFT = {
-    backgroundColor: BG,
-    color: NAVY,
-    border: `1px solid ${NAVY}1F`,
-  };
-  const FILLED = {
-    backgroundColor: NAVY,
-    color: "#fff",
-    border: `1px solid ${NAVY}`,
-  };
-  const MUTED = {
-    backgroundColor: "#fff",
-    color: `${NAVY}99`,
-    border: `1px solid ${NAVY}22`,
+  // bg = background, bd = border color, fg = text color
+  const STATUS_STYLES = {
+    "delivered":         { bg: "#D1FAE5", bd: "#34D399", fg: "#065F46" }, // light green
+    "at location":       { bg: "#EDE9FE", bd: "#A78BFA", fg: "#5B21B6" }, // light purple
+    "arriving soon":     { bg: "#FEF9C3", bd: "#FACC15", fg: "#854D0E" }, // light yellow
+    "dispatched":        { bg: "#CFFAFE", bd: "#22D3EE", fg: "#155E75" }, // light cyan / blue
+    "out for delivery":  { bg: "#DBEAFE", bd: "#60A5FA", fg: "#1E40AF" }, // light blue
+    "assigned to rider": { bg: "#FFEDD5", bd: "#FB923C", fg: "#9A3412" }, // light orange
+
+    "pending dispatch":  { bg: "#E0E7FF", bd: "#818CF8", fg: "#3730A3" }, // light indigo
+    "delayed":           { bg: "#FFE4E6", bd: "#FDA4AF", fg: "#881337" }, // light rose
+    "attempted":         { bg: "#F3F4F6", bd: "#9CA3AF", fg: "#374151" }, // gray
+    "cancelled":         { bg: "#FEE2E2", bd: "#F87171", fg: "#991B1B" }, // light red
   };
 
-  // choose by status
-  const style =
-    key === "delivered"
-      ? FILLED
-      : key === "dispatched" || key === "out_for_delivery"
-      ? FILLED
-      : key === "arriving_soon" || key === "at_location" || key === "delayed"
-      ? SOFT
-      : key === "cancelled"
-      ? MUTED
-      : /* pending_dispatch, assigned_to_rider, attempted, fallback */ OUTLINE;
+  const chosen = STATUS_STYLES[key] || { bg: "#FFFFFF", bd: `${NAVY}22`, fg: NAVY };
 
   return (
     <span
@@ -79,10 +75,13 @@ function statusBadge(s) {
         padding: "0.375rem 0.9rem", // ~py-1.5 px-4
         lineHeight: 1,
         whiteSpace: "nowrap",
-        ...style,
+        backgroundColor: chosen.bg,
+        color: chosen.fg,
+        border: `1px solid ${chosen.bd}`,
+        textTransform: "none",
       }}
     >
-      {key.replaceAll("_", " ")}
+      {raw.replaceAll("_", " ")}
     </span>
   );
 }
@@ -401,7 +400,8 @@ function CancelModal({ open, onClose, delivery, onSaved }) {
             <button type="button" className="btn" style={btnStyle} onClick={onClose}>
               Close
             </button>
-            <button className="btn" style={btnStyle} disabled={busy}>
+            {/* 🔹 NEW: make confirm cancel red */}
+            <button className="btn" style={btnDanger} disabled={busy}>
               {busy ? "Saving…" : "Confirm Cancel"}
             </button>
           </div>
@@ -595,7 +595,7 @@ export default function MyDeliveries() {
                         {S.assigned.includes(d.status) && (
                           <button
                             className="btn btn-sm"
-                            style={btnStyle}
+                            style={btnOutlineNavy}  /* 🔹 outline navy */
                             onClick={() => setStat(d, "dispatched")}
                           >
                             Start dispatch
@@ -604,7 +604,7 @@ export default function MyDeliveries() {
                         {["dispatched", "delayed"].includes(d.status) && (
                           <button
                             className="btn btn-sm"
-                            style={btnStyle}
+                            style={btnOutlineNavy}  /* 🔹 outline navy */
                             onClick={() => setStat(d, "out_for_delivery")}
                           >
                             On the way
@@ -622,7 +622,7 @@ export default function MyDeliveries() {
                         {d.status === "arriving_soon" && (
                           <button
                             className="btn btn-sm"
-                            style={btnStyle}
+                            style={btnOutlineNavy}  /* 🔹 outline navy */
                             onClick={() => setStat(d, "at_location")}
                           >
                             At location
@@ -631,7 +631,7 @@ export default function MyDeliveries() {
                         {["out_for_delivery", "arriving_soon", "at_location"].includes(d.status) && (
                           <button
                             className="btn btn-sm"
-                            style={btnStyle}
+                            style={btnOutlineNavy}  /* 🔹 outline navy */
                             onClick={() => {
                               setCurrent(d);
                               setSuccessOpen(true);
@@ -643,7 +643,7 @@ export default function MyDeliveries() {
                         {d.status !== "delivered" && d.status !== "cancelled" && (
                           <button
                             className="btn btn-sm"
-                            style={btnStyle}
+                            style={btnDanger}       /* 🔹 red cancel */
                             onClick={() => {
                               setCurrent(d);
                               setCancelOpen(true);
