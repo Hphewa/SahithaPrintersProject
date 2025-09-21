@@ -9,9 +9,12 @@ import {
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 
+/* === Brand / theme (UI-only) === */
 const NAVY = [31, 58, 138]; // #1f3a8a
 const COLORS = ["#2563eb","#10b981","#f59e0b","#ef4444","#06b6d4","#a855f7","#64748b"];
+const BG = "#F3F5F8";
 
+/* === Month helpers === */
 function ymString(d = new Date()) {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
@@ -19,11 +22,10 @@ function ymString(d = new Date()) {
 }
 function parseYM(ym) { const [y,m] = ym.split("-").map(Number); return { year: y, month: m }; }
 
-// === helpers: SVG->PNG & sizes ===
+/* === SVG→PNG for PDF (unchanged logic) === */
 const PX_PER_MM = 96 / 25.4;
 const px = (mm) => Math.round(mm * PX_PER_MM);
 
-// More robust SVG→PNG (fixes pie rendering): preserve viewBox & aspect ratio
 function svgToPngDataUrl(svgEl, outWpx, outHpx) {
   return new Promise((resolve, reject) => {
     try {
@@ -63,7 +65,7 @@ function svgToPngDataUrl(svgEl, outWpx, outHpx) {
   });
 }
 
-// auto-narrative for the quotations pie
+/* === narrative for pie (unchanged logic) === */
 function describePie(counts) {
   const total = Object.values(counts).reduce((a,b)=>a+b,0) || 0;
   if (!total) return "No quotations were created this month.";
@@ -78,7 +80,6 @@ function describePie(counts) {
 export default function OMMonthlyReport() {
   const [ym, setYm] = useState(ymString());
   const { year, month } = useMemo(() => parseYM(ym), [ym]);
-
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const exportRef = useRef(null);
@@ -103,13 +104,13 @@ export default function OMMonthlyReport() {
     return Object.entries(s).map(([k,v]) => ({ name: k, value: v }));
   }, [data]);
 
-  // === PDF (A4 portrait) ===
+  /* === PDF (A4 portrait) — logic preserved === */
   const onDownloadPdf = async () => {
     try {
       await new Promise(r => setTimeout(r, 150));
 
       const pdf = new jsPDF({ orientation: "p", unit: "mm", format: "a4" });
-      const W = pdf.internal.pageSize.getWidth();   // 210
+      const W = pdf.internal.pageSize.getWidth();
       const M = 10;
       const GAP = 8;
 
@@ -154,33 +155,30 @@ export default function OMMonthlyReport() {
         pdf.setFont("helvetica","normal");
       });
 
-      // ---------- Row 1: SINGLE centered card with description + pie inside ----------
+      // Row 1: card with description + pie
       const row1Y = kpiY + kpiBoxH + GAP;
       const cardPad = 6;
-      const cardW = W - 2*M;                   // full width across page
+      const cardW = W - 2*M;
       const cardX = M;
 
-      // Build the description text first
       const qCounts = Object.fromEntries((data?.quotations?.byStatus ? Object.entries(data.quotations.byStatus) : [])
         .map(([k,v]) => [k, Number(v||0)]));
       const pieDesc = describePie(qCounts);
       const descLines = pdf.splitTextToSize(pieDesc, cardW - cardPad*2);
-      const lineHeight = 5;                    // ~5mm per line
+      const lineHeight = 5;
       const descHeight = descLines.length * lineHeight;
 
-      // Prepare the pie image we’ll place inside the card (centered)
       const pieSvg =
         exportRef.current.querySelector('[data-export="quotes-status"] svg.recharts-surface') ||
         exportRef.current.querySelector('[data-chart="quotes-status"] svg.recharts-surface');
       let piePng = null;
-      const PIE_W = Math.min(120, cardW - cardPad*2); // mm
-      const PIE_H = 60;                                // mm
+      const PIE_W = Math.min(120, cardW - cardPad*2);
+      const PIE_H = 60;
       if (pieSvg) {
-        const SCALE = 3; // quality
+        const SCALE = 3;
         piePng = await svgToPngDataUrl(pieSvg, px(PIE_W)*SCALE, px(PIE_H)*SCALE);
       }
 
-      // Compute total card height and draw it
       const titleH = 8;
       const spacingAfterTitle = 2;
       const spacingBeforePie = 2;
@@ -189,24 +187,20 @@ export default function OMMonthlyReport() {
       pdf.setDrawColor(229,231,235); pdf.setFillColor(255,255,255);
       pdf.roundedRect(cardX, row1Y, cardW, cardH, 2, 2, "FD");
 
-      // Title
       pdf.setTextColor(...NAVY); pdf.setFont("helvetica","bold"); pdf.setFontSize(12);
       pdf.text("Quotations by Status — Summary", cardX + cardPad, row1Y + cardPad + 6);
 
-      // Description
       pdf.setTextColor(17,24,39); pdf.setFont("helvetica","normal"); pdf.setFontSize(10);
       const descY = row1Y + cardPad + titleH + spacingAfterTitle;
       pdf.text(descLines, cardX + cardPad, descY);
 
-      // Pie centered inside the card, below the text
       if (piePng) {
         const pieX = cardX + (cardW - PIE_W) / 2;
         const pieY = descY + descHeight + spacingBeforePie;
         pdf.addImage(piePng, "PNG", pieX, pieY, PIE_W, PIE_H);
       }
-      // ---------------------------------------------------------------------------
 
-      // ---------- Row 2: Big centered bar chart with heading, full width ----------
+      // Row 2: big centered bar
       const row2Y = row1Y + cardH + GAP;
       pdf.setTextColor(17,24,39); pdf.setFont("helvetica","bold"); pdf.setFontSize(12);
       pdf.text("Order process status of the month", W / 2, row2Y, { align: "center" });
@@ -215,16 +209,15 @@ export default function OMMonthlyReport() {
         exportRef.current.querySelector('[data-export="orders-status"] svg.recharts-surface') ||
         exportRef.current.querySelector('[data-chart="orders-status"] svg.recharts-surface');
       if (barSvg) {
-        const BAR_W = W - 2*M;       // full width
-        const BAR_H = 100;           // tall
-        const SCALE = 3;             // quality
+        const BAR_W = W - 2*M;
+        const BAR_H = 100;
+        const SCALE = 3;
         const barPng = await svgToPngDataUrl(barSvg, px(BAR_W)*SCALE, px(BAR_H)*SCALE);
-        const barY = row2Y + 6;      // a bit of space under the heading
+        const barY = row2Y + 6;
         pdf.addImage(barPng, "PNG", M, barY, BAR_W, BAR_H);
       }
-      // ---------------------------------------------------------------------------
 
-      // ===== PAGE 2 =====
+      // Page 2
       pdf.addPage();
       pdf.setTextColor(...NAVY); pdf.setFont("helvetica","bold"); pdf.setFontSize(14);
       pdf.text(`Monthly Metrics — ${label}`, M, M + 2);
@@ -237,7 +230,6 @@ export default function OMMonthlyReport() {
       const completed = Number(data?.orders?.completedThisMonth || 0);
       const revenue = Number(data?.orders?.revenueThisMonth || 0);
 
-      // Customers table
       autoTable(pdf, {
         startY: M + 8,
         margin: { left: M, right: M },
@@ -255,7 +247,6 @@ export default function OMMonthlyReport() {
         columnStyles: { 1: { halign: "right" } },
       });
 
-      // Orders table (with pickup vs delivery)
       autoTable(pdf, {
         startY: pdf.lastAutoTable.finalY + 6,
         margin: { left: M, right: M },
@@ -278,7 +269,6 @@ export default function OMMonthlyReport() {
         columnStyles: { 1: { halign: "right" } },
       });
 
-      // Quotations table
       autoTable(pdf, {
         startY: pdf.lastAutoTable.finalY + 6,
         margin: { left: M, right: M },
@@ -305,27 +295,54 @@ export default function OMMonthlyReport() {
   };
 
   return (
-    <div className="p-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Monthly Summary</h1>
-        <div className="flex items-center gap-3 no-print">
-          <input type="month" value={ym} onChange={(e) => setYm(e.target.value)} className="border rounded px-2 py-1" />
-          <button className="px-3 py-1 rounded bg-slate-700 text-white" onClick={load}>Refresh</button>
-          <button onClick={onDownloadPdf} className="px-3 py-1 rounded bg-rose-600 text-white hover:bg-rose-700">
-            Download PDF
-          </button>
-          <Link to="/order-manager" className="text-indigo-600 hover:underline">← Dashboard</Link>
+    <div className="min-h-screen" style={{ background: BG }}>
+      {/* Header / toolbar */}
+      <div className="max-w-6xl mx-auto px-4 pt-6">
+        <div className="rounded-2xl p-5 md:p-6 shadow-sm bg-white flex items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-semibold text-slate-800">Monthly Summary</h1>
+            <p className="text-slate-500 text-sm mt-1">Charts and KPIs for the selected month.</p>
+          </div>
+          <div className="flex items-center gap-2 no-print">
+            <input
+              type="month"
+              value={ym}
+              onChange={(e) => setYm(e.target.value)}
+              className="border rounded-lg px-3 py-2 text-sm"
+            />
+            <button
+              className="px-3 py-2 rounded-lg text-white text-sm hover:opacity-90"
+              style={{ background: "#334155" }}
+              onClick={load}
+            >
+              Refresh
+            </button>
+            <button
+              onClick={onDownloadPdf}
+              className="px-3 py-2 rounded-lg text-white text-sm hover:opacity-90"
+              style={{ background: "#e11d48" }}
+            >
+              Download PDF
+            </button>
+            <Link
+              to="/order-manager"
+              className="px-3 py-2 rounded-lg text-sm border hover:bg-slate-50"
+            >
+              ← Dashboard
+            </Link>
+          </div>
         </div>
       </div>
 
-      {/* Export area (we'll read SVGs from here) */}
-      <div id="export-root" ref={exportRef}>
+      {/* Content */}
+      <div className="max-w-6xl mx-auto px-4 py-6 space-y-6" id="export-root" ref={exportRef}>
         {loading ? (
-          <div>Loading…</div>
+          <div className="bg-white rounded-2xl p-6 shadow text-slate-600">Loading…</div>
         ) : !data ? (
-          <div className="text-gray-600">No data</div>
+          <div className="bg-white rounded-2xl p-6 shadow text-slate-600">No data</div>
         ) : (
           <>
+            {/* KPIs */}
             <div className="grid gap-4 md:grid-cols-4">
               <KPI title="New Orders" value={data.monthNew?.orders ?? 0} />
               <KPI title="New Quotations" value={data.monthNew?.quotations ?? 0} />
@@ -333,31 +350,36 @@ export default function OMMonthlyReport() {
               <KPI title="Revenue (Completed)" value={`Rs. ${(data.orders?.revenueThisMonth || 0).toLocaleString()}`} />
             </div>
 
+            {/* Row 1: Bar + Pie */}
             <div className="grid gap-6 lg:grid-cols-2">
-              {/* Orders Bar */}
               <Card title="Orders by Status (this month)">
                 <div data-chart="orders-status">
                   <ResponsiveContainer width="100%" height={300}>
                     <BarChart data={ordersStatus}>
                       <CartesianGrid strokeDasharray="3 3" />
-                      <XAxis dataKey="name" /><YAxis allowDecimals={false} />
+                      <XAxis dataKey="name" />
+                      <YAxis allowDecimals={false} />
                       <Tooltip />
                       <Bar dataKey="value" name="Orders">
-                        {ordersStatus.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
+                        {ordersStatus.map((_, i) => (
+                          <Cell key={i} fill={COLORS[i % COLORS.length]} />
+                        ))}
                       </Bar>
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
               </Card>
 
-              {/* Quotations Pie */}
               <Card title="Quotations by Status (this month)">
                 <div data-chart="quotes-status">
                   <ResponsiveContainer width="100%" height={300}>
                     <PieChart>
-                      <Tooltip /><Legend />
+                      <Tooltip />
+                      <Legend />
                       <Pie data={quotesStatus} dataKey="value" nameKey="name" outerRadius={130} label>
-                        {quotesStatus.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
+                        {quotesStatus.map((_, i) => (
+                          <Cell key={i} fill={COLORS[i % COLORS.length]} />
+                        ))}
                       </Pie>
                     </PieChart>
                   </ResponsiveContainer>
@@ -365,13 +387,16 @@ export default function OMMonthlyReport() {
               </Card>
             </div>
 
+            {/* Row 2: Lines */}
             <div className="grid gap-6 lg:grid-cols-2">
               <Card title="Orders Created (daily)">
                 <ResponsiveContainer width="100%" height={280}>
                   <LineChart data={data.orders?.daily || []}>
                     <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="date" /><YAxis allowDecimals={false} />
-                    <Tooltip /><Line type="monotone" dataKey="count" name="Orders" />
+                    <XAxis dataKey="date" />
+                    <YAxis allowDecimals={false} />
+                    <Tooltip />
+                    <Line type="monotone" dataKey="count" name="Orders" />
                   </LineChart>
                 </ResponsiveContainer>
               </Card>
@@ -380,20 +405,23 @@ export default function OMMonthlyReport() {
                 <ResponsiveContainer width="100%" height={280}>
                   <LineChart data={data.quotations?.daily || []}>
                     <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="date" /><YAxis allowDecimals={false} />
-                    <Tooltip /><Line type="monotone" dataKey="count" name="Quotations" />
+                    <XAxis dataKey="date" />
+                    <YAxis allowDecimals={false} />
+                    <Tooltip />
+                    <Line type="monotone" dataKey="count" name="Quotations" />
                   </LineChart>
                 </ResponsiveContainer>
               </Card>
             </div>
 
+            {/* Totals */}
             <div className="grid gap-4 md:grid-cols-3">
               <KPI subtle title="Total Customers (all time)" value={data.totals?.customers ?? 0} />
               <KPI subtle title="Total Orders (all time)" value={data.totals?.orders ?? 0} />
               <KPI subtle title="Total Quotations (all time)" value={data.totals?.quotations ?? 0} />
             </div>
 
-            {/* ---------- EXPORT-ONLY hidden fixed-size charts ---------- */}
+            {/* Hidden export-only fixed charts (unchanged) */}
             <div
               style={{ position: "absolute", left: -10000, top: -10000, opacity: 0, pointerEvents: "none" }}
             >
@@ -429,7 +457,6 @@ export default function OMMonthlyReport() {
                 </BarChart>
               </div>
             </div>
-            {/* --------------------------------------------------------- */}
           </>
         )}
       </div>
@@ -437,18 +464,21 @@ export default function OMMonthlyReport() {
   );
 }
 
+/* === Presentational components only (no logic changes) === */
 function KPI({ title, value, subtle=false }) {
   return (
-    <div className={`rounded-2xl p-4 ${subtle ? "bg-slate-50 border" : "bg-white shadow"}`}>
-      <div className="text-sm text-slate-500">{title}</div>
-      <div className="text-2xl font-semibold">{value}</div>
+    <div className={`rounded-2xl p-4 ${subtle ? "bg-slate-50 border" : "bg-white shadow"} transition`}>
+      <div className="text-xs uppercase tracking-wide text-slate-500">{title}</div>
+      <div className="text-2xl font-semibold mt-1 text-slate-800">{value}</div>
     </div>
   );
 }
 function Card({ title, children }) {
   return (
-    <div className="bg-white shadow rounded-2xl p-4">
-      <div className="font-semibold mb-2">{title}</div>
+    <div className="bg-white shadow rounded-2xl p-4 md:p-5">
+      <div className="flex items-center justify-between mb-3">
+        <div className="font-semibold text-slate-800">{title}</div>
+      </div>
       {children}
     </div>
   );
