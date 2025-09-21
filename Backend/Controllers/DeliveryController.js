@@ -1,17 +1,20 @@
+// Backend/Controllers/DeliveryController.js
 const Delivery = require("../Model/Delivery");
 const Order = require("../Model/Order");
 const Worker = require("../Model/Worker");
 
 function pick(obj, keys) {
   const o = {};
-  keys.forEach(k => { if (obj[k] !== undefined) o[k] = obj[k]; });
+  keys.forEach((k) => {
+    if (obj[k] !== undefined) o[k] = obj[k];
+  });
   return o;
 }
 
 // ---- helper: resolve workerId of logged-in person (support several token shapes)
 async function resolveWorkerId(req) {
   const personId =
-    req.user?.person_id ||      // most common in your app
+    req.user?.person_id || // most common in your app
     req.user?.personId ||
     req.user?.id ||
     req.user?._id ||
@@ -48,30 +51,53 @@ exports.createForOrder = async (req, res) => {
     const deliveryMode = order.deliveryMode || order.delivery_mode || "pickup";
 
     if (status !== "completed") {
-      return res.status(400).json({ message: "Order must be COMPLETED to assign delivery" });
+      return res
+        .status(400)
+        .json({ message: "Order must be COMPLETED to assign delivery" });
     }
     if (deliveryMode !== "delivery") {
-      return res.status(400).json({ message: "Order delivery mode is 'pickup' – cannot assign delivery" });
+      return res
+        .status(400)
+        .json({
+          message:
+            "Order delivery mode is 'pickup' – cannot assign delivery",
+        });
     }
     if (!isFinalPaid(order)) {
-      return res.status(400).json({ message: "Final payment must be verified before assigning delivery" });
+      return res
+        .status(400)
+        .json({
+          message:
+            "Final payment must be verified before assigning delivery",
+        });
     }
 
     const existing = await Delivery.findOne({ orderId });
     const payload = {
       orderId,
       assignedTo,
-      address: address || order.deliveryAddress || order.delivery_address || "",
+      address:
+        address ||
+        order.deliveryAddress ||
+        order.delivery_address ||
+        "",
       deliveryDate: deliveryDate ? new Date(deliveryDate) : new Date(),
       note: note || "",
-      status: "assigned_to_rider"
+      status: "assigned_to_rider",
     };
 
     const created =
       existing && existing.status === "cancelled"
         ? await Delivery.findByIdAndUpdate(
             existing._id,
-            { ...payload, dispatchDate: null, completedAt: null, distanceKm: 0, cancelReason: "", cancelNote: "" },
+            {
+              ...payload,
+              dispatchDate: null,
+              completedAt: null,
+              distanceKm: 0,
+              cancelReason: "",
+              cancelNote: "",
+            },
             { new: true }
           )
         : await Delivery.create(payload);
@@ -82,19 +108,29 @@ exports.createForOrder = async (req, res) => {
   }
 };
 
-// ---------- LIST (owner) ----------
-exports.list = async (_req, res) => {
+// ---------- LIST (owner)  — with optional ?from=YYYY-MM-DD&to=YYYY-MM-DD ----------
+exports.list = async (req, res) => {
   try {
-    const rows = await Delivery.find({})
+    const { from, to } = req.query || {};
+    const q = {};
+    if (from || to) {
+      q.deliveryDate = {};
+      if (from) q.deliveryDate.$gte = new Date(from);
+      if (to) q.deliveryDate.$lte = new Date(to + "T23:59:59.999Z");
+    }
+
+    const rows = await Delivery.find(q)
       .populate({ path: "orderId", populate: { path: "customerId" } })
-      .populate("assignedTo");
+      .populate("assignedTo")
+      .sort({ deliveryDate: 1 });
+
     res.json({ data: rows });
   } catch (e) {
     res.status(500).json({ message: e.message });
   }
 };
 
-// ---------- LIST (for the current delivery worker) ----------
+// ---------- LIST (for the current delivery worker) — with optional range ----------
 exports.listForMe = async (req, res) => {
   try {
     const workerId = await resolveWorkerId(req);
@@ -103,13 +139,24 @@ exports.listForMe = async (req, res) => {
     if (!workerId) {
       return res
         .status(403)
-        .json({ message: "Your account is not linked to a Worker (delivery) profile." });
+        .json({
+          message:
+            "Your account is not linked to a Worker (delivery) profile.",
+        });
     }
 
-    const rows = await Delivery.find({ assignedTo: workerId })
+    const { from, to } = req.query || {};
+    const q = { assignedTo: workerId };
+    if (from || to) {
+      q.deliveryDate = {};
+      if (from) q.deliveryDate.$gte = new Date(from);
+      if (to) q.deliveryDate.$lte = new Date(to + "T23:59:59.999Z");
+    }
+
+    const rows = await Delivery.find(q)
       .populate({ path: "orderId", populate: { path: "customerId" } })
       .populate("assignedTo")
-      .sort({ createdAt: -1 });
+      .sort({ deliveryDate: 1 });
 
     res.json({ data: rows });
   } catch (e) {
@@ -148,14 +195,27 @@ exports.update = async (req, res) => {
   try {
     const row = await Delivery.findById(req.params.id);
     if (!row) return res.status(404).json({ message: "Not found" });
-    if (!["pending_dispatch","assigned_to_rider"].includes(row.status)) {
-      return res.status(400).json({ message: "Can only edit while status is 'pending_dispatch' or 'assigned_to_rider'" });
+    if (!["pending_dispatch", "assigned_to_rider"].includes(row.status)) {
+      return res.status(400).json({
+        message:
+          "Can only edit while status is 'pending_dispatch' or 'assigned_to_rider'",
+      });
     }
 
-    const updates = pick(req.body, ["assignedTo", "address", "deliveryDate", "note"]);
-    if (updates.deliveryDate) updates.deliveryDate = new Date(updates.deliveryDate);
+    const updates = pick(req.body, [
+      "assignedTo",
+      "address",
+      "deliveryDate",
+      "note",
+    ]);
+    if (updates.deliveryDate)
+      updates.deliveryDate = new Date(updates.deliveryDate);
 
-    const updated = await Delivery.findByIdAndUpdate(req.params.id, updates, { new: true });
+    const updated = await Delivery.findByIdAndUpdate(
+      req.params.id,
+      updates,
+      { new: true }
+    );
     res.json({ data: updated });
   } catch (e) {
     res.status(500).json({ message: e.message });
@@ -164,8 +224,16 @@ exports.update = async (req, res) => {
 
 // ---------- UPDATE STATUS (rich states) ----------
 const ALLOWED = new Set([
-  "pending_dispatch","assigned_to_rider","dispatched","out_for_delivery",
-  "arriving_soon","at_location","delivered","attempted","delayed","cancelled"
+  "pending_dispatch",
+  "assigned_to_rider",
+  "dispatched",
+  "out_for_delivery",
+  "arriving_soon",
+  "at_location",
+  "delivered",
+  "attempted",
+  "delayed",
+  "cancelled",
 ]);
 
 exports.updateStatus = async (req, res) => {
@@ -174,14 +242,24 @@ exports.updateStatus = async (req, res) => {
     if (!row) return res.status(404).json({ message: "Not found" });
 
     const { status } = req.body;
-    if (!ALLOWED.has(status)) return res.status(400).json({ message: "Invalid status" });
+    if (!ALLOWED.has(status))
+      return res.status(400).json({ message: "Invalid status" });
 
     const patch = { status };
-    if (status === "dispatched" && !row.dispatchDate) patch.dispatchDate = new Date();
-    if (status === "delivered" && !row.completedAt) patch.completedAt = new Date();
-    if (status === "assigned_to_rider") { patch.dispatchDate = null; patch.completedAt = null; }
+    if (status === "dispatched" && !row.dispatchDate)
+      patch.dispatchDate = new Date();
+    if (status === "delivered" && !row.completedAt)
+      patch.completedAt = new Date();
+    if (status === "assigned_to_rider") {
+      patch.dispatchDate = null;
+      patch.completedAt = null;
+    }
 
-    const updated = await Delivery.findByIdAndUpdate(req.params.id, patch, { new: true });
+    const updated = await Delivery.findByIdAndUpdate(
+      req.params.id,
+      patch,
+      { new: true }
+    );
     res.json({ data: updated });
   } catch (e) {
     res.status(500).json({ message: e.message });
@@ -197,12 +275,16 @@ exports.complete = async (req, res) => {
     const set = {
       status: "delivered",
       completedAt: completedAt ? new Date(completedAt) : new Date(),
-      note: note || ""
+      note: note || "",
     };
     if (dispatchDate) set.dispatchDate = new Date(dispatchDate);
     if (distanceKm != null) set.distanceKm = Number(distanceKm) || 0;
 
-    const updated = await Delivery.findByIdAndUpdate(id, { $set: set }, { new: true });
+    const updated = await Delivery.findByIdAndUpdate(
+      id,
+      { $set: set },
+      { new: true }
+    );
     res.json({ data: updated });
   } catch (e) {
     res.status(500).json({ message: e.message });
@@ -217,11 +299,16 @@ exports.cancelWithReason = async (req, res) => {
 
     const row = await Delivery.findById(id);
     if (!row) return res.status(404).json({ message: "Not found" });
-    if (row.status === "delivered") return res.status(400).json({ message: "Already delivered" });
+    if (row.status === "delivered")
+      return res.status(400).json({ message: "Already delivered" });
 
     const updated = await Delivery.findByIdAndUpdate(
       id,
-      { status: "cancelled", cancelReason: reason || "", cancelNote: note || "" },
+      {
+        status: "cancelled",
+        cancelReason: reason || "",
+        cancelNote: note || "",
+      },
       { new: true }
     );
     res.json({ data: updated });
@@ -235,7 +322,8 @@ exports.cancel = async (req, res) => {
   try {
     const row = await Delivery.findById(req.params.id);
     if (!row) return res.status(404).json({ message: "Not found" });
-    if (row.status === "delivered") return res.status(400).json({ message: "Already delivered" });
+    if (row.status === "delivered")
+      return res.status(400).json({ message: "Already delivered" });
 
     const updated = await Delivery.findByIdAndUpdate(
       req.params.id,

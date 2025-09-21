@@ -49,7 +49,6 @@ import ProductCreate from "../pages/inventory/ProductCreate";
 import ProductsList from "../pages/inventory/ProductsList";
 import ProductEdit from "../pages/inventory/ProductEdit";
 
-
 /** Inventory – supply orders */
 import SupplyOrderCreate from "../pages/inventory/SupplyOrderCreate";
 import SupplyOrdersList from "../pages/inventory/SupplyOrdersList";
@@ -79,12 +78,11 @@ import ProductPublic from "../pages/ProductPublic";
 import MaterialUsageInbox from "../pages/inventory/MaterialUsageInbox";
 import SupplyMonthly from "../pages/inventory/reports/SupplyMonthly";
 
-
 /** NEW: About page (public) */
 import About from "../pages/About";
 import HelpCenter from "../pages/support/HelpCenter";
-
-
+import OwnerDeliveryCalendar from "../pages/owner/OwnerDeliveryCalendar";
+import MyDeliveryCalendar from "../pages/worker/MyDeliveryCalendar";
 
 export default function AppRoutes() {
   return (
@@ -101,7 +99,6 @@ export default function AppRoutes() {
 
       {/* Make Help Center PUBLIC so anyone can open it */}
       <Route path="/support" element={<HelpCenter />} />
-      
 
       {/* Generic protected routes */}
       <Route element={<ProtectedRoute />}>
@@ -145,16 +142,21 @@ export default function AppRoutes() {
         </Route>
       </Route>
 
+      {/* Delivery (riders) */}
       <Route element={<ProtectedRoute />}>
         <Route element={<RoleRoute allow={["delivery"]} />}>
           <Route path="/delivery" element={<DeliveryDashboard />} />
           <Route path="/delivery/my-deliveries" element={<MyDeliveries />} />
+          <Route path="/delivery/calendar" element={<MyDeliveryCalendar />} />
         </Route>
       </Route>
 
       {/* Owner – workers & deliveries */}
       <Route element={<ProtectedRoute />}>
         <Route element={<RoleRoute allow={["owner"]} />}>
+          {/* 👇 owner calendar belongs here */}
+          <Route path="/owner/delivery-calendar" element={<OwnerDeliveryCalendar />} />
+
           <Route path="/owner/workers" element={<WorkersList />} />
           <Route path="/owner/workers/new" element={<WorkerCreate />} />
           <Route path="/owner/workers/:id" element={<WorkerEdit />} />
