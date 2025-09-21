@@ -48,6 +48,7 @@ import RawMaterialEdit from "../pages/inventory/RawMaterialEdit";
 import ProductCreate from "../pages/inventory/ProductCreate";
 import ProductsList from "../pages/inventory/ProductsList";
 import ProductEdit from "../pages/inventory/ProductEdit";
+import ProductView    from "../pages/inventory/ProductView"; 
 
 /** Inventory – supply orders */
 import SupplyOrderCreate from "../pages/inventory/SupplyOrderCreate";
@@ -78,11 +79,18 @@ import ProductPublic from "../pages/ProductPublic";
 import MaterialUsageInbox from "../pages/inventory/MaterialUsageInbox";
 import SupplyMonthly from "../pages/inventory/reports/SupplyMonthly";
 
+
 /** NEW: About page (public) */
 import About from "../pages/About";
 import HelpCenter from "../pages/support/HelpCenter";
 import OwnerDeliveryCalendar from "../pages/owner/OwnerDeliveryCalendar";
 import MyDeliveryCalendar from "../pages/worker/MyDeliveryCalendar";
+
+
+
+import StockCharts from "../pages/inventory/StockCharts";
+import MonthlyInventoryReport from "../pages/inventory/MonthlyInventoryReport";
+
 
 export default function AppRoutes() {
   return (
@@ -120,11 +128,11 @@ export default function AppRoutes() {
         </Route>
       </Route>
 
-      <Route element={<ProtectedRoute />}>
+      {/* <Route element={<ProtectedRoute />}>
         <Route element={<RoleRoute allow={["inventory_manager"]} />}>
           <Route path="/inventory" element={<InventoryDashboard />} />
         </Route>
-      </Route>
+      </Route> */}
 
       <Route element={<ProtectedRoute />}>
         <Route element={<RoleRoute allow={["supplier"]} />}>
@@ -169,30 +177,43 @@ export default function AppRoutes() {
       </Route>
 
       {/* Inventory */}
-      <Route element={<ProtectedRoute />}>
-        <Route element={<RoleRoute allow={["inventory_manager"]} />}>
-          <Route path="/inventory/suppliers" element={<SuppliersList />} />
-          <Route path="/inventory/suppliers/new" element={<SupplierCreate />} />
-          <Route path="/inventory/suppliers/:id" element={<SupplierEdit />} />
-          <Route path="/inventory/suppliers/:id/view" element={<SupplierView />} />
+   {/* Inventory (no sidebar layout, just direct routes) */}
+<Route element={<ProtectedRoute />}>
+  <Route element={<RoleRoute allow={["inventory_manager"]} />}>
+    <Route path="/inventory" element={<InventoryDashboard />} />
 
-          <Route path="/inventory/raw-materials" element={<RawMaterialsList />} />
-          <Route path="/inventory/raw-materials/new" element={<RawMaterialCreate />} />
-          <Route path="/inventory/raw-materials/:id" element={<RawMaterialEdit />} />
+    {/* Suppliers */}
+    <Route path="/inventory/suppliers" element={<SuppliersList />} />
+    <Route path="/inventory/suppliers/new" element={<SupplierCreate />} />
+    <Route path="/inventory/suppliers/:id" element={<SupplierEdit />} />
+    <Route path="/inventory/suppliers/:id/view" element={<SupplierView />} />
 
-          <Route path="/inventory/products" element={<ProductsList />} />
-          <Route path="/inventory/products/new" element={<ProductCreate />} />
-          <Route path="/inventory/products/:id" element={<ProductEdit />} />
+    {/* Raw materials */}
+    <Route path="/inventory/raw-materials" element={<RawMaterialsList />} />
+    <Route path="/inventory/raw-materials/new" element={<RawMaterialCreate />} />
+    <Route path="/inventory/raw-materials/:id" element={<RawMaterialEdit />} />
 
-          <Route path="/inventory/supply-orders" element={<SupplyOrdersList />} />
-          <Route path="/inventory/supply-orders/new" element={<SupplyOrderCreate />} />
-          <Route path="/inventory/supply-orders/:id" element={<SupplyOrderDetail />} />
+    {/* Products */}
+    <Route path="/inventory/products" element={<ProductsList />} />
+    <Route path="/inventory/products/new" element={<ProductCreate />} />
+    <Route path="/inventory/products/:id" element={<ProductEdit />} />
+    <Route path="/inventory/products/:id/view" element={<ProductView />} />  
 
-          <Route path="/inventory/usages" element={<MaterialUsageInbox />} />
-          {/* ...inside the inventory_manager block... */}
-          <Route path="/inventory/reports/supply-monthly" element={<SupplyMonthly />} />
-        </Route>
-      </Route>
+    {/* Purchase (Supply) Orders */}
+    <Route path="/inventory/supply-orders" element={<SupplyOrdersList />} />
+    <Route path="/inventory/supply-orders/new" element={<SupplyOrderCreate />} />
+    <Route path="/inventory/supply-orders/:id" element={<SupplyOrderDetail />} />
+
+    {/* Usage inbox */}
+    <Route path="/inventory/usages" element={<MaterialUsageInbox />} />
+
+    {/* Reports */}
+    <Route path="/inventory/reports/supply-monthly" element={<SupplyMonthly />} />
+    <Route path="/inventory/charts" element={<StockCharts />} />
+    <Route path="/inventory/reports/monthly" element={<MonthlyInventoryReport />} />
+  </Route>
+</Route>
+
 
       {/* Customer & Order Manager areas */}
       <Route element={<ProtectedRoute />}>
