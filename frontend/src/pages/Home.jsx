@@ -119,9 +119,6 @@ export default function Home() {
     + "For over five decades we’ve delivered customized printing for local businesses and schools. "
     + "Our services include labels, leaflets, business cards, bill books, calendars and other tailored items. "
     + "A 12-member team-designers, machine operators, general workers, a delivery person, an inventory manager and an order manager-handles every job. "
-    + "Many processes are still manual: orders, pricing and records are managed by phone, handwritten notes and face-to-face interactions. "
-    + "Because there’s no official website yet, most customers visit the shop to get quotes, place orders or view samples. "
-    + "To improve speed and accuracy, we’re moving to a digital business management system that expands reach and organizes operations. "
     + "We value clear communication, consistent quality and on-time service. "
     + "And yes-We offer FREE island-wide delivery.";
 
