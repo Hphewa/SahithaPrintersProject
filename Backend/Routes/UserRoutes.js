@@ -100,7 +100,7 @@ router.put("/workers/by-person/:personId", auth, requireWorkerLike, U.updateWork
 
 // Supplier profile (must be logged in as supplier)
 router.get("/suppliers/by-person/:personId", auth, requireRole("supplier"), U.getSupplierByPerson);
-// ⬇️ now accepts an optional "document" file
+// now accepts an optional "document" file
 router.put("/suppliers/by-person/:personId", auth, requireRole("supplier"), upload.single("document"), U.updateSupplierByPerson);
 
 // Admin profile (must be logged in as any admin-like role)

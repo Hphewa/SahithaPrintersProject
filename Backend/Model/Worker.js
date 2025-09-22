@@ -13,7 +13,7 @@ const WorkerSchema = new Schema(
     image_url:    String,
     profile_image_path: String,
 
-    // ✅ counters used by TaskController.incWorker()
+    //counters used by TaskController.incWorker()
     task_count:           { type: Number, default: 0, min: 0 },
     task_count_active:    { type: Number, default: 0, min: 0 },
     task_count_completed: { type: Number, default: 0, min: 0 },
