@@ -38,6 +38,9 @@ function sameDate(a, b) {
     a.getDate() === b.getDate()
   );
 }
+function sameMonth(a, b) {
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth();
+}
 function localYMD(dt) {
   const y = dt.getFullYear();
   const m = String(dt.getMonth() + 1).padStart(2, "0");
@@ -105,7 +108,7 @@ function DayDot({ count, colors }) {
 }
 
 /* In-cell details panel (opens on click) */
-function InlineDayPanel({ items, day, ownerView, onClose }) {
+function InlineDayPanel({ items, day }) {
   return (
     <div
       className="absolute left-1 right-1 top-6 bottom-1 z-20 bg-white border rounded-lg shadow-md p-2 overflow-auto"
@@ -114,16 +117,12 @@ function InlineDayPanel({ items, day, ownerView, onClose }) {
     >
       <div className="flex items-center justify-between mb-1">
         <div className="text-xs font-semibold" style={{ color: NAVY }}>
-          {day.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}
+          {day.toLocaleDateString(undefined, {
+            weekday: "short",
+            month: "short",
+            day: "numeric",
+          })}
         </div>
-        <button
-          onClick={onClose}
-          className="text-xs px-2 py-0.5 rounded"
-          style={{ background: `${NAVY}10`, color: NAVY }}
-          title="Close"
-        >
-          ✕
-        </button>
       </div>
 
       <div className="space-y-1.5">
@@ -131,14 +130,11 @@ function InlineDayPanel({ items, day, ownerView, onClose }) {
           const bucket = colorBucket(d);
           const title =
             d.title || (d.orderId?.orderNo ? `Order ${d.orderId.orderNo}` : "Delivery");
-          const rider = ownerView
-            ? d.assignedTo?.name ||
-              [d.assignedTo?.first_name, d.assignedTo?.last_name]
-                .filter(Boolean)
-                .join(" ") ||
-              d.assignedToName ||
-              ""
-            : "";
+          const rider =
+            d.assignedTo?.name ||
+            [d.assignedTo?.first_name, d.assignedTo?.last_name].filter(Boolean).join(" ") ||
+            d.assignedToName ||
+            "";
           const timeStr =
             d.timeStart && d.timeEnd
               ? `${d.timeStart}–${d.timeEnd}`
@@ -168,9 +164,7 @@ function InlineDayPanel({ items, day, ownerView, onClose }) {
   );
 }
 
-/** DeliveryCalendar
- *  scope: "owner" | "me"
- */
+/** DeliveryCalendar */
 export default function DeliveryCalendar({ scope = "owner" }) {
   const wrapperRef = useRef(null);
   const [cursor, setCursor] = useState(new Date());
@@ -180,6 +174,8 @@ export default function DeliveryCalendar({ scope = "owner" }) {
 
   /* Selected day key for click panel */
   const [selectedKey, setSelectedKey] = useState(null);
+
+  const today = new Date();
 
   /* Close inline panel on outside click or Escape */
   useEffect(() => {
@@ -199,7 +195,7 @@ export default function DeliveryCalendar({ scope = "owner" }) {
     };
   }, []);
 
-  /* load range (memoized) – uses LOCAL date strings to avoid UTC drift */
+  /* load range */
   const loadRange = useCallback(
     async (d) => {
       setBusy(true);
@@ -267,7 +263,6 @@ export default function DeliveryCalendar({ scope = "owner" }) {
           <div className="text-xl font-semibold" style={{ color: NAVY }}>
             {cursor.toLocaleDateString(undefined, { month: "long", year: "numeric" })}
           </div>
-          {/* UPDATED: instruction now “Click …” */}
           <div className="text-xs text-slate-500">Click a date to see deliveries</div>
         </div>
         <div className="flex items-center gap-2">
@@ -281,7 +276,11 @@ export default function DeliveryCalendar({ scope = "owner" }) {
           </button>
           <button
             className="btn btn-sm"
-            style={{ backgroundColor: NAVY, color: "#fff", borderColor: NAVY }}
+            style={{
+              backgroundColor: sameMonth(cursor, today) ? NAVY : "#e2e8f0",
+              color: sameMonth(cursor, today) ? "#fff" : "#000",
+              borderColor: sameMonth(cursor, today) ? NAVY : "#cbd5e1",
+            }}
             onClick={() => setCursor(new Date())}
             title="Today"
           >
@@ -317,7 +316,7 @@ export default function DeliveryCalendar({ scope = "owner" }) {
                 const key = localYMD(day);
                 const list = byDate.get(key) || [];
                 const buckets = [...new Set(list.map(colorBucket))];
-                const isToday = sameDate(day, new Date());
+                const isToday = sameDate(day, today);
                 const inMonth = day.getMonth() === cursor.getMonth();
                 const isHoliday = HOLIDAYS.has(key);
 
@@ -328,8 +327,8 @@ export default function DeliveryCalendar({ scope = "owner" }) {
                     className={`relative h-24 border rounded-xl p-2 cursor-pointer
                                 ${inMonth ? "bg-white" : "bg-slate-50"}
                                 ${isHoliday ? "ring-1 ring-yellow-400/50" : ""}
+                                ${isToday ? "bg-blue-100" : ""}
                                `}
-                    /* HOVER BEHAVIOR REMOVED */
                     onClick={() => {
                       if (!list.length) return;
                       setSelectedKey((prev) => (prev === key ? null : key));
@@ -338,14 +337,11 @@ export default function DeliveryCalendar({ scope = "owner" }) {
                   >
                     {/* date number */}
                     <div className="flex items-center justify-between">
-                      <div className="text-xs opacity-70">{day.getDate()}</div>
-                      {isToday && (
-                        <span
-                          className="inline-block rounded-full"
-                          title="Today"
-                          style={{ width: 8, height: 8, background: NAVY }}
-                        />
-                      )}
+                      <div
+                        className={`text-xs ${isToday ? "font-bold text-blue-900" : "opacity-70"}`}
+                      >
+                        {day.getDate()}
+                      </div>
                     </div>
 
                     {/* holiday tag */}
@@ -364,12 +360,7 @@ export default function DeliveryCalendar({ scope = "owner" }) {
 
                     {/* IN-CELL details (click) */}
                     {selectedKey === key && list.length > 0 && (
-                      <InlineDayPanel
-                        items={list}
-                        day={day}
-                        ownerView={scope === "owner"}
-                        onClose={() => setSelectedKey(null)}
-                      />
+                      <InlineDayPanel items={list} day={day} />
                     )}
                   </div>
                 );
