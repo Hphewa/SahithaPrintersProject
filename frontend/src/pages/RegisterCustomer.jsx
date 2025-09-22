@@ -3,6 +3,8 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "../services/api";
 import { useAuth } from "../context/AuthContext";
+// NOTE: we keep the import to avoid changing the rest of your codebase,
+// even though we won't use pathForRole in this page anymore.
 import { pathForRole } from "../app/redirectByRole";
 
 /* --- Theme --- */
@@ -27,6 +29,7 @@ export default function RegisterCustomer() {
     setForm((s) => ({ ...s, [name]: value }));
   };
 
+  // ⬇️ Only change: after a successful sign-up/login, go to Home ("/")
   const persistAndRedirect = (user, token) => {
     // Persist token for axios interceptor
     localStorage.setItem("sp_token", token);
@@ -37,7 +40,8 @@ export default function RegisterCustomer() {
     localStorage.removeItem("customerId");
     // Update auth context and go
     login(user);
-    navigate(pathForRole(user.primary, user.roles), { replace: true });
+    // 🔁 Redirect new customer to Home instead of /customer
+    navigate("/", { replace: true });
   };
 
   const onSubmit = async (e) => {

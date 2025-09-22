@@ -72,6 +72,7 @@ import OrderList from "../pages/customer/orders/OrderList";
 import OrderDetail from "../pages/customer/orders/OrderDetail";
 import OMOrderList from "../pages/orderManager/orders/OMOrderList";
 import OMOrderDetail from "../pages/orderManager/orders/OMOrderDetail";
+import OrderEdit from "../pages/customer/orders/OrderEdit";
 
 /** Public product page */
 import ProductPublic from "../pages/ProductPublic";
@@ -85,7 +86,6 @@ import About from "../pages/About";
 import HelpCenter from "../pages/support/HelpCenter";
 import OwnerDeliveryCalendar from "../pages/owner/OwnerDeliveryCalendar";
 import MyDeliveryCalendar from "../pages/worker/MyDeliveryCalendar";
-
 
 
 import StockCharts from "../pages/inventory/StockCharts";
@@ -226,6 +226,8 @@ export default function AppRoutes() {
           <Route path="/customer/orders" element={<OrderList />} />
           <Route path="/customer/orders/new" element={<OrderCreate />} />
           <Route path="/customer/orders/:id" element={<OrderDetail />} />
+          <Route path="/customer/orders/:id/edit" element={<OrderEdit />} />
+
         </Route>
 
         <Route element={<RoleRoute allow={["order_manager"]} />}>

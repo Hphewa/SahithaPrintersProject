@@ -468,6 +468,19 @@ export async function deleteOrder(id) {
   return data; // { message: "Deleted", deleted: 1 }
 }
 
+/** Customer updates own order while SUBMITTED */
+export async function updateMyOrder(id, { deliveryMode, deliveryAddress, advanceReceipt } = {}) {
+  const form = new FormData();
+  if (deliveryMode) form.append("deliveryMode", deliveryMode);
+  if (deliveryMode === "delivery") form.append("deliveryAddress", deliveryAddress || "");
+  if (advanceReceipt) form.append("advanceReceipt", advanceReceipt); // optional replace
+  const { data } = await api.put(`/api/orders/${id}`, form, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+  return data.data || data;
+}
+
+
 /* =========================
  * Owner + Tasks
  * ========================= */
