@@ -38,19 +38,22 @@ export default function About() {
               for over five decades. We handle label printing, leaflet printing, bill book
               production, calendar printing, and other tailored printing requirements.
             </p>
+
+            {/* NEW: Positive highlights (replaces the removed manual/limitations section) */}
             <p className="text-gray-700 leading-7 mt-3 text-justify">
-              We operate with a workforce of twelve employees, comprising graphic designers,
-              machine operators, general workers, a delivery person, an inventory manager, and an
-              order manager. At present, many operations are conducted manually-order placement,
-              price calculation, and record keeping rely on telephone communication, manual
-              calculations, handwritten documentation, and face-to-face interactions.
+              Our team of twelve-including skilled graphic designers, experienced machine operators,
+              supportive general staff, dedicated delivery persons, an inventory manager, and an
+              order manager-works in close coordination to deliver consistent, high-quality results.
+              With decades of craftsmanship and clear quality checkpoints, we ensure accuracy from
+              quotation to final print.
             </p>
             <p className="text-gray-700 leading-7 mt-3 text-justify">
-              Because there’s no official website to display product samples or handle online
-              engagement, customers typically visit the premises in person for quotations, orders,
-              or samples. To overcome these limitations, the owner is moving toward a digitalized
-              business management system to improve efficiency, expand reach, and deliver a more
-              organized customer experience.
+              Customers choose us for vibrant color accuracy, durable finishes (matte, gloss, and
+              lamination), fast turnarounds, and friendly service. We offer free basic layout
+              checks, sample proofs on request, and dependable delivery in our area. Sahitha
+              Printers is committed to fair pricing, on-time delivery, and long-term partnerships
+              with schools, and community organizations-helping every client present their
+              brand with confidence.
             </p>
 
             <div className="mt-6 flex flex-wrap gap-3">
@@ -133,7 +136,8 @@ export default function About() {
             <img src="/AboutUsimage01.jpg" alt="Front of the shop" className="w-full h-56 object-cover" />
           </div>
           <div className="bg-white rounded-xl shadow overflow-hidden">
-            <img src="/AboutUsimage02.jpg" alt="Team at work" className="w-full h-56 object-cover" />
+            {/* ✅ Changed middle image to AboutUsimage04.jpg */}
+            <img src="/AboutUsimage04.jpg" alt="Team at work" className="w-full h-56 object-cover" />
           </div>
           <div className="bg-white rounded-xl shadow overflow-hidden">
             <img src="/AboutUsimage03.jpg" alt="Shop interior" className="w-full h-56 object-cover" />
