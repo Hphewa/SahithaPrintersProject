@@ -13,9 +13,8 @@ const supplierGuard = [auth, requireRole("supplier")];
 
 /* ---------------- Supplier routes ---------------- */
 router.get("/mine", ...supplierGuard, C.listForSupplier);
+router.get("/:id/mine", ...supplierGuard, C.getOneForSupplier); // <-- add this line
 router.put("/:id/supplier-status", ...supplierGuard, C.supplierUpdateStatus);
-
-/* Supplier verifies payments (advance/final) */
 router.put("/:id/payments/:kind/verify", ...supplierGuard, C.verifyPayment);
 
 /* ---------------- Inventory manager routes ---------------- */
