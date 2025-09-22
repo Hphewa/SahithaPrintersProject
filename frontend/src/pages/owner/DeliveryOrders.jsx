@@ -100,73 +100,121 @@ function mapsUrl(address) {
 }
 
 /* ----- read-only viewer (owner sees what driver submitted) ----- */
+/* ✅ NEW: Navy/BG/White styled modal */
 function NoteViewModal({ open, onClose, delivery }) {
   if (!open || !delivery) return null;
   const isDelivered = delivery.status === "delivered";
   const isCancelled = delivery.status === "cancelled";
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center">
-      <div className="bg-base-100 w-full max-w-lg rounded-2xl p-6">
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="font-semibold" style={{ color: NAVY }}>
-            Delivery Details — {delivery?.orderId?.orderNo}
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center"
+      style={{ backgroundColor: `${NAVY}33` }} /* navy-tinted overlay */
+    >
+      <div
+        className="w-full max-w-xl rounded-2xl shadow-lg"
+        style={{
+          backgroundColor: "#ffffff",
+          border: `1px solid ${NAVY}1A`,
+        }}
+      >
+        {/* Header */}
+        <div
+          className="flex items-center justify-between px-6 pt-5 pb-4 rounded-t-2xl"
+          style={{ backgroundColor: BG, borderBottom: `1px solid ${NAVY}14` }}
+        >
+          <h3 className="text-lg md:text-xl font-extrabold" style={{ color: NAVY }}>
+            Delivery Details —
           </h3>
-          <button className="btn btn-ghost btn-sm" onClick={onClose}>✕</button>
+          <button
+            onClick={onClose}
+            aria-label="Close"
+            className="rounded-full px-3 py-1 font-semibold"
+            style={{ color: "#fff", backgroundColor: NAVY }}
+          >
+            ✕
+          </button>
         </div>
 
-        <div className="space-y-3 text-sm">
-          <div className="flex gap-2 items-center">
-            <span className="opacity-70">Status:</span>{badge(delivery.status)}
+        {/* Body */}
+        <div className="px-6 py-5">
+          {/* Status row */}
+          <div className="flex items-center gap-3 mb-4">
+            <span className="text-sm opacity-70" style={{ color: NAVY }}>Status:</span>
+            {badge(delivery.status)}
           </div>
 
-        <div className="grid grid-cols-2 gap-3">
+          {/* Grid */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4 text-sm">
             <div>
-              <div className="opacity-70">Customer</div>
-              <div>{delivery.orderId?.customerId?.first_name || delivery.orderId?.customerId?.name} {delivery.orderId?.customerId?.last_name || ""}</div>
+              <div className="opacity-70" style={{ color: NAVY }}>Customer</div>
+              <div>
+                {delivery.orderId?.customerId?.first_name || delivery.orderId?.customerId?.name}{" "}
+                {delivery.orderId?.customerId?.last_name || ""}
+              </div>
             </div>
             <div>
-              <div className="opacity-70">Assigned to</div>
+              <div className="opacity-70" style={{ color: NAVY }}>Assigned to</div>
               <div>{delivery.assignedTo?.name || "-"}</div>
             </div>
+
             <div>
-              <div className="opacity-70">Delivery date</div>
+              <div className="opacity-70" style={{ color: NAVY }}>Delivery date</div>
               <div>{fmtDate(delivery.deliveryDate)}</div>
             </div>
             <div>
-              <div className="opacity-70">Address</div>
+              <div className="opacity-70" style={{ color: NAVY }}>Address</div>
               <div className="truncate" title={delivery.address}>{delivery.address}</div>
             </div>
+
             <div>
-              <div className="opacity-70">Dispatched</div>
+              <div className="opacity-70" style={{ color: NAVY }}>Dispatched</div>
               <div>{fmtDateTime(delivery.dispatchDate)}</div>
             </div>
             <div>
-              <div className="opacity-70">Delivered at</div>
+              <div className="opacity-70" style={{ color: NAVY }}>Delivered at</div>
               <div>{fmtDateTime(delivery.completedAt)}</div>
             </div>
+
+            {isDelivered && (
+              <>
+                <div>
+                  <div className="opacity-70" style={{ color: NAVY }}>Distance (km)</div>
+                  <div>{delivery.distanceKm ?? 0}</div>
+                </div>
+                <div className="md:col-span-2">
+                  <div className="opacity-70" style={{ color: NAVY }}>Driver note</div>
+                  <div className="whitespace-pre-wrap">{delivery.note || "-"}</div>
+                </div>
+              </>
+            )}
+
+            {isCancelled && (
+              <>
+                <div className="md:col-span-2">
+                  <div className="opacity-70" style={{ color: NAVY }}>Cancel reason</div>
+                  <div>{delivery.cancelReason || "-"}</div>
+                </div>
+                <div className="md:col-span-2">
+                  <div className="opacity-70" style={{ color: NAVY }}>Cancel note</div>
+                  <div className="whitespace-pre-wrap">{delivery.cancelNote || "-"}</div>
+                </div>
+              </>
+            )}
           </div>
-
-          {isDelivered && (
-            <>
-              <div className="opacity-70">Distance (km)</div>
-              <div>{delivery.distanceKm ?? 0}</div>
-              <div className="opacity-70">Driver note</div>
-              <div className="whitespace-pre-wrap">{delivery.note || "-"}</div>
-            </>
-          )}
-
-          {isCancelled && (
-            <>
-              <div className="opacity-70">Cancel reason</div>
-              <div>{delivery.cancelReason || "-"}</div>
-              <div className="opacity-70">Cancel note</div>
-              <div className="whitespace-pre-wrap">{delivery.cancelNote || "-"}</div>
-            </>
-          )}
         </div>
 
-        <div className="mt-6 flex justify-end">
-          <button className="btn" onClick={onClose}>Close</button>
+        {/* Footer */}
+        <div
+          className="flex justify-end px-6 py-4 rounded-b-2xl"
+          style={{ backgroundColor: BG, borderTop: `1px solid ${NAVY}14` }}
+        >
+          <button
+            className="rounded-full px-5 py-2 font-semibold"
+            style={{ backgroundColor: NAVY, color: "#fff", border: `1px solid ${NAVY}` }}
+            onClick={onClose}
+          >
+            Close
+          </button>
         </div>
       </div>
     </div>
