@@ -1,6 +1,8 @@
+// src/app/pages/ProductsBrowse.jsx
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { fetchProductsForCustomer, API_BASE } from "../services/api";
+import Footer from "../components/Footer"; // ⬅️ added
 
 const NAVY = "#0B2A6B";
 const BG = "#F3F5F8";
@@ -42,8 +44,7 @@ export default function ProductsBrowse() {
     })();
   }, []);
 
-  const toQuote = (id) =>
-    navigate(`/customer/quotations/new?productId=${id}`);
+  const toQuote = (id) => navigate(`/customer/quotations/new?productId=${id}`);
 
   return (
     <div className="min-h-screen" style={{ backgroundColor: BG }}>
@@ -109,16 +110,10 @@ export default function ProductsBrowse() {
                   </div>
 
                   <div className="p-4">
-                    <h3
-                      className="text-lg font-semibold line-clamp-1"
-                      style={{ color: NAVY }}
-                    >
+                    <h3 className="text-lg font-semibold line-clamp-1" style={{ color: NAVY }}>
                       {p.productName}
                     </h3>
-                    <p
-                      className="mt-1 text-sm line-clamp-2"
-                      style={{ color: NAVY }}
-                    >
+                    <p className="mt-1 text-sm line-clamp-2" style={{ color: NAVY }}>
                       {p.description || "—"}
                     </p>
 
@@ -155,9 +150,9 @@ export default function ProductsBrowse() {
           </div>
         )}
       </div>
-      
+
+      {/* ⬇️ Footer added */}
+      <Footer />
     </div>
-    
   );
-  
 }
