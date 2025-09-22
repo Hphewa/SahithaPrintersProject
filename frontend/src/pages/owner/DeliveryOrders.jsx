@@ -37,7 +37,7 @@ function daysLeft(due) {
   return Math.round((x - today) / (1000*60*60*24));
 }
 
-/* ⬇️ UPDATED: lighter, meaningful, and clearly distinct colors for statuses */
+/* UPDATED: lighter, meaningful, and clearly distinct colors for statuses */
 function badge(s) {
   const raw = String(s || "");
   const key = raw.toLowerCase().replaceAll("_", " ").trim();
@@ -51,7 +51,7 @@ function badge(s) {
     "at location":       { bg: "#EDE9FE", bd: "#A78BFA", fg: "#5B21B6" }, // light purple
     "arriving soon":     { bg: "#FEF9C3", bd: "#FACC15", fg: "#854D0E" }, // light yellow
 
-    // ✅ CHANGED: dispatched is now light blue
+    // CHANGED: dispatched is now light blue
     "dispatched":        { bg: "#DBEAFE", bd: "#60A5FA", fg: "#1E40AF" }, // light blue
 
     "assigned to rider": { bg: "#FFEDD5", bd: "#FB923C", fg: "#9A3412" }, // light orange
@@ -225,7 +225,7 @@ function ReassignDeliveryModal({ open, onClose, delivery, onSaved }) {
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center reassign-scope">
-      {/* 🔵 Scoped navy/soft/white theme for this modal only */}
+      {/*  Scoped navy/soft/white theme for this modal only */}
       <style>{`
         .reassign-scope .panel {
           background: #ffffff !important;
