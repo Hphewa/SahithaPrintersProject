@@ -2,12 +2,61 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 
+/** ========== BRAND & COMMON ========== **/
+const BRAND_HEX = "#0B2A6B";             // Sahitha blue
+const BRAND = { r: 11, g: 42, b: 107 };  // RGB for jsPDF
+const LAND_LINE = "011 284 1251";
+const ADDRESS_LINE = "Pannipitiya, Sri Lanka";
+const LOGO_PATH = "/favicon.ico";        // from frontend/public
+
+let _logoDataUrl = null;                 // cache after first load
+
+function hexToRgb(hex) {
+  const n = hex.replace("#", "");
+  const b = parseInt(n.length === 3 ? n.split("").map(s => s + s).join("") : n, 16);
+  return { r: (b >> 16) & 255, g: (b >> 8) & 255, b: b & 255 };
+}
+
+/** Load / cache favicon as DataURL for jsPDF */
+async function loadLogoDataURL() {
+  if (_logoDataUrl) return _logoDataUrl;
+  try {
+    const res = await fetch(LOGO_PATH, { cache: "force-cache" });
+    const blob = await res.blob();
+    const reader = new FileReader();
+    const p = new Promise((resolve, reject) => {
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = reject;
+    });
+    reader.readAsDataURL(blob);
+    _logoDataUrl = await p;
+  } catch {
+    _logoDataUrl = null; // fallback to no logo
+  }
+  return _logoDataUrl;
+}
+
 /** ---------- helpers ---------- **/
 function fmtNow() {
   const d = new Date();
   const date = d.toLocaleDateString();
   const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  return `${date} – ${time}`;
+  return `${date} ${time}`;
+}
+function fmtDate(d) {
+  if (!d) return "-";
+  try { return new Date(d).toLocaleDateString(); } catch { return "-"; }
+}
+function fmtDateTime(d) {
+  if (!d) return "-";
+  try {
+    const x = new Date(d);
+    const date = x.toLocaleDateString();
+    const time = x.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return `${date} ${time}`;
+  } catch {
+    return "-";
+  }
 }
 
 function isOverdue(row, today = new Date()) {
@@ -187,7 +236,7 @@ function addFooterAndPageNumbers(doc) {
     doc.setFontSize(9);
     doc.setTextColor(120, 120, 120);
     doc.text(
-      "Sahitha Printers • +94 XXX XXX XXX • info@sahithaprinters.lk",
+      `Sahitha Printers • Land: ${LAND_LINE} • ${ADDRESS_LINE}`,
       14,
       287
     );
@@ -197,49 +246,121 @@ function addFooterAndPageNumbers(doc) {
   }
 }
 
-/** Main PDF generator */
-export function generateDeliveryReport({ rows, dateRangeText }) {
+/**
+ * Draw the header EXACTLY like the screenshot:
+ *  - Circle logo
+ *  - "Sahitha Printers" (navy) + address + landline
+ *  - Bold report title line
+ *  - "Generated: …" line
+ *  - "Period (created date): from | to" line
+ */
+async function drawBrandedHeader(doc, { margin, from, to, dateRangeText, reportTitle, periodLabel }) {
+  const top = 14;
+
+  // Logo (if available)
+  const logo = await loadLogoDataURL();
+  if (logo) {
+    try {
+      // Let jsPDF auto-detect image format from data URL by not passing type
+      // Slightly larger like the screenshot
+      doc.addImage(logo, margin, top - 2, 14, 14);
+    } catch {
+      // ignore if addImage fails; proceed without logo
+    }
+  }
+
+  // Brand name in navy
+  const brandRgb = hexToRgb(BRAND_HEX);
+  doc.setTextColor(brandRgb.r, brandRgb.g, brandRgb.b);
+  doc.setFont(undefined, "bold");
+  doc.setFontSize(18);
+  doc.text("Sahitha Printers", margin + 18, top + 5);
+
+  // Address + landline (regular)
+  doc.setFont(undefined, "normal");
+  doc.setFontSize(11);
+  doc.setTextColor(40, 40, 40);
+  doc.text(ADDRESS_LINE, margin + 18, top + 11);
+  doc.text(`Land: ${LAND_LINE}`, margin + 18, top + 16);
+
+  // Divider
+  doc.setDrawColor(220, 224, 230);
+  doc.setLineWidth(0.45);
+  doc.line(margin, top + 22, 210 - margin, top + 22);
+
+  // Title + meta (exact text style lines)
+  const metaTop = top + 30;
+
+  // Bold title (e.g., "Task Management Report" or "Delivery Orders Report")
+  doc.setTextColor(0, 0, 0);
+  doc.setFont(undefined, "bold");
+  doc.setFontSize(13);
+  doc.text(reportTitle || "Delivery Orders Report", margin, metaTop);
+
+  // "Generated: …"
+  doc.setFont(undefined, "normal");
+  doc.setFontSize(11);
+  doc.text(`Generated: ${fmtNow()}`, margin, metaTop + 7);
+
+  // Period line — prefer explicit from/to, fallback to dateRangeText
+  const label = periodLabel || "Period";
+  const periodText =
+    from || to
+      ? `${label}: ${fmtDateTime(from)}  |  ${fmtDateTime(to)}`
+      : (dateRangeText ? `${label}: ${dateRangeText}` : `${label}: —`);
+  doc.text(periodText, margin, metaTop + 14);
+
+  // Subtle divider under header block (like screenshot spacing)
+  doc.setDrawColor(230, 232, 236);
+  doc.setLineWidth(0.4);
+  doc.line(margin, metaTop + 18, 210 - margin, metaTop + 18);
+
+  return metaTop + 22; // next content Y
+}
+
+/** Main PDF generator (ASYNC to load logo once) */
+export async function generateDeliveryReport({
+  rows,
+  dateRangeText,
+  from,
+  to,
+  reportTitle,     // optional; e.g. "Task Management Report"
+  periodLabel,     // optional; e.g. "Period (created date)"
+}) {
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   const margin = 14;
 
-  // ---------- Header ----------
-  doc.setFontSize(16);
-  doc.setTextColor(0, 0, 0);
-  doc.text("Delivery Management Report", margin, 18);
-
-  doc.setFontSize(12);
-  doc.text("Company: Sahitha Printers – Owner View", margin, 26);
-  doc.text(`Generated: ${fmtNow()}`, margin, 34);
-  if (dateRangeText) {
-    doc.text(`Date Range: ${dateRangeText}`, margin, 42);
-  }
+  // ---------- Header (branded) ----------
+  const startY = await drawBrandedHeader(doc, {
+    margin,
+    from,
+    to,
+    dateRangeText,
+    reportTitle,
+    periodLabel,
+  });
 
   // compute stats
   const s = computeStats(rows);
 
   // ---------- Cards (colored boxes) ----------
   const COLORS = {
-    total: { r: 45, g: 55, b: 72 }, // slate-ish
-    delivered: { r: 16, g: 185, b: 129 }, // green
-    progress: { r: 59, g: 130, b: 246 }, // blue
-    pending: { r: 245, g: 158, b: 11 }, // amber
-    overdue: { r: 239, g: 68, b: 68 }, // red
-    cancel: { r: 107, g: 114, b: 128 }, // gray
+    total: { r: 45, g: 55, b: 72 },         // slate-ish
+    delivered: { r: 16, g: 185, b: 129 },   // green
+    progress: { r: 59, g: 130, b: 246 },    // blue
+    pending: { r: 245, g: 158, b: 11 },     // amber
+    overdue: { r: 239, g: 68, b: 68 },      // red
+    cancel: { r: 107, g: 114, b: 128 },     // gray
   };
 
-  let y = dateRangeText ? 50 : 46;
-  const w = 60,
-    h = 24,
-    gap = 6;
+  let y = startY + 4;
+  const w = 60, h = 24, gap = 6;
   let x = margin;
 
   drawCard(doc, { x, y, w, h, bg: COLORS.total, title: "Total Deliveries", value: s.total });
   x += w + gap;
   drawCard(doc, {
-    x,
-    y,
-    w,
-    h,
+    x, y, w, h,
     bg: COLORS.delivered,
     title: "Delivered",
     value: s.delivered,
@@ -247,6 +368,7 @@ export function generateDeliveryReport({ rows, dateRangeText }) {
   });
   x += w + gap;
   drawCard(doc, { x, y, w, h, bg: COLORS.progress, title: "In Progress", value: s.inProgress });
+
   x = margin;
   y += h + gap;
   drawCard(doc, { x, y, w, h, bg: COLORS.pending, title: "Pending Dispatch", value: s.pending });
@@ -259,18 +381,19 @@ export function generateDeliveryReport({ rows, dateRangeText }) {
   let sectionTop = y + h + 12;
   doc.setFontSize(13);
   doc.setTextColor(0, 0, 0);
+  doc.setFont(undefined, "bold");
   doc.text("Daily Trend (Delivered vs Cancelled)", margin, sectionTop);
+  doc.setFont(undefined, "normal");
 
   const daily = buildDailyTrend(rows);
-  // Reserve area for chart
-  // (x=margin, y=sectionTop+6, width=182mm, height=60mm)
   drawTrendChart(doc, daily, margin, sectionTop + 8, 182, 60);
 
   // ---------- Cancel Reasons Breakdown ----------
   sectionTop += 8 + 60 + 14; // after chart + gap
   doc.setFontSize(13);
-  doc.setTextColor(0, 0, 0);
+  doc.setFont(undefined, "bold");
   doc.text("Cancelled Deliveries — Reason Breakdown", margin, sectionTop);
+  doc.setFont(undefined, "normal");
 
   const reasons = buildCancelReasons(rows);
   const reasonRows = reasons.length
@@ -287,11 +410,13 @@ export function generateDeliveryReport({ rows, dateRangeText }) {
       0: { cellWidth: 140 },
       1: { halign: "right" },
     },
+    // Avoid accidental trailing blank page by keeping a small bottom margin
+    margin: { left: margin, right: margin, bottom: 16 },
   });
 
   // ---------- Footer + Page numbers ----------
   addFooterAndPageNumbers(doc);
 
   // Save
-  doc.save("Delivery_Report.pdf");
+  doc.save((reportTitle || "Delivery_Orders_Report") + ".pdf");
 }

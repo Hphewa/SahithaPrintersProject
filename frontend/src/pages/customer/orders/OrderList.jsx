@@ -1,6 +1,6 @@
 // frontend/src/pages/customer/orders/OrderList.jsx
 import { useEffect, useRef, useState, useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   listOrders,
   getCurrentCustomerId,
@@ -90,6 +90,8 @@ function DeliveryPill({ status }) {
 }
 
 export default function OrderList() {
+  const navigate = useNavigate();
+
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [noCustomer, setNoCustomer] = useState(false);
@@ -331,10 +333,10 @@ export default function OrderList() {
           </button>
         </div>
 
-        {/* controls card (balanced layout, wider search, consistent padding) */}
+        {/* controls card */}
         <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-4 mb-4">
           <div className="grid gap-3 lg:grid-cols-2 lg:items-start">
-            {/* Search — wider to reduce empty right space */}
+            {/* Search */}
             <div className="w-full max-w-lg">
               <label className="block text-[15px] font-medium text-gray-700 mb-1">
                 Search <span className="text-gray-400">(Order #, Quotation #, or Product)</span>
@@ -347,7 +349,6 @@ export default function OrderList() {
                   placeholder="e.g. O25-0060, Q25-0083 or 'Business Card'"
                   className="w-full rounded-md border-gray-300 bg-[color:var(--cloud)] focus:bg-white focus:border-[color:var(--navy)] focus:ring-[color:var(--navy)] pl-9 pr-3 py-2.5 text-base"
                 />
-                {/* fixed-size icon INSIDE input */}
                 <svg
                   className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500 pointer-events-none"
                   viewBox="0 0 24 24"
@@ -360,7 +361,7 @@ export default function OrderList() {
               </div>
             </div>
 
-            {/* Quick filters – all status chips one line + delivery line */}
+            {/* Quick filters */}
             <div className="min-w-0">
               <label className="block text-[15px] font-medium text-gray-700 mb-1">
                 Quick filters
@@ -439,6 +440,7 @@ export default function OrderList() {
                     <Th>Order Status</Th>
                     <Th>Delivery</Th>
                     <Th>Created</Th>
+                    <Th className="text-right">Edit</Th>
                     <Th>Cancel</Th>
                     <Th>Actions</Th>
                   </tr>
@@ -476,15 +478,41 @@ export default function OrderList() {
                           )}
                         </Td>
                         <Td>{o.createdAt ? new Date(o.createdAt).toLocaleDateString() : "—"}</Td>
+
+                        {/* EDIT (only while submitted) */}
+                        <Td className="text-right">
+                          <button
+                            onClick={() => navigate(`/customer/orders/${o._id}/edit`)}
+                            disabled={!isSubmitted}
+                            className="px-3 py-1 rounded-md text-sm font-medium"
+                            style={{
+                              background: isSubmitted ? "#F59E0B" : "#F3F5F8",
+                              color: isSubmitted ? "#FFFFFF" : "#94A3B8",
+                              cursor: isSubmitted ? "pointer" : "not-allowed",
+                              border: "none",
+                            }}
+                            title={
+                              isSubmitted
+                                ? "Edit this order"
+                                : "You can edit only while the order is SUBMITTED"
+                            }
+                          >
+                            Edit
+                          </button>
+                        </Td>
+
+                        {/* CANCEL (same disabled look #F3F5F8) */}
                         <Td>
                           <button
                             onClick={() => handleCancel(o)}
                             disabled={!isSubmitted}
-                            className={`px-3 py-1 rounded-md text-sm ${
-                              isSubmitted
-                                ? "bg-red-600 text-white hover:bg-red-700"
-                                : "bg-red-400 text-white cursor-not-allowed"
-                            }`}
+                            className="px-3 py-1 rounded-md text-sm font-medium"
+                            style={{
+                              background: isSubmitted ? "#EF4444" : "#F3F5F8",
+                              color: isSubmitted ? "#FFFFFF" : "#94A3B8",
+                              cursor: isSubmitted ? "pointer" : "not-allowed",
+                              border: "none",
+                            }}
                             title={
                               isSubmitted
                                 ? "Cancel this order"
@@ -494,6 +522,7 @@ export default function OrderList() {
                             Cancel
                           </button>
                         </Td>
+
                         <Td>
                           <div className="flex items-center gap-2">
                             <Link
@@ -563,13 +592,13 @@ export default function OrderList() {
 /* ---------- skeleton & empty ---------- */
 function SkeletonTable() {
   const rows = Array.from({ length: 6 });
-  const cols = 9;
+  const cols = 10; // updated: new Edit column
   return (
     <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
       <div className="animate-pulse">
         <div className="h-10" style={{ backgroundColor: CLOUD }} />
         {rows.map((_, i) => (
-          <div key={i} className="grid grid-cols-9 gap-3 px-3 py-3 border-t">
+          <div key={i} className="grid grid-cols-10 gap-3 px-3 py-3 border-t">
             {Array.from({ length: cols }).map((__, j) => (
               <div key={j} className="h-4 rounded bg-gray-200" />
             ))}
@@ -589,7 +618,7 @@ function EmptyState() {
       >
         <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor">
           <path d="M4 7h16M4 12h10M4 17h7" strokeWidth="1.5" />
-        </svg>
+        </svg> 
       </div>
       <h3 className="text-lg font-semibold" style={{ color: NAVY }}>
         No orders yet

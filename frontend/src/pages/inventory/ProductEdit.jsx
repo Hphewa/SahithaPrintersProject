@@ -327,10 +327,6 @@ export default function ProductEdit() {
                   </div>
                 </div>
 
-                <div>
-                  <Label>Start By Quantity</Label>
-                  <Input type="number" name="startByQuantity" value={form.startByQuantity} onChange={onChange} min={0} placeholder="Optional" />
-                </div>
 
                 <div className="md:col-span-2">
                   <Label>Description</Label>

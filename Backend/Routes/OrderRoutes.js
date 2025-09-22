@@ -29,4 +29,6 @@ router.put("/:id/verify-payment", auth, requireRole(["owner", "order_manager"]),
 
 router.delete("/:id", auth, ctrl.remove);
 
+router.put("/:id",auth,requireRole(["customer"]),uploadReceipts.single("advanceReceipt"),ctrl.updateCustomerDraft);
+
 module.exports = router;

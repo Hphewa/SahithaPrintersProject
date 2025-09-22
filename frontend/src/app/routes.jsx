@@ -17,6 +17,7 @@ import SupplierDashboard from "../pages/dashboards/SupplierDashboard";
 import WorkerDashboard from "../pages/dashboards/WorkerDashboard";
 import DeliveryDashboard from "../pages/dashboards/DeliveryDashboard";
 import SupplierSupplyOrdersList from "../pages/supplier/SupplierSupplyOrdersList";
+import SupplierSupplyOrderDetail from "../pages/supplier/SupplierSupplyOrderDetail";
 
 // single profile component for all roles
 import AccountProfile from "../pages/AccountProfile";
@@ -72,6 +73,7 @@ import OrderList from "../pages/customer/orders/OrderList";
 import OrderDetail from "../pages/customer/orders/OrderDetail";
 import OMOrderList from "../pages/orderManager/orders/OMOrderList";
 import OMOrderDetail from "../pages/orderManager/orders/OMOrderDetail";
+import OrderEdit from "../pages/customer/orders/OrderEdit";
 
 /** Public product page */
 import ProductPublic from "../pages/ProductPublic";
@@ -85,7 +87,6 @@ import About from "../pages/About";
 import HelpCenter from "../pages/support/HelpCenter";
 import OwnerDeliveryCalendar from "../pages/owner/OwnerDeliveryCalendar";
 import MyDeliveryCalendar from "../pages/worker/MyDeliveryCalendar";
-
 
 
 import StockCharts from "../pages/inventory/StockCharts";
@@ -135,11 +136,12 @@ export default function AppRoutes() {
       </Route> */}
 
       <Route element={<ProtectedRoute />}>
-        <Route element={<RoleRoute allow={["supplier"]} />}>
-          <Route path="/supplier" element={<SupplierDashboard />} />
-          <Route path="/supplier/supply-orders" element={<SupplierSupplyOrdersList />} />
-        </Route>
-      </Route>
+  <Route element={<RoleRoute allow={["supplier"]} />}>
+    <Route path="/supplier" element={<SupplierDashboard />} />
+    <Route path="/supplier/supply-orders" element={<SupplierSupplyOrdersList />} />
+    <Route path="/supplier/supply-orders/:id" element={<SupplierSupplyOrderDetail />} /> {/* NEW */}
+  </Route>
+</Route>
 
       {/* Workers & Designers */}
       <Route element={<ProtectedRoute />}>
@@ -226,6 +228,8 @@ export default function AppRoutes() {
           <Route path="/customer/orders" element={<OrderList />} />
           <Route path="/customer/orders/new" element={<OrderCreate />} />
           <Route path="/customer/orders/:id" element={<OrderDetail />} />
+          <Route path="/customer/orders/:id/edit" element={<OrderEdit />} />
+
         </Route>
 
         <Route element={<RoleRoute allow={["order_manager"]} />}>

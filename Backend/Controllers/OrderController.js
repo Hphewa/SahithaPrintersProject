@@ -429,6 +429,60 @@ async function markReady(req, res) {
   }
 }
 
+/* ---------- PUT /api/orders/:id (customer edits while SUBMITTED) ---------- */
+// multipart field name: 'advanceReceipt' (optional replace)
+async function updateCustomerDraft(req, res) {
+  try {
+    const { id } = req.params;
+    const { deliveryMode, deliveryAddress } = req.body;
+
+    const o = await Order.findById(id);
+    if (!o) return res.status(404).json({ message: "Order not found" });
+
+    // Ownership + role check (only the owner customer may edit)
+    if (!isCustomer(req)) return res.status(403).json({ message: "Forbidden" });
+    const tokCid = await customerIdFromToken(req);
+    if (!tokCid || String(o.customerId) !== String(tokCid)) {
+      return res.status(403).json({ message: "Forbidden" });
+    }
+
+    // Only while SUBMITTED
+    assert(o.status === "submitted", "Order can be edited only while SUBMITTED");
+
+    // Validate delivery fields
+    assert(["pickup", "delivery"].includes(deliveryMode), "Invalid deliveryMode");
+    if (deliveryMode === "delivery") {
+      assert((deliveryAddress || "").trim().length > 0, "deliveryAddress is required");
+      o.deliveryAddress = deliveryAddress.trim();
+    } else {
+      o.deliveryAddress = undefined; // clear if switching to pickup
+    }
+    o.deliveryMode = deliveryMode;
+
+    // Optional: replace advance receipt (re-verification required)
+    if (req.file) {
+      o.payments = o.payments || {};
+      o.payments.advance = o.payments.advance || {};
+      o.payments.advance.receiptUrl = `/uploads/receipts/${req.file.filename}`;
+      // keep the same amount if already present; your app shows 30% fixed
+      if (o.payments.advance.amount == null) {
+        o.payments.advance.amount = Math.round((o.totalPrice || 0) * 0.3);
+      }
+      o.payments.advance.verified = false;
+      o.payments.advance.verifiedAt = undefined;
+      o.payments.advance.verifiedBy = undefined;
+    }
+
+    await o.save();
+    res.json({ message: "Order updated", data: o });
+  } catch (e) {
+    console.error(e);
+    res.status(e.status || 500).json({ message: e.message || "Server error" });
+  }
+}
+
+
+
 module.exports = {
   create,
   getAll,
@@ -440,4 +494,5 @@ module.exports = {
   getBankAccounts,
   listConfirmables,
   markReady,
+  updateCustomerDraft,    // ⬅️ new
 };

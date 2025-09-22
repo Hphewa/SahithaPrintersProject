@@ -4,14 +4,19 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { FAQS } from "../../data/faqs";
 
-// ✅ Only the icon we use
-import { MessageCircle } from "lucide-react";
+// ✅ Official WhatsApp icon
+import { FaWhatsapp } from "react-icons/fa";
+
+// ✅ Footer
+import Footer from "../../components/Footer";
 
 const NAVY = "#0B2A6B";
 const PILL_BORDER = NAVY;
 const ANSWER_BG = "rgba(11, 42, 107, 0.06)";
 
-// ⚠️ Update this if needed — I used 0781127322 based on your digits.
+// ✅ Hero image path from /public
+const HERO_IMG = `${process.env.PUBLIC_URL}/printing-hero.jpg`;
+
 // WhatsApp requires E.164 (+94 without leading 0)
 const WHATSAPP_E164 = "+94781127322";
 const WA_LINK = `https://wa.me/${WHATSAPP_E164.replace(
@@ -52,13 +57,14 @@ export default function HelpCenter() {
       <section
         className="relative"
         style={{
-          backgroundImage:
-            "url('https://images.unsplash.com/photo-1520881363902-a0ff4e722963?q=80&w=1600&auto=format&fit=crop')",
+          backgroundImage: `url(${HERO_IMG})`,
           backgroundSize: "cover",
-          backgroundPosition: "center",
+          backgroundPosition: "center center",
+          backgroundRepeat: "no-repeat",
         }}
       >
-        <div className="bg-white/70">
+        {/* Overlay */}
+        <div className="bg-white/40">
           <div className="max-w-6xl mx-auto px-4 py-14 text-center">
             <h1
               className="text-3xl md:text-5xl font-semibold"
@@ -181,7 +187,7 @@ export default function HelpCenter() {
               className="rounded-2xl bg-white border p-6 text-center w-full max-w-md"
               style={{ borderColor: NAVY }}
             >
-              <MessageCircle
+              <FaWhatsapp
                 size={40}
                 className="mx-auto mb-3"
                 style={{ color: "#25D366" }}
@@ -214,6 +220,11 @@ export default function HelpCenter() {
             </div>
           </div>
         </div>
+      </section>
+
+      {/* Footer */}
+      <section className="bg-base-100 border-t">
+        <Footer />
       </section>
     </div>
   );

@@ -2,6 +2,21 @@
 const puppeteer = require("puppeteer");
 const SupplyOrder = require("../Model/SupplyOrder");
 
+// ADD: for embedding logo in the PDF header
+const path = require("path");
+const fs = require("fs");
+const LOGO_PATH = path.resolve(__dirname, "../../frontend/public/sahithlogo.jpg"); // <-- your file
+function getLogoDataURI() {
+  try {
+    const buf = fs.readFileSync(LOGO_PATH);
+    const base64 = buf.toString("base64");
+    // change "jpeg" to "png" if your file is .png
+    return `data:image/jpeg;base64,${base64}`;
+  } catch {
+    return null; // no logo, continue gracefully
+  }
+}
+
 /* ---------------- helpers ---------------- */
 function monthRange(year, month) {
   const y = Number(year), m = Number(month);
@@ -134,7 +149,7 @@ async function aggregateMonthly({ start, end }) {
 }
 
 /* -------------- HTML builder (kept INSIDE this controller) -------------- */
-function buildHtml({ year, month, start, end, generatedAt, data }) {
+function buildHtml({ year, month, start, end, generatedAt, data, logoDataUri }) {
   const rs = (n) => asCurrencyLKR(n);
 
   const supplierRows = data.bySupplier.map((s,i)=>`
@@ -221,12 +236,15 @@ function buildHtml({ year, month, start, end, generatedAt, data }) {
 </head>
 <body>
 
-<header>
-  <h1>Sahitha Printers — Monthly Supply Order Summary</h1>
-  <div class="muted">
-    Period: ${year}-${String(month).padStart(2,"0")} ·
-    Data window: ${fmtDate(start)} → ${fmtDate(end)} ·
-    Generated: ${new Date(generatedAt).toLocaleString()}
+<header style="display:flex;align-items:center;gap:12px;margin-bottom:6px;">
+  ${logoDataUri ? `<img src="${logoDataUri}" style="height:42px;width:auto;object-fit:contain;" />` : ""}
+  <div>
+    <h1>Sahitha Printers — Monthly Supply Order Summary</h1>
+    <div class="muted">
+      Period: ${year}-${String(month).padStart(2,"0")} ·
+      Data window: ${fmtDate(start)} → ${fmtDate(end)} ·
+      Generated: ${new Date(generatedAt).toLocaleString()}
+    </div>
   </div>
 </header>
 
@@ -308,7 +326,7 @@ exports.monthly = async (req, res) => {
       return res.json({ period:{year,month,start,end,generatedAt:new Date()}, ...data });
     }
 
-    const html = buildHtml({ year, month, start, end, generatedAt: new Date(), data });
+    const html = buildHtml({ year, month, start, end, generatedAt: new Date(), data, logoDataUri: getLogoDataURI() });
 
     const browser = await puppeteer.launch({ headless: "new", args: ["--no-sandbox","--disable-setuid-sandbox"] });
     const page = await browser.newPage();

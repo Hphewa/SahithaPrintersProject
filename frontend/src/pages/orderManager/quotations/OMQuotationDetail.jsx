@@ -15,6 +15,7 @@ const CLOUD = "#F3F5F8";
 /* ---- helpers (unchanged logic) ---- */
 const rs = (n) => `Rs. ${Number(n || 0).toLocaleString()}`;
 const isImageUrl = (u) => /\.(png|jpe?g)$/i.test(u || "");
+const sid = (v) => (v == null ? "" : String(v)); // ← normalize any id to string
 
 export default function OMQuotationDetail() {
   const { id } = useParams();
@@ -33,6 +34,12 @@ export default function OMQuotationDetail() {
   const [mColorMode, setMColorMode] = useState("");
   const [mSides, setMSides] = useState("");
 
+  // lock-by-customer flags (customer already provided -> manager read-only)
+  const [lockPaperFromCustomer, setLockPaperFromCustomer] = useState(false);
+  const [lockSizeFromCustomer, setLockSizeFromCustomer] = useState(false);
+  const [lockColorFromCustomer, setLockColorFromCustomer] = useState(false);
+  const [lockSidesFromCustomer, setLockSidesFromCustomer] = useState(false);
+
   // pricing inputs
   const [paperSheets, setPaperSheets] = useState(0);
   const [extraCost, setExtraCost] = useState(0);
@@ -41,8 +48,10 @@ export default function OMQuotationDetail() {
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState({});
 
-  // freeze UI after accepting
-  const [frozen, setFrozen] = useState(false);
+  // status locks (ACCEPTED or REJECTED are both final & read-only)
+  const [lockedByAccepted, setLockedByAccepted] = useState(false);
+  const [lockedByRejection, setLockedByRejection] = useState(false);
+  const lockedByStatus = lockedByAccepted || lockedByRejection;
 
   useEffect(() => {
     (async () => {
@@ -58,16 +67,25 @@ export default function OMQuotationDetail() {
         setPapers(papers);
         setSizes(sizes);
 
-        setMPaperTypeId(data.paperTypeId?._id || data.paperTypeId || "");
-        setMSizeId(data.sizeId?._id || data.sizeId || "");
-        setMColorMode(data.colorMode || "");
-        setMSides(data.sides || "");
+        // initial selections — force everything to string ids
+        setMPaperTypeId(sid(data.paperTypeId?._id || data.paperTypeId));
+        setMSizeId(sid(data.sizeId?._id || data.sizeId));
+        setMColorMode(sid(data.colorMode));
+        setMSides(sid(data.sides));
         setNote(data?.managerNote || "");
 
         setPaperSheets(Number(data?.paperSheets ?? 0));
         setExtraCost(Number(data?.extraCost ?? 0));
 
-        setFrozen((data?.status || "pending") === "accepted");
+        // lock fields the customer already provided
+        setLockPaperFromCustomer(!!data?.paperTypeId);
+        setLockSizeFromCustomer(!!data?.sizeId);
+        setLockColorFromCustomer(!!data?.colorMode);
+        setLockSidesFromCustomer(!!data?.sides);
+
+        const st = (data?.status || "pending").toLowerCase();
+        setLockedByAccepted(st === "accepted");
+        setLockedByRejection(st === "rejected");
       } catch (e) {
         console.error(e);
         alert("Failed to load quotation");
@@ -78,7 +96,7 @@ export default function OMQuotationDetail() {
   }, [id]);
 
   const selectedPaper = useMemo(
-    () => papers.find((p) => p._id === mPaperTypeId),
+    () => papers.find((p) => sid(p._id) === sid(mPaperTypeId)),
     [papers, mPaperTypeId]
   );
 
@@ -123,13 +141,27 @@ export default function OMQuotationDetail() {
     return { artwork, machine, plate, productAdd, paper: paperCost, total, hints };
   }, [q, mColorMode, selectedPaper, paperSheets, extraCost]);
 
+  // ✅ Treat customer-locked fields as satisfied; coerce ids to strings
   const missing = useMemo(() => {
-    const needPaper = papers.length > 0 && !mPaperTypeId;
-    const needSize = sizes.length > 0 && !mSizeId;
-    const needColor = !mColorMode;
-    const needSides = !mSides;
+    const needPaper =
+      papers.length > 0 && !(lockPaperFromCustomer || sid(mPaperTypeId));
+    const needSize =
+      sizes.length > 0 && !(lockSizeFromCustomer || sid(mSizeId));
+    const needColor = !(lockColorFromCustomer || sid(mColorMode));
+    const needSides = !(lockSidesFromCustomer || sid(mSides));
     return { needPaper, needSize, needColor, needSides };
-  }, [papers, sizes, mPaperTypeId, mSizeId, mColorMode, mSides]);
+  }, [
+    papers,
+    sizes,
+    mPaperTypeId,
+    mSizeId,
+    mColorMode,
+    mSides,
+    lockPaperFromCustomer,
+    lockSizeFromCustomer,
+    lockColorFromCustomer,
+    lockSidesFromCustomer,
+  ]);
 
   function validate({ requireSheets = false } = {}) {
     const next = {};
@@ -151,6 +183,19 @@ export default function OMQuotationDetail() {
   async function onSave(nextStatus) {
     if (!q) return;
 
+    const currentStatus = String(q?.status || "pending").toLowerCase();
+    const isPending = currentStatus === "pending";
+
+    // Only pending can be modified or re-statused.
+    if (!isPending) {
+      alert(
+        currentStatus === "accepted"
+          ? "This quotation has been ACCEPTED and cannot be modified or re-opened."
+          : "This quotation has been REJECTED and cannot be modified or re-opened."
+      );
+      return;
+    }
+
     const action =
       nextStatus === "accepted"
         ? "accepted"
@@ -158,26 +203,37 @@ export default function OMQuotationDetail() {
         ? "rejected"
         : "save";
 
-    const confirmMsg =
-      action === "accepted"
-        ? "Mark this quotation as ACCEPTED and publish the final price?"
-        : action === "rejected"
-        ? "Mark this quotation as REJECTED?"
-        : "Save changes (status will remain pending)?";
-
+    // Accept requires all required fields + sheets; Manager Note OPTIONAL
     if (action === "accepted" && !validate({ requireSheets: true })) {
       alert("Please complete all required options and enter paper sheets (> 0).");
       return;
     }
+
+    // Reject requires Manager Note + confirmation
+    if (action === "rejected") {
+      const trimmed = (note || "").trim();
+      if (!trimmed) {
+        alert("Please enter a Manager Note before rejecting.");
+        return;
+      }
+    }
+
+    const confirmMsg =
+      action === "accepted"
+        ? "Mark this quotation as ACCEPTED and publish the final price? This action is final and you cannot modify or change status afterwards."
+        : action === "rejected"
+        ? "Are you sure you want to REJECT this? You can't modify it again if you select the rejected button."
+        : "Save changes (status will remain pending)?";
+
     if (!window.confirm(confirmMsg)) return;
 
     try {
       setSaving(true);
       const payload = {
-        paperTypeId: mPaperTypeId || "",
-        sizeId: mSizeId || "",
-        colorMode: mColorMode || "",
-        sides: mSides || "",
+        paperTypeId: sid(mPaperTypeId),
+        sizeId: sid(mSizeId),
+        colorMode: sid(mColorMode),
+        sides: sid(mSides),
         managerNote: note,
         paperSheets: Number(paperSheets || 0),
         extraCost: Number(extraCost || 0),
@@ -187,17 +243,25 @@ export default function OMQuotationDetail() {
 
       await updateQuotationByManager(q._id, payload);
 
+      const newStatus = nextStatus || q?.status || "pending";
       setQ((old) => ({
         ...old,
-        status: nextStatus || old?.status || "pending",
+        status: newStatus,
         finalPrice: action === "accepted" ? Math.round(calc.total) : old?.finalPrice,
       }));
 
       if (action === "accepted") {
-        setFrozen(true);
-      } else {
+        setLockedByAccepted(true);
         nav("/order-manager/quotations");
+        return;
       }
+      if (action === "rejected") {
+        setLockedByRejection(true);
+        nav("/order-manager/quotations");
+        return;
+      }
+
+      nav("/order-manager/quotations");
     } catch (e) {
       alert(e?.response?.data?.message || "Failed to save quotation");
     } finally {
@@ -221,10 +285,13 @@ export default function OMQuotationDetail() {
   })();
 
   const hasMissing = Object.values(missing).some(Boolean);
+  const statusLower = String(q?.status || "pending").toLowerCase();
+  const isPending = statusLower === "pending";
+  const isAccepted = statusLower === "accepted";
+  const isRejected = statusLower === "rejected";
 
-  // single place to decide accepted-button disabled state
   const isAcceptDisabled =
-    saving || Object.values(missing).some(Boolean) || Number(paperSheets) <= 0;
+    !isPending || saving || Object.values(missing).some(Boolean) || Number(paperSheets) <= 0;
 
   return (
     <div
@@ -248,20 +315,22 @@ export default function OMQuotationDetail() {
           </Link>
         </div>
 
-        {/* Quick chips */}
-        <div className="flex flex-wrap gap-2">
-          <Chip label="Qty" value={q.quantity} />
-          <Chip
-            label="Requested"
-            value={q.needDate ? new Date(q.needDate).toLocaleDateString() : "—"}
-          />
-          {q.finalPrice != null && (
-            <Chip label="Prev. final" value={rs(q.finalPrice)} tone="indigo" />
-          )}
-        </div>
+        {/* Final-state banners */}
+        {isAccepted && (
+          <div className="rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800 p-4">
+            <div className="font-medium">This quotation is accepted.</div>
+            <div className="text-sm">It cannot be modified or re-opened.</div>
+          </div>
+        )}
+        {isRejected && (
+          <div className="rounded-xl border border-rose-300 bg-rose-50 text-rose-800 p-4">
+            <div className="font-medium">This quotation is rejected.</div>
+            <div className="text-sm">It cannot be modified or re-opened.</div>
+          </div>
+        )}
 
-        {/* Missing checklist */}
-        {!frozen && hasMissing && (
+        {/* Missing checklist (only show while pending) */}
+        {isPending && hasMissing && (
           <div className="rounded-xl border border-amber-300 bg-amber-50 text-amber-800 p-4">
             <div className="font-medium mb-1">Complete before accepting/pricing:</div>
             <div className="flex flex-wrap gap-2">
@@ -334,7 +403,7 @@ export default function OMQuotationDetail() {
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="Any details about cost breakdown, deadlines, etc."
-                disabled={frozen}
+                disabled={!isPending}
               />
             </div>
 
@@ -350,7 +419,7 @@ export default function OMQuotationDetail() {
             <Labeled
               label={
                 <LabelWithError
-                  text="Paper type"
+                  text={`Paper type${lockPaperFromCustomer ? " (customer selected)" : ""}`}
                   error={errors.paperTypeId}
                   optional={papers.length === 0}
                 />
@@ -360,15 +429,15 @@ export default function OMQuotationDetail() {
                   className={`w-full border rounded-md p-2 ${
                     errors.paperTypeId ? "border-red-400" : ""
                   }`}
-                  value={mPaperTypeId}
-                  onChange={(e) => setMPaperTypeId(e.target.value)}
-                  disabled={frozen || !papers.length}
+                  value={sid(mPaperTypeId)}
+                  onChange={(e) => setMPaperTypeId(sid(e.target.value))}
+                  disabled={!isPending || lockPaperFromCustomer || !papers.length}
                 >
                   <option value="">
                     {papers.length ? "(select…)" : "— no paper options —"}
                   </option>
                   {papers.map((p) => (
-                    <option key={p._id} value={p._id}>
+                    <option key={sid(p._id)} value={sid(p._id)}>
                       {p.paperType} {p.paperPrice ? `(Rs. ${p.paperPrice})` : ""}
                     </option>
                   ))}
@@ -379,7 +448,7 @@ export default function OMQuotationDetail() {
             <Labeled
               label={
                 <LabelWithError
-                  text="Size"
+                  text={`Size${lockSizeFromCustomer ? " (customer selected)" : ""}`}
                   error={errors.sizeId}
                   optional={sizes.length === 0}
                 />
@@ -389,15 +458,15 @@ export default function OMQuotationDetail() {
                   className={`w-full border rounded-md p-2 ${
                     errors.sizeId ? "border-red-400" : ""
                   }`}
-                  value={mSizeId}
-                  onChange={(e) => setMSizeId(e.target.value)}
-                  disabled={frozen || !sizes.length}
+                  value={sid(mSizeId)}
+                  onChange={(e) => setMSizeId(sid(e.target.value))}
+                  disabled={!isPending || lockSizeFromCustomer || !sizes.length}
                 >
                   <option value="">
                     {sizes.length ? "(select…)" : "— no size options —"}
                   </option>
                   {sizes.map((s) => (
-                    <option key={s._id} value={s._id}>
+                    <option key={sid(s._id)} value={sid(s._id)}>
                       {s.size}
                     </option>
                   ))}
@@ -406,15 +475,20 @@ export default function OMQuotationDetail() {
             />
 
             <Labeled
-              label={<LabelWithError text="Color mode" error={errors.colorMode} />}
+              label={
+                <LabelWithError
+                  text={`Color mode${lockColorFromCustomer ? " (customer selected)" : ""}`}
+                  error={errors.colorMode}
+                />
+              }
               value={
                 <select
                   className={`w-full border rounded-md p-2 ${
                     errors.colorMode ? "border-red-400" : ""
                   }`}
-                  value={mColorMode}
-                  onChange={(e) => setMColorMode(e.target.value)}
-                  disabled={frozen}
+                  value={sid(mColorMode)}
+                  onChange={(e) => setMColorMode(sid(e.target.value))}
+                  disabled={!isPending || lockColorFromCustomer}
                 >
                   <option value="">(select…)</option>
                   <option>OneColor</option>
@@ -425,15 +499,20 @@ export default function OMQuotationDetail() {
             />
 
             <Labeled
-              label={<LabelWithError text="Sides" error={errors.sides} />}
+              label={
+                <LabelWithError
+                  text={`Sides${lockSidesFromCustomer ? " (customer selected)" : ""}`}
+                  error={errors.sides}
+                />
+              }
               value={
                 <select
                   className={`w-full border rounded-md p-2 ${
                     errors.sides ? "border-red-400" : ""
                   }`}
-                  value={mSides}
-                  onChange={(e) => setMSides(e.target.value)}
-                  disabled={frozen}
+                  value={sid(mSides)}
+                  onChange={(e) => setMSides(sid(e.target.value))}
+                  disabled={!isPending || lockSidesFromCustomer}
                 >
                   <option value="">(select…)</option>
                   <option>single</option>
@@ -466,7 +545,7 @@ export default function OMQuotationDetail() {
                         value={paperSheets}
                         onChange={(e) => setPaperSheets(Number(e.target.value))}
                         placeholder="Enter sheet count"
-                        disabled={frozen}
+                        disabled={!isPending}
                       />
                       {errors.paperSheets && (
                         <div className="text-xs text-red-600 mt-1">
@@ -487,7 +566,7 @@ export default function OMQuotationDetail() {
                       value={extraCost}
                       onChange={(e) => setExtraCost(Number(e.target.value))}
                       placeholder="0"
-                      disabled={frozen}
+                      disabled={!isPending}
                     />
                   }
                 />
@@ -539,58 +618,51 @@ export default function OMQuotationDetail() {
             </div>
 
             <div className="flex flex-wrap gap-2">
-              {frozen ? (
-                <button
-                  className="px-4 py-2 rounded-md bg-amber-600 text-white hover:bg-amber-700 disabled:opacity-50"
-                  onClick={() => setFrozen(false)}
-                  title="Unlock fields to change options/inputs"
-                >
-                  Need to modify
-                </button>
-              ) : (
-                <>
-                  {/* Save — navy */}
-                  <button
-                    className="px-4 py-2 rounded-md text-white hover:opacity-90 disabled:opacity-50"
-                    style={{ backgroundColor: NAVY }}
-                    disabled={saving}
-                    onClick={() => onSave()} // keep "pending"
-                  >
-                    {saving ? "Saving…" : "Save (status: pending)"}
-                  </button>
+              {/* Buttons are enabled only in PENDING */}
+              <button
+                className="px-4 py-2 rounded-md text-white hover:opacity-90 disabled:opacity-50"
+                style={{ backgroundColor: NAVY }}
+                disabled={!isPending || saving}
+                onClick={() => onSave()} // keep "pending"
+                title={!isPending ? "This quotation is final and cannot be modified." : ""}
+              >
+                {saving ? "Saving…" : "Save (status: pending)"}
+              </button>
 
-                  {/* Mark Accepted — CLOUD when disabled, emerald when enabled */}
-                  <button
-                    className={`px-4 py-2 rounded-md ${
-                      isAcceptDisabled
-                        ? "text-gray-600 border border-gray-200 cursor-not-allowed"
-                        : "text-white hover:bg-emerald-700"
-                    }`}
-                    style={{
-                      backgroundColor: isAcceptDisabled ? CLOUD : "#059669", // emerald-600
-                    }}
-                    disabled={isAcceptDisabled}
-                    title={
-                      Object.values(missing).some(Boolean)
-                        ? "Complete required options first"
-                        : Number(paperSheets) <= 0
-                        ? "Enter paper sheets (> 0) to accept"
-                        : ""
-                    }
-                    onClick={() => onSave("accepted")}
-                  >
-                    Mark Accepted
-                  </button>
+              <button
+                className={`px-4 py-2 rounded-md ${
+                  isAcceptDisabled
+                    ? "text-gray-600 border border-gray-200 cursor-not-allowed"
+                    : "text-white hover:bg-emerald-700"
+                }`}
+                style={{ backgroundColor: isAcceptDisabled ? CLOUD : "#059669" }}
+                disabled={isAcceptDisabled}
+                title={
+                  !isPending
+                    ? "This quotation is final and cannot be accepted."
+                    : Object.values(missing).some(Boolean)
+                    ? "Complete required options first"
+                    : Number(paperSheets) <= 0
+                    ? "Enter paper sheets (> 0) to accept"
+                    : ""
+                }
+                onClick={() => onSave("accepted")}
+              >
+                Mark Accepted
+              </button>
 
-                  <button
-                    className="px-4 py-2 rounded-md bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
-                    disabled={saving}
-                    onClick={() => onSave("rejected")}
-                  >
-                    Mark Rejected
-                  </button>
-                </>
-              )}
+              <button
+                className="px-4 py-2 rounded-md bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
+                disabled={!isPending || saving}
+                onClick={() => onSave("rejected")}
+                title={
+                  !isPending
+                    ? "This quotation is final and cannot be rejected."
+                    : "Requires a Manager Note and is irreversible."
+                }
+              >
+                Mark Rejected
+              </button>
             </div>
           </div>
         </Card>
