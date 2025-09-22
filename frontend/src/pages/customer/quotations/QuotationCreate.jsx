@@ -177,24 +177,28 @@ export default function QuotationCreate() {
         {/* PRODUCT CARD ABOVE THE FORM */}
         <div className="rounded-2xl border border-gray-200 bg-white shadow-sm p-6 mb-6">
           <SectionTitle n={1} title="Choose product" />
-          {/* Preview (large square) */}
+          {/* Preview (bigger square image, shorter description) */}
           {productId && selectedPublic && (
             <div className="mt-4 rounded-xl border border-gray-200 bg-gray-50 p-4">
-              <div className="flex items-start gap-4">
-                <div className="h-32 w-32 md:h-36 md:w-36 bg-white overflow-hidden rounded-xl border shadow-sm">
+              <div className="flex items-start gap-5">
+                {/* BIG square image */}
+                <div className="relative aspect-square w-56 md:w-72 bg-white overflow-hidden rounded-xl border shadow-sm flex items-center justify-center">
                   {selectedPublic.images?.[0]?.url ? (
                     <img
                       src={selectedPublic.images[0].url}
-                      alt=""
-                      className="h-full w-full object-cover"
+                      alt={selectedPublic.productName || ""}
+                      className="max-h-full max-w-full object-contain p-2"
                     />
                   ) : null}
                 </div>
+
+                {/* Text (trimmed description) */}
                 <div className="min-w-0">
                   <div className="font-semibold text-gray-900 truncate">
                     {selectedPublic.productName}
                   </div>
-                  <div className="text-sm text-gray-600 line-clamp-3">
+                  {/* reduce to 2 lines to give image more room */}
+                  <div className="text-sm text-gray-600 line-clamp-2">
                     {selectedPublic.description || "—"}
                   </div>
                   <Link

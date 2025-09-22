@@ -11,12 +11,13 @@ import {
 /* ===== Leaflet (no card, no key) ===== */
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import "leaflet-routing-machine/dist/leaflet-routing-machine.css";
+import "leaflet-routing-machine/dist/leaflet-routing-machine.css"; 
+//leaflet-routing-machine → draws driving routes between points using a routing engine (here OSRM)
 import "leaflet-routing-machine";
 
 /* --- Fix default marker icons in many bundlers --- */
 import iconRetinaUrl from "leaflet/dist/images/marker-icon-2x.png";
-import iconUrl from "leaflet/dist/images/marker-icon.png";
+import iconUrl from "leaflet/dist/images/marker-icon.png"; //marker images
 import shadowUrl from "leaflet/dist/images/marker-shadow.png";
 L.Icon.Default.mergeOptions({ iconRetinaUrl, iconUrl, shadowUrl });
 
@@ -25,6 +26,7 @@ const NAVY = "#0B2A6B";
 const CLOUD = "#F3F5F8";
 const WHITE = "#FFFFFF";
 
+//The fixed shop location
 /* ====== Shop location (exact) ====== */
 const SHOP = {
   name: "Sahitha Printers (Pannipitiya)",
@@ -34,7 +36,10 @@ const SHOP = {
 };
 
 
+// Typing an address → geocoding → drawing a route
+
 /* Simple helper: geocode with Nominatim (free) */
+// from adress text field get the location  
 async function geocodeAddress(query) {
   const url = new URL("https://nominatim.openstreetmap.org/search");
   url.searchParams.set("q", query);
@@ -168,6 +173,9 @@ export default function OrderCreate() {
   }, []);
 
   // Toggle behavior
+  // Delivery selected → show/mount the map.
+
+// Pickup selected → tear everything down.
   useEffect(() => {
     if (deliveryMode === "delivery") {
       mountMapIfNeeded();
@@ -176,6 +184,7 @@ export default function OrderCreate() {
     }
   }, [deliveryMode, mountMapIfNeeded, cleanupMap]);
 
+  // Routing (drawing the line and computing distance/ETA)
   /* ===== Draw route for a typed address ===== */
   const showRoute = useCallback(async () => {
     try {
@@ -248,7 +257,7 @@ export default function OrderCreate() {
       return;
     }
     mountMapIfNeeded();
-
+// “Route from my location” (live location)
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const { latitude: lat, longitude: lng } = pos.coords;
@@ -308,6 +317,7 @@ export default function OrderCreate() {
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
     );
   }, [mountMapIfNeeded]);
+
 
   const onSubmit = async (e) => {
     e.preventDefault();

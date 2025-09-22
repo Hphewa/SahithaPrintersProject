@@ -15,7 +15,7 @@ import {
   Line,
   CartesianGrid,
   Legend,
-} from "recharts";
+} from "recharts";  //popular charting library
 
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -34,11 +34,14 @@ const COLORS = [
 const BG = "#F3F5F8";
 
 /* === Month helpers === */
+//string like "2025-09"
 function ymString(d = new Date()) {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
   return `${y}-${m}`;
 }
+
+//splits that into { year, month }.
 function parseYM(ym) {
   const [y, m] = ym.split("-").map(Number);
   return { year: y, month: m };
