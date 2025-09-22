@@ -32,6 +32,24 @@ const tableStyles = { fontSize: 9 };
 
 const LEGEND = { legend: { display: false } };
 
+/* --- helper to load an image from /public as a data URL --- */
+function loadImageAsDataURL(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0);
+      resolve(canvas.toDataURL("image/png"));
+    };
+    img.onerror = reject;
+    img.src = src;
+  });
+}
+
 // draw a chart off-screen and return PNG
 async function chart(type, data, options = {}, w = 980, h = 300) {
   const c = document.createElement("canvas");
@@ -81,7 +99,8 @@ export async function exportInventoryMonthlyPDF(
   report,
   {
     companyName = "Sahitha Printers",
-    companyLine2 = "No. 175, high level Road, Pannipitiya, Sri Lanka • +94 77 782 5703",
+    // ✅ corrected address:
+    companyLine2 = "No: 175, High Level Road, Pannipitiya, Sri Lanka",
   } = {}
 ) {
   const doc = new jsPDF({ unit: "pt", format: "a4" }); // 595 x 842
@@ -90,13 +109,30 @@ export async function exportInventoryMonthlyPDF(
   const CONTENT_W = pageW - X * 2;
 
   /* ============ Header ============ */
+  // draw logo (left), then shift text start so it never overlaps
+  let textX = X;                          // default if logo not available
+  const LOGO_W = 32;                      // visual size for logo
+  const LOGO_H = 32;
+  const LOGO_Y = 18;                      // vertically centers with title text
+  const GAP = 10;                         // space between logo and text
+
+  try {
+    const logoUrl = `${process.env.PUBLIC_URL || ""}/sahithLogo.jpg`;
+    const logoData = await loadImageAsDataURL(logoUrl);
+    doc.addImage(logoData, "PNG", X, LOGO_Y - (LOGO_H - 20) / 2, LOGO_W, LOGO_H);
+    textX = X + LOGO_W + GAP;             // shift text start to the right of logo
+  } catch (e) {
+    // If the logo can't load, continue without it.
+    console.warn("Logo not added:", e);
+  }
+
   doc.setFontSize(20);
   doc.setTextColor(0);
-  doc.text(companyName, X, 40);
+  doc.text(companyName, textX, 40);
 
   doc.setFontSize(10);
   doc.setTextColor(...SLATE);
-  doc.text(companyLine2, X, 56);
+  doc.text(companyLine2, textX, 56);
 
   doc.setTextColor(0);
   doc.setFontSize(12);
