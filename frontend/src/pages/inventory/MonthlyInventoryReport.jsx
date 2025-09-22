@@ -66,7 +66,7 @@ export default function MonthlyInventoryReport() {
       setDownloading(true);
       await exportInventoryMonthlyPDF(report, {
         companyName: "Sahitha Printers",
-        companyLine2: "No. 123, Main Street, Maharagama, Sri Lanka • +94 11 284 1251",
+        companyLine2: "No. 175, High Level Road, Pannipitiya   +94 11 284 1251",
       });
     } catch (e) {
       alert(e?.message || "Failed to generate monthly PDF");

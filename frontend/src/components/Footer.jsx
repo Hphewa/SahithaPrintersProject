@@ -64,7 +64,7 @@ export default function Footer() {
             <li className="flex items-center gap-2">
               <IconPhone className="h-4 w-4" />
               <span>
-                <strong>Owner (Hemantha):</strong>{" "}
+                <strong>Owner (Mr.B.L.Hemantha):</strong>{" "}
                 <a className="hover:underline" style={{ color: NAVY }} href="tel:+94777825703">
                   077 782 5703
                 </a>
@@ -99,7 +99,7 @@ export default function Footer() {
               </span>
             </li>
             <li>
-              <strong>Address:</strong> Pannipitiya, Sri Lanka
+              <strong>Address:</strong> No.175, High Level Road, Pannipitiya.
             </li>
             <li>
               <strong>Hours:</strong> Mon–Sat, 9:00–18:00

@@ -6,10 +6,18 @@ import {
   getRawMaterial,
   suppliersForMaterial,
   createSupplyOrder,
-  // 👇 NEW
-  snoozeAlert,
-  // resolveAlert, // <- use instead of snoozeAlert if you want instant hide
+  snoozeAlert, // used when arriving from alert link
 } from "../../services/api";
+
+/* ---------- Theme tokens ---------- */
+const THEME = {
+  bgSoft: "#F3F5F8",
+  navy: "#0B1F44",
+  navySoft: "#102a5c",
+  border: "#E9EDF1",
+  ok: { bg: "#ECFDF5", text: "#065F46" },
+  low: { bg: "#FEF2F2", text: "#991B1B" },
+};
 
 const fmtLKR = (n) =>
   typeof n === "number" && isFinite(n)
@@ -20,17 +28,18 @@ export default function SupplyOrderCreate() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
 
-  // from NotificationBell "Place order"
+  // When coming from low-stock alert
   const presetMaterialId = params.get("material") || "";
-  const presetQty = params.get("qty") || "";         // 👈 NEW
-  const alertId = params.get("alert") || "";         // 👈 NEW
+  const presetQty = params.get("qty") || "";
+  const alertId = params.get("alert") || "";
 
   const [materials, setMaterials] = useState([]);
   const [mat, setMat] = useState(null);
-  const [suppliers, setSuppliers] = useState([]);
 
+  const [suppliers, setSuppliers] = useState([]);
   const [supplierId, setSupplierId] = useState("");
-  const [quantity, setQuantity] = useState("");      // will be set from presetQty if present
+
+  const [quantity, setQuantity] = useState("");
   const [needDate, setNeedDate] = useState("");
   const [note, setNote] = useState("");
 
@@ -38,13 +47,11 @@ export default function SupplyOrderCreate() {
   const [err, setErr] = useState("");
 
   const sortByCheapest = (arr) =>
-    (arr || []).slice().sort((a, b) => {
-      const ax = a?.price ?? Number.POSITIVE_INFINITY;
-      const bx = b?.price ?? Number.POSITIVE_INFINITY;
-      return ax - bx;
-    });
+    (arr || [])
+      .slice()
+      .sort((a, b) => (a?.price ?? Number.POSITIVE_INFINITY) - (b?.price ?? Number.POSITIVE_INFINITY));
 
-  // Load preset material OR materials list
+  /* ---------- Load initial data ---------- */
   useEffect(() => {
     (async () => {
       setErr("");
@@ -58,12 +65,10 @@ export default function SupplyOrderCreate() {
           const sorted = sortByCheapest(s);
           setSuppliers(sorted);
           if (sorted.length) setSupplierId(sorted[0].supplierId);
-
-          // 👇 NEW: prefill quantity from query (if provided)
           if (presetQty) setQuantity(String(presetQty));
         } else {
           const res = await listRawMaterials();
-          const arr = Array.isArray(res) ? res : (res?.data || res?.items || []);
+          const arr = Array.isArray(res) ? res : res?.data || res?.items || [];
           setMaterials(arr);
         }
       } catch (e) {
@@ -83,6 +88,7 @@ export default function SupplyOrderCreate() {
       const quick = materials.find((x) => x._id === id);
       setMat(quick || null);
 
+      // ensure we have full fields
       if (!quick?.materialId || !quick?.category) {
         const res = await getRawMaterial(id);
         const m = res?.data?.data ?? res?.data ?? res;
@@ -98,15 +104,14 @@ export default function SupplyOrderCreate() {
     }
   };
 
+  /* ---------- Derived values ---------- */
   const stockBadge = useMemo(() => {
     if (!mat) return null;
     const low = Number(mat.quantity) <= Number(mat.reorderLevel);
+    const c = low ? THEME.low : THEME.ok;
     return (
-      <span
-        className={`ml-2 text-xs px-2 py-0.5 rounded-full ${
-          low ? "bg-red-100 text-red-700" : "bg-green-100 text-green-700"
-        }`}
-      >
+      <span className="ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold"
+            style={{ background: c.bg, color: c.text }}>
         {low ? "Low" : "OK"}
       </span>
     );
@@ -116,6 +121,7 @@ export default function SupplyOrderCreate() {
     () => suppliers.find((s) => s.supplierId === supplierId) || null,
     [suppliers, supplierId]
   );
+
   const unitPrice = selectedSupplier?.price ?? null;
   const qtyNum = useMemo(() => {
     const n = Number(quantity);
@@ -125,6 +131,7 @@ export default function SupplyOrderCreate() {
   const totalCost = unitPrice != null ? qtyNum * unitPrice : null;
   const advancePayment = totalCost != null ? totalCost / 2 : null;
 
+  /* ---------- Submit ---------- */
   const onSubmit = async (e) => {
     e.preventDefault();
     setErr("");
@@ -136,8 +143,7 @@ export default function SupplyOrderCreate() {
 
     try {
       setBusy(true);
-
-      const order = await createSupplyOrder({
+      await createSupplyOrder({
         materialId: mat._id,
         supplierId,
         quantity: qty,
@@ -145,15 +151,12 @@ export default function SupplyOrderCreate() {
         note: note?.trim() || "",
       });
 
-      // 👇 NEW: auto-hide the alert that opened this form
       if (alertId) {
-        // Snooze for 48h so it won't re-ping while the order is in progress
+        // Snooze for 48h so it won’t keep pinging while order in progress
         await snoozeAlert(alertId, 60 * 48).catch(() => {});
-        // If you prefer to hide immediately forever:
-        // await resolveAlert(alertId).catch(() => {});
       }
 
-      navigate("/inventory/supply-orders"); // or navigate(`/inventory/supply-orders/${order._id}`)
+      navigate("/inventory/supply-orders");
     } catch (e) {
       setErr(e?.response?.data?.message || e.message);
     } finally {
@@ -162,192 +165,286 @@ export default function SupplyOrderCreate() {
   };
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-8">
-      <h1 className="text-2xl font-semibold mb-1">Create Supply Order</h1>
-      {err && <div className="my-3 text-sm text-red-600">{err}</div>}
+    <div style={{ background: THEME.bgSoft, minHeight: "100vh" }}>
+      {/* Page styles just for this view */}
+      <style>{`
+        .soc input.no-spin[type="number"]::-webkit-outer-spin-button,
+        .soc input.no-spin[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+        .soc input.no-spin[type="number"] { -moz-appearance: textfield; }
 
-      <form onSubmit={onSubmit} className="space-y-5">
-        {!presetMaterialId && (
-          <div>
-            <label className="block text-sm font-medium mb-1">Raw material</label>
-            <select
-              className="select select-bordered w-full"
-              value={mat?._id || ""}
-              onChange={(e) => onMaterialChange(e.target.value)}
-            >
-              <option value="">-- Select material --</option>
-              {materials.map((m) => (
-                <option key={m._id} value={m._id}>
-                  {m.name} {m.brand ? `• ${m.brand}` : ""} ({m.category})
-                </option>
-              ))}
-            </select>
-            <p className="mt-1 text-xs text-gray-500">
-              Choosing a material will auto-fill ID/name/category and filter the supplier list.
-            </p>
+        .soc .card { background:#fff; border:1px solid ${THEME.border}; border-radius:18px; }
+        .soc .pill { border:1px solid ${THEME.border}; background:#fff; border-radius:12px; padding:6px 10px; }
+        .soc .adorn-wrap { position:relative; }
+        .soc .adorn { position:absolute; left:10px; top:50%; transform:translateY(-50%); border:1px solid ${THEME.border};
+                      background:${THEME.bgSoft}; border-radius:8px; font-size:12px; font-weight:600; padding:3px 8px;}
+        .soc .adorn-wrap input { padding-left:60px; }
+      `}</style>
+
+      {/* Header */}
+      <div
+        className="w-full"
+        style={{
+          background: `linear-gradient(90deg, ${THEME.navy} 0%, ${THEME.navySoft} 100%)`,
+          color: "#fff",
+        }}
+      >
+        <div className="mx-auto px-6 py-6" style={{ width: "98vw", maxWidth: 1200 }}>
+          <h1 className="text-2xl font-semibold tracking-tight">Create Supply Order</h1>
+          <p className="text-sm opacity-80 mt-1">Choose the material, pick a supplier, confirm the totals.</p>
+        </div>
+      </div>
+
+      {/* Content */}
+      <div className="soc mx-auto px-6 py-6" style={{ width: "98vw", maxWidth: 1200 }}>
+        {err && (
+          <div
+            className="mb-4 rounded-lg px-4 py-3 text-sm"
+            style={{ background: "#fff1f2", border: "1px solid #fecdd3", color: "#881337" }}
+          >
+            {err}
           </div>
         )}
 
-        {mat && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-sm font-medium mb-1">Material ID</label>
-              <input className="input input-bordered w-full" value={mat.materialId || ""} disabled readOnly />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">Name</label>
-              <input className="input input-bordered w-full" value={mat.name || ""} disabled readOnly />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">Category</label>
-              <input className="input input-bordered w-full" value={mat.category || ""} disabled readOnly />
-            </div>
-
-            <div className="md:col-span-3 text-sm text-gray-600">
-              Current Qty: <b>{mat.quantity ?? 0}</b> • Reorder Level: <b>{mat.reorderLevel ?? 0}</b> {stockBadge}
-            </div>
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <div>
-            <label className="block text-sm font-medium mb-1">Supplier</label>
-            <select
-              className="select select-bordered w-full"
-              disabled={!mat}
-              value={supplierId}
-              onChange={(e) => setSupplierId(e.target.value)}
-            >
-              <option value="">{!mat ? "Select a material first" : "-- Select supplier --"}</option>
-              {suppliers.map((s, idx) => (
-                <option key={s.supplierId} value={s.supplierId}>
-                  {s.supplierName}
-                  {s.company_name ? ` • ${s.company_name}` : ""}
-                  {s.price != null
-                    ? ` — ${fmtLKR(s.price)}${mat?.uom ? ` / ${mat.uom}` : ""}${idx === 0 ? " (lowest)" : ""}`
-                    : ""}
-                </option>
-              ))}
-            </select>
-
-            {mat && suppliers.length > 0 && (
-              <div className="mt-3 border rounded overflow-auto">
-                <table className="min-w-full text-xs">
-                  <thead className="bg-gray-50">
-                    <tr className="text-left">
-                      <th className="px-3 py-2">Supplier</th>
-                      <th className="px-3 py-2">Unit price</th>
-                      <th className="px-3 py-2">Lead time</th>
-                      <th className="px-3 py-2">Min order</th>
-                      <th className="px-3 py-2">Pick</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {suppliers.map((s, idx) => {
-                      const cheapest = idx === 0 && s.price != null;
-                      return (
-                        <tr key={s.supplierId} className={cheapest ? "bg-green-50" : ""}>
-                          <td className="px-3 py-2">
-                            <div className="font-medium">{s.supplierName}</div>
-                            <div className="text-[11px] text-gray-500">{s.company_name || "-"}</div>
-                          </td>
-                          <td className="px-3 py-2">
-                            {s.price != null ? `${fmtLKR(s.price)}${mat?.uom ? ` / ${mat.uom}` : ""}` : "-"}
-                            {cheapest ? (
-                              <span className="ml-2 text-[10px] px-2 py-0.5 rounded-full bg-green-100 text-green-700">
-                                Lowest
-                              </span>
-                            ) : null}
-                          </td>
-                          <td className="px-3 py-2">{s.leadTimeDays != null ? `${s.leadTimeDays} day(s)` : "-"}</td>
-                          <td className="px-3 py-2">{s.minOrderQty != null ? s.minOrderQty : "-"}</td>
-                          <td className="px-3 py-2">
-                            <button
-                              type="button"
-                              className={`btn btn-xs ${supplierId === s.supplierId ? "btn-primary" : ""}`}
-                              onClick={() => setSupplierId(s.supplierId)}
-                            >
-                              {supplierId === s.supplierId ? "Selected" : "Choose"}
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+        <form onSubmit={onSubmit} className="grid grid-cols-12 gap-6">
+          {/* LEFT column */}
+          <section className="col-span-12 lg:col-span-8 card p-5">
+            {/* Step 1: material */}
+            {!presetMaterialId && (
+              <div className="mb-4">
+                <div className="flex items-center justify-between gap-3 mb-1">
+                  <label className="text-sm font-semibold">Raw material</label>
+                  {materials.length > 0 && (
+                    <span className="text-xs text-gray-500">{materials.length} options</span>
+                  )}
+                </div>
+                <select
+                  className="w-full rounded-xl px-3 py-2 border focus:outline-none focus:ring-2 focus:ring-[rgba(11,31,68,0.15)]"
+                  style={{ borderColor: THEME.border }}
+                  value={mat?._id || ""}
+                  onChange={(e) => onMaterialChange(e.target.value)}
+                >
+                  <option value="">— Select material —</option>
+                  {materials.map((m) => (
+                    <option key={m._id} value={m._id}>
+                      {m.name} {m.brand ? `• ${m.brand}` : ""} ({m.category})
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1 text-xs text-gray-500">
+                  Selecting a material auto-fills details and filters suppliers.
+                </p>
               </div>
             )}
-          </div>
 
-          <div>
-            <label className="block text-sm font-medium mb-1">Quantity</label>
-            <input
-              type="number"
-              min="1"
-              className="input input-bordered w-full"
-              value={quantity}
-              onChange={(e) => setQuantity(e.target.value)}
-              placeholder="e.g. 25"
-            />
-
-            <div className="mt-3 text-sm bg-gray-50 rounded p-3">
-              <div className="flex items-center justify-between">
-                <span className="text-gray-600">Unit price</span>
-                <span className="font-medium">
-                  {unitPrice != null ? fmtLKR(unitPrice) : "-"}
-                  {mat?.uom ? ` / ${mat.uom}` : ""}
-                </span>
-              </div>
-              <div className="flex items-center justify-between mt-1">
-                <span className="text-gray-600">Total cost</span>
-                <span className="font-semibold">{totalCost != null ? fmtLKR(totalCost) : "-"}</span>
-              </div>
-              <div className="flex items-center justify-between mt-1">
-                <span className="text-gray-600">Advance (50%)</span>
-                <span className="font-semibold">{advancePayment != null ? fmtLKR(advancePayment) : "-"}</span>
-              </div>
-              {selectedSupplier?.minOrderQty != null && qtyNum > 0 && qtyNum < selectedSupplier.minOrderQty && (
-                <div className="mt-2 text-xs text-amber-700">
-                  Note: supplier’s minimum order qty is {selectedSupplier.minOrderQty}.
+            {mat && (
+              <div className="mb-5">
+                <div className="rounded-xl p-3" style={{ background: THEME.bgSoft, border: `1px solid ${THEME.border}` }}>
+                  <div className="grid sm:grid-cols-3 gap-3 text-sm">
+                    <InfoItem label="Material ID" value={mat.materialId || "—"} />
+                    <InfoItem label="Name" value={mat.name || "—"} />
+                    <InfoItem label="Category" value={mat.category || "—"} />
+                  </div>
+                  <div className="mt-2 text-sm text-gray-600">
+                    Current Qty: <b>{mat.quantity ?? 0}</b> • Reorder Level: <b>{mat.reorderLevel ?? 0}</b>
+                    {stockBadge}
+                    {mat?.uom ? <span className="ml-2 text-xs pill">{mat.uom}</span> : null}
+                  </div>
                 </div>
-              )}
+              </div>
+            )}
+
+            {/* Step 2: supplier + quantity */}
+            <div className="grid md:grid-cols-2 gap-4">
+              {/* Supplier picker */}
+              <div>
+                <label className="block text-sm font-semibold mb-1">Supplier</label>
+                <select
+                  className="w-full rounded-xl px-3 py-2 border focus:outline-none focus:ring-2 focus:ring-[rgba(11,31,68,0.15)]"
+                  style={{ borderColor: THEME.border }}
+                  disabled={!mat}
+                  value={supplierId}
+                  onChange={(e) => setSupplierId(e.target.value)}
+                >
+                  <option value="">{!mat ? "Select a material first" : "— Select supplier —"}</option>
+                  {suppliers.map((s, idx) => (
+                    <option key={s.supplierId} value={s.supplierId}>
+                      {s.supplierName}
+                      {s.company_name ? ` • ${s.company_name}` : ""}
+                      {s.price != null
+                        ? ` — ${fmtLKR(s.price)}${mat?.uom ? ` / ${mat.uom}` : ""}${idx === 0 ? " (lowest)" : ""}`
+                        : ""}
+                    </option>
+                  ))}
+                </select>
+
+                {/* Supplier cards */}
+                {mat && suppliers.length > 0 && (
+                  <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {suppliers.map((s, idx) => {
+                      const cheapest = idx === 0 && s.price != null;
+                      const selected = supplierId === s.supplierId;
+                      return (
+                        <div
+                          key={s.supplierId}
+                          className="rounded-xl p-3 transition"
+                          style={{
+                            background: selected ? "rgba(11,31,68,0.04)" : "#fff",
+                            border: `1px solid ${selected ? "rgba(11,31,68,0.35)" : THEME.border}`,
+                          }}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="font-medium truncate">{s.supplierName}</div>
+                              <div className="text-xs text-gray-500 truncate">{s.company_name || "—"}</div>
+                            </div>
+                            {cheapest && (
+                              <span className="text-[10px] px-2 py-0.5 rounded-full" style={{ background: "#DCFCE7", color: "#166534" }}>
+                                Lowest
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-2 text-sm">
+                            <div className="flex items-center justify-between">
+                              <span className="text-gray-600">Unit</span>
+                              <span className="font-medium">
+                                {s.price != null ? fmtLKR(s.price) : "-"}
+                                {mat?.uom ? ` / ${mat.uom}` : ""}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between text-[13px] mt-1">
+                              <span className="text-gray-600">Lead</span>
+                              <span>{s.leadTimeDays != null ? `${s.leadTimeDays} day(s)` : "-"}</span>
+                            </div>
+                            <div className="flex items-center justify-between text-[13px]">
+                              <span className="text-gray-600">Min qty</span>
+                              <span>{s.minOrderQty != null ? s.minOrderQty : "-"}</span>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            className="mt-2 w-full rounded-lg px-3 py-1.5 text-sm font-medium"
+                            style={{
+                              background: selected ? THEME.navy : "#fff",
+                              color: selected ? "#fff" : "#111827",
+                              border: `1px solid ${selected ? THEME.navy : THEME.border}`,
+                            }}
+                            onClick={() => setSupplierId(s.supplierId)}
+                          >
+                            {selected ? "Selected" : "Choose"}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Quantity + dates & notes */}
+              <div>
+                <label className="block text-sm font-semibold mb-1">Quantity</label>
+                <div className="adorn-wrap">
+                  {mat?.uom ? <div className="adorn">{mat.uom}</div> : null}
+                  <input
+                    type="number"
+                    min="1"
+                    className="w-full rounded-xl px-3 py-2 border no-spin focus:outline-none focus:ring-2 focus:ring-[rgba(11,31,68,0.15)]"
+                    style={{ borderColor: THEME.border }}
+                    value={quantity}
+                    onChange={(e) => setQuantity(e.target.value)}
+                    placeholder="e.g. 25"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+                  <div>
+                    <label className="block text-sm font-semibold mb-1">Need date (optional)</label>
+                    <input
+                      type="date"
+                      className="w-full rounded-xl px-3 py-2 border focus:outline-none focus:ring-2 focus:ring-[rgba(11,31,68,0.15)]"
+                      style={{ borderColor: THEME.border }}
+                      value={needDate}
+                      onChange={(e) => setNeedDate(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-semibold mb-1">Additional note</label>
+                    <textarea
+                      rows={3}
+                      className="w-full rounded-xl px-3 py-2 border focus:outline-none focus:ring-2 focus:ring-[rgba(11,31,68,0.15)]"
+                      style={{ borderColor: THEME.border }}
+                      placeholder="Any special instructions to supplier?"
+                      value={note}
+                      onChange={(e) => setNote(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                {selectedSupplier?.minOrderQty != null && qtyNum > 0 && qtyNum < selectedSupplier.minOrderQty && (
+                  <div className="mt-2 text-xs px-3 py-2 rounded-lg"
+                       style={{ background: "#FFFBEB", border: "1px solid #FDE68A", color: "#92400E" }}>
+                    Note: supplier’s minimum order qty is <b>{selectedSupplier.minOrderQty}</b>.
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
-        </div>
+          </section>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <div>
-            <label className="block text-sm font-medium mb-1">Need date (optional)</label>
-            <input
-              type="date"
-              className="input input-bordered w-full"
-              value={needDate}
-              onChange={(e) => setNeedDate(e.target.value)}
-            />
-          </div>
-          <div />
-        </div>
+          {/* RIGHT column (sticky summary) */}
+          <aside className="col-span-12 lg:col-span-4">
+            <div className="card p-5 sticky top-6">
+              <h3 className="font-semibold">Order summary</h3>
+              <div className="mt-3 space-y-2 text-sm">
+                <SumRow label="Material" value={mat?.name || "—"} />
+                <SumRow label="Supplier" value={selectedSupplier?.supplierName || "—"} />
+                <SumRow label="Unit price" value={unitPrice != null ? `${fmtLKR(unitPrice)}${mat?.uom ? ` / ${mat.uom}` : ""}` : "—"} />
+                <div className="h-px" style={{ background: THEME.border }} />
+                <SumRow label="Quantity" value={qtyNum > 0 ? qtyNum : "—"} />
+                <SumRow label="Total" value={totalCost != null ? fmtLKR(totalCost) : "—"} emph />
+                <SumRow label="Advance (50%)" value={advancePayment != null ? fmtLKR(advancePayment) : "—"} />
+              </div>
 
-        <div>
-          <label className="block text-sm font-medium mb-1">Additional note</label>
-          <textarea
-            className="textarea textarea-bordered w-full"
-            rows={3}
-            placeholder="Any special instructions to supplier?"
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-          />
-        </div>
+              <div className="mt-4 flex gap-2">
+                <button
+                  className="w-full rounded-xl px-4 py-2.5 text-sm font-semibold shadow-sm disabled:opacity-60"
+                  style={{ background: THEME.navy, color: "#fff" }}
+                  disabled={busy}
+                  onClick={onSubmit}
+                >
+                  {busy ? "Creating…" : "Create order"}
+                </button>
+                <Link
+                  to="/inventory/supply-orders"
+                  className="rounded-xl px-4 py-2.5 text-sm"
+                  style={{ border: `1px solid ${THEME.border}`, background: "#fff" }}
+                >
+                  Cancel
+                </Link>
+              </div>
+              <p className="text-[11px] text-gray-500 mt-2">
+                You can edit or receive this order later from the Orders list.
+              </p>
+            </div>
+          </aside>
+        </form>
+      </div>
+    </div>
+  );
+}
 
-        <div className="flex gap-3">
-          <button className="btn btn-primary" disabled={busy}>
-            {busy ? "Creating…" : "Create order"}
-          </button>
-          <Link className="btn btn-ghost" to="/inventory/supply-orders">
-            Cancel
-          </Link>
-        </div>
-      </form>
+/* ---------- tiny presentational helpers ---------- */
+function InfoItem({ label, value }) {
+  return (
+    <div>
+      <div className="text-gray-500 text-xs">{label}</div>
+      <div className="font-medium">{value}</div>
+    </div>
+  );
+}
+function SumRow({ label, value, emph }) {
+  return (
+    <div className="flex items-center justify-between">
+      <span className="text-gray-600">{label}</span>
+      <span className={emph ? "font-semibold text-lg" : "font-medium"}>{value}</span>
     </div>
   );
 }
