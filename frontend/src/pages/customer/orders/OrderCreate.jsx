@@ -33,6 +33,7 @@ const SHOP = {
   address: "175 High Level Rd, Pannipitiya 10230, Sri Lanka",
 };
 
+
 /* Simple helper: geocode with Nominatim (free) */
 async function geocodeAddress(query) {
   const url = new URL("https://nominatim.openstreetmap.org/search");
