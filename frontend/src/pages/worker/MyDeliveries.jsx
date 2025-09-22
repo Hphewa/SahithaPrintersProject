@@ -207,7 +207,7 @@ function SuccessModal({ open, onClose, delivery, onSaved }) {
     }
   }
 
-  // Optional: try auto distance using browser location & Google (if key set)
+  // (Helper retained if you re-enable auto distance in future)
   async function autoDistance() {
     try {
       const key = process.env.REACT_APP_GOOGLE_MAPS_KEY;
@@ -273,20 +273,16 @@ function SuccessModal({ open, onClose, delivery, onSaved }) {
             />
           </label>
 
-          <div className="flex items-end gap-2">
-            <label className="form-control grow">
-              <span className="label-text">Distance (km)</span>
-              <input
-                className="input input-bordered"
-                value={distanceKm}
-                onChange={(e) => setDistanceKm(e.target.value)}
-                placeholder="e.g. 12.5"
-              />
-            </label>
-            <button type="button" className="btn" style={btnStyle} onClick={autoDistance}>
-              Auto
-            </button>
-          </div>
+          {/* Auto button removed; distance field full width */}
+          <label className="form-control">
+            <span className="label-text">Distance (km)</span>
+            <input
+              className="input input-bordered w-full"
+              value={distanceKm}
+              onChange={(e) => setDistanceKm(e.target.value)}
+              placeholder="e.g. 12.5"
+            />
+          </label>
 
           <label className="form-control">
             <span className="label-text">Note (optional)</span>
@@ -481,7 +477,27 @@ export default function MyDeliveries() {
   }
 
   return (
-    <div className="min-h-screen" style={{ backgroundColor: BG }}>
+    <div className="min-h-screen delivery-scope" style={{ backgroundColor: BG }}>
+      {/* 🔧 Page-scoped styles to normalize the action buttons */}
+      <style>{`
+        .delivery-scope .action-row {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 0.5rem;
+        }
+        .delivery-scope .action-btn {
+          height: 40px;              /* same height */
+          min-width: 120px;          /* same width */
+          padding: 0 16px;           /* consistent padding */
+          border-radius: 9999px;     /* pill */
+          font-weight: 600;
+          line-height: 1;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+        }
+      `}</style>
+
       {/* Header card */}
       <section className="max-w-7xl mx-auto px-4 pt-8">
         <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
@@ -566,9 +582,9 @@ export default function MyDeliveries() {
                         )}
                         {d.completedAt && <>delivered: {fmtDate(d.completedAt)}</>}
                       </td>
-                      <td className="flex flex-wrap gap-2">
+                      <td className="action-row">
                         <a
-                          className="btn btn-sm"
+                          className="btn btn-sm action-btn"
                           style={btnStyle}
                           href={mapsUrl(d.address)}
                           target="_blank"
@@ -580,7 +596,7 @@ export default function MyDeliveries() {
                         {/* View details once finished (delivered/cancelled) */}
                         {["delivered", "cancelled"].includes(d.status) && (
                           <button
-                            className="btn btn-sm"
+                            className="btn btn-sm action-btn"
                             style={btnStyle}
                             onClick={() => {
                               setCurrent(d);
@@ -594,7 +610,7 @@ export default function MyDeliveries() {
                         {/* progression actions */}
                         {S.assigned.includes(d.status) && (
                           <button
-                            className="btn btn-sm"
+                            className="btn btn-sm action-btn"
                             style={btnOutlineNavy}  /* 🔹 outline navy */
                             onClick={() => setStat(d, "dispatched")}
                           >
@@ -603,7 +619,7 @@ export default function MyDeliveries() {
                         )}
                         {["dispatched", "delayed"].includes(d.status) && (
                           <button
-                            className="btn btn-sm"
+                            className="btn btn-sm action-btn"
                             style={btnOutlineNavy}  /* 🔹 outline navy */
                             onClick={() => setStat(d, "out_for_delivery")}
                           >
@@ -612,7 +628,7 @@ export default function MyDeliveries() {
                         )}
                         {d.status === "out_for_delivery" && (
                           <button
-                            className="btn btn-sm"
+                            className="btn btn-sm action-btn"
                             style={btnStyle}
                             onClick={() => setStat(d, "arriving_soon")}
                           >
@@ -621,7 +637,7 @@ export default function MyDeliveries() {
                         )}
                         {d.status === "arriving_soon" && (
                           <button
-                            className="btn btn-sm"
+                            className="btn btn-sm action-btn"
                             style={btnOutlineNavy}  /* 🔹 outline navy */
                             onClick={() => setStat(d, "at_location")}
                           >
@@ -630,7 +646,7 @@ export default function MyDeliveries() {
                         )}
                         {["out_for_delivery", "arriving_soon", "at_location"].includes(d.status) && (
                           <button
-                            className="btn btn-sm"
+                            className="btn btn-sm action-btn"
                             style={btnOutlineNavy}  /* 🔹 outline navy */
                             onClick={() => {
                               setCurrent(d);
@@ -642,7 +658,7 @@ export default function MyDeliveries() {
                         )}
                         {d.status !== "delivered" && d.status !== "cancelled" && (
                           <button
-                            className="btn btn-sm"
+                            className="btn btn-sm action-btn"
                             style={btnDanger}       /* 🔹 red cancel */
                             onClick={() => {
                               setCurrent(d);
@@ -654,7 +670,7 @@ export default function MyDeliveries() {
                         )}
                         {d.status === "out_for_delivery" && (
                           <button
-                            className="btn btn-sm"
+                            className="btn btn-sm action-btn"
                             style={btnStyle}
                             onClick={() => setStat(d, "delayed")}
                           >
