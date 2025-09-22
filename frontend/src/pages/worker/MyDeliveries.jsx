@@ -12,7 +12,7 @@ const NAVY = "#0B2A6B";
 const BG = "#F3F5F8";
 const btnStyle = { backgroundColor: NAVY, color: "#fff", borderColor: NAVY };
 
-/* 🔹 NEW: outline navy + danger red styles for specific action buttons */
+/*  NEW: outline navy + danger red styles for specific action buttons */
 const btnOutlineNavy = {
   backgroundColor: "#ffffff",
   color: NAVY,
@@ -478,7 +478,7 @@ export default function MyDeliveries() {
 
   return (
     <div className="min-h-screen delivery-scope" style={{ backgroundColor: BG }}>
-      {/* 🔧 Page-scoped styles to normalize the action buttons */}
+      {/* Page-scoped styles to normalize the action buttons */}
       <style>{`
         .delivery-scope .action-row {
           display: flex;
