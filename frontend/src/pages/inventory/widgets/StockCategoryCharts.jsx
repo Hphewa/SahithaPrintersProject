@@ -13,7 +13,7 @@ import {
   LabelList,
 } from "recharts";
 import { listRawMaterials } from "../../../services/api";
-import { useSocket } from "../../../context/SocketContext";
+import { useSocket } from "../../../context/SocketContext";//Real-time socket to auto-refresh charts when inventory changes elsewhere.
 
 /* ===== Brand & UI ===== */
 const NAVY = "#0B2A6B";        // OK bars
@@ -64,7 +64,7 @@ export default function StockCategoryCharts() {
   useEffect(() => {
     if (!socket) return;
     const handler = () => load();
-    socket.on("inventory:rawMaterialUpdated", handler);
+    socket.on("inventory:rawMaterialUpdated", handler);//When backend emits inventory:rawMaterialUpdated, re-load materials.
     return () => socket.off("inventory:rawMaterialUpdated", handler);
   }, [socket, load]);
 

@@ -71,6 +71,7 @@ function GhostBtn({ children, disabled, onClick, title }) {
 /* ---------- page ---------- */
 export default function MyTasks(){
   const me = getCurrentUser(); // { role: "worker" | "designer" | ... }
+
   const [rows,setRows]=useState([]);
   const [busy,setBusy]=useState(false);
   const [err,setErr]=useState("");
@@ -148,7 +149,8 @@ export default function MyTasks(){
       <div style={{ display:"grid", gap:12 }}>
         {data.map((t)=> {
           const o = t.orderId || {};
-           const canUsage = me?.role === "worker" && t.status === "done";
+          const showUsage = t.status === "done"; // <-- show when done
+
           return (
             <div
               key={t._id}
@@ -194,7 +196,7 @@ export default function MyTasks(){
                 </div>
 
                 {/* actions */}
-                  <div style={{ display:"flex", alignItems:"center", gap:8, justifyContent:"flex-end", flexWrap:"wrap" }}>
+                <div style={{ display:"flex", alignItems:"center", gap:8, justifyContent:"flex-end", flexWrap:"wrap" }}>
                   <button
                     style={{ height:34, padding:"0 14px", borderRadius:999, border:`1px solid ${NAVY}`, background:NAVY, color:WHITE, fontWeight:800, cursor:"pointer" }}
                     onClick={()=>{ setActiveTask(t); setOpen(true); }}
@@ -202,12 +204,11 @@ export default function MyTasks(){
                     View
                   </button>
 
-                 {me?.role === "worker" && (
+                  {showUsage && (
                     <GhostBtn
-                      onClick={()=>{ if (canUsage) { setUsageTask(t); setOpenUsage(true); } }}
-                      disabled={!canUsage}
-                      title={canUsage ? "Record / edit material usage" : "Enabled when task is done"}
-                   >
+                      onClick={()=>{ setUsageTask(t); setOpenUsage(true); }}
+                      title="Record / edit material usage"
+                    >
                       Usage
                     </GhostBtn>
                   )}
