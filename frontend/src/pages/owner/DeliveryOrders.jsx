@@ -224,8 +224,49 @@ function ReassignDeliveryModal({ open, onClose, delivery, onSaved }) {
 
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center">
-      <div className="bg-base-100 w-full max-w-lg rounded-2xl p-6">
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center reassign-scope">
+      {/* 🔵 Scoped navy/soft/white theme for this modal only */}
+      <style>{`
+        .reassign-scope .panel {
+          background: #ffffff !important;
+          border: 1px solid ${BG} !important;
+          border-radius: 16px !important;
+        }
+        .reassign-scope .label-text { color: ${NAVY} !important; }
+        .reassign-scope .select,
+        .reassign-scope .input,
+        .reassign-scope .textarea {
+          background: #ffffff !important;
+          border-color: ${BG} !important;
+        }
+        .reassign-scope .select:focus,
+        .reassign-scope .input:focus,
+        .reassign-scope .textarea:focus {
+          outline: 2px solid ${NAVY}22 !important;
+          box-shadow: 0 0 0 3px ${NAVY}14 !important;
+        }
+        .reassign-scope .btn,
+        .reassign-scope .btn-primary {
+          background: ${NAVY} !important;
+          border-color: ${NAVY} !important;
+          color: #fff !important;
+          border-radius: 9999px !important;
+        }
+        .reassign-scope .btn-ghost {
+          color: ${NAVY} !important;
+          background: transparent !important;
+          border: none !important;
+        }
+        .reassign-scope .btn:disabled {
+          background: #e8ecf6 !important;
+          border-color: #e8ecf6 !important;
+          color: #64748b !important;
+          cursor: not-allowed !important;
+          opacity: 1 !important;
+        }
+      `}</style>
+
+      <div className="bg-base-100 w-full max-w-lg rounded-2xl p-6 panel">
         <div className="flex items-center justify-between mb-3">
           <h3 className="font-semibold" style={{ color: NAVY }}>
             Reassign Delivery — {delivery?.orderId?.orderNo}
@@ -233,12 +274,21 @@ function ReassignDeliveryModal({ open, onClose, delivery, onSaved }) {
           <button className="btn btn-ghost btn-sm" onClick={onClose}>✕</button>
         </div>
 
-        {err && <div className="alert alert-error mb-3">{err}</div>}
+        {err && (
+          <div className="mb-3 rounded-lg px-3 py-2" style={{ background: `${NAVY}10`, color: NAVY }}>
+            {err}
+          </div>
+        )}
 
         <form onSubmit={onSubmit} className="grid gap-3">
           <label className="form-control">
             <span className="label-text">Delivery person</span>
-            <select className="select select-bordered" value={assignedTo} onChange={e=>setAssignedTo(e.target.value)} required>
+            <select
+              className="select select-bordered"
+              value={assignedTo}
+              onChange={e=>setAssignedTo(e.target.value)}
+              required
+            >
               <option value="">— choose —</option>
               {workers.map(w => <option key={w._id} value={w._id}>{w.name}</option>)}
             </select>
@@ -246,17 +296,32 @@ function ReassignDeliveryModal({ open, onClose, delivery, onSaved }) {
 
           <label className="form-control">
             <span className="label-text">Delivery date</span>
-            <input type="date" className="input input-bordered" value={date} onChange={e=>setDate(e.target.value)} required />
+            <input
+              type="date"
+              className="input input-bordered"
+              value={date}
+              onChange={e=>setDate(e.target.value)}
+              required
+            />
           </label>
 
           <label className="form-control">
             <span className="label-text">Address</span>
-            <input className="input input-bordered" value={address} onChange={e=>setAddress(e.target.value)} />
+            <input
+              className="input input-bordered"
+              value={address}
+              onChange={e=>setAddress(e.target.value)}
+            />
           </label>
 
           <label className="form-control">
             <span className="label-text">Note (optional)</span>
-            <textarea className="textarea textarea-bordered" rows={3} value={note} onChange={e=>setNote(e.target.value)} />
+            <textarea
+              className="textarea textarea-bordered"
+              rows={3}
+              value={note}
+              onChange={e=>setNote(e.target.value)}
+            />
           </label>
 
           <div className="flex justify-end gap-2">
