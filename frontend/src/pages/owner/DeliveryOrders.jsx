@@ -42,24 +42,18 @@ function badge(s) {
   const raw = String(s || "");
   const key = raw.toLowerCase().replaceAll("_", " ").trim();
 
-  // Pastel-style backgrounds with readable text + subtle borders
-  // Distinct choices for the 5 you mentioned:
-  // delivered (green), at location (purple), arriving soon (yellow),
-  // dispatched (light blue), assigned to rider (orange)
   const STATUS_STYLES = {
-    "delivered":         { bg: "#D1FAE5", bd: "#34D399", fg: "#065F46" }, // light green
-    "at location":       { bg: "#EDE9FE", bd: "#A78BFA", fg: "#5B21B6" }, // light purple
-    "arriving soon":     { bg: "#FEF9C3", bd: "#FACC15", fg: "#854D0E" }, // light yellow
+    "delivered":         { bg: "#D1FAE5", bd: "#34D399", fg: "#065F46" },
+    "at location":       { bg: "#EDE9FE", bd: "#A78BFA", fg: "#5B21B6" },
+    "arriving soon":     { bg: "#FEF9C3", bd: "#FACC15", fg: "#854D0E" },
 
-    // ✅ CHANGED: dispatched is now light blue
-    "dispatched":        { bg: "#DBEAFE", bd: "#60A5FA", fg: "#1E40AF" }, // light blue
+    "dispatched":        { bg: "#DBEAFE", bd: "#60A5FA", fg: "#1E40AF" },
 
-    "assigned to rider": { bg: "#FFEDD5", bd: "#FB923C", fg: "#9A3412" }, // light orange
+    "assigned to rider": { bg: "#FFEDD5", bd: "#FB923C", fg: "#9A3412" },
 
-    // Keep “in transit” distinct by using cyan
-    "in transit":        { bg: "#CFFAFE", bd: "#22D3EE", fg: "#155E75" }, // light cyan
-    "assigned":          { bg: "#E0E7FF", bd: "#818CF8", fg: "#3730A3" }, // light indigo
-    "cancelled":         { bg: "#FEE2E2", bd: "#F87171", fg: "#991B1B" }, // light red
+    "in transit":        { bg: "#CFFAFE", bd: "#22D3EE", fg: "#155E75" },
+    "assigned":          { bg: "#E0E7FF", bd: "#818CF8", fg: "#3730A3" },
+    "cancelled":         { bg: "#FEE2E2", bd: "#F87171", fg: "#991B1B" },
   };
 
   const chosen = STATUS_STYLES[key] || { bg: "#FFFFFF", bd: `${NAVY}22`, fg: NAVY };
@@ -100,7 +94,7 @@ function mapsUrl(address) {
 }
 
 /* ----- read-only viewer (owner sees what driver submitted) ----- */
-/* ✅ NEW: Navy/BG/White styled modal */
+/* ✅ Navy/BG/White styled modal */
 function NoteViewModal({ open, onClose, delivery }) {
   if (!open || !delivery) return null;
   const isDelivered = delivery.status === "delivered";
@@ -108,7 +102,7 @@ function NoteViewModal({ open, onClose, delivery }) {
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center"
-      style={{ backgroundColor: `${NAVY}33` }} /* navy-tinted overlay */
+      style={{ backgroundColor: `${NAVY}33` }}
     >
       <div
         className="w-full max-w-xl rounded-2xl shadow-lg"
@@ -137,13 +131,11 @@ function NoteViewModal({ open, onClose, delivery }) {
 
         {/* Body */}
         <div className="px-6 py-5">
-          {/* Status row */}
           <div className="flex items-center gap-3 mb-4">
             <span className="text-sm opacity-70" style={{ color: NAVY }}>Status:</span>
             {badge(delivery.status)}
           </div>
 
-          {/* Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4 text-sm">
             <div>
               <div className="opacity-70" style={{ color: NAVY }}>Customer</div>
@@ -222,6 +214,7 @@ function NoteViewModal({ open, onClose, delivery }) {
 }
 
 /* ----- Reassign modal (for cancelled deliveries) ----- */
+/* ✅ RESTYLED: navy overlay + BG header + white panel, navy/white buttons */
 function ReassignDeliveryModal({ open, onClose, delivery, onSaved }) {
   const [workers, setWorkers] = useState([]);
   const [assignedTo, setAssignedTo] = useState("");
@@ -272,44 +265,110 @@ function ReassignDeliveryModal({ open, onClose, delivery, onSaved }) {
 
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center">
-      <div className="bg-base-100 w-full max-w-lg rounded-2xl p-6">
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="font-semibold" style={{ color: NAVY }}>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center"
+      style={{ backgroundColor: `${NAVY}33` }}
+    >
+      <div
+        className="w-full max-w-xl rounded-2xl shadow-lg"
+        style={{
+          backgroundColor: "#ffffff",
+          border: `1px solid ${NAVY}1A`,
+        }}
+      >
+        {/* Header */}
+        <div
+          className="flex items-center justify-between px-6 pt-5 pb-4 rounded-t-2xl"
+          style={{ backgroundColor: BG, borderBottom: `1px solid ${NAVY}14` }}
+        >
+          <h3 className="text-lg md:text-xl font-extrabold" style={{ color: NAVY }}>
             Reassign Delivery — {delivery?.orderId?.orderNo}
           </h3>
-          <button className="btn btn-ghost btn-sm" onClick={onClose}>✕</button>
+          <button
+            onClick={onClose}
+            aria-label="Close"
+            className="rounded-full px-3 py-1 font-semibold"
+            style={{ color: "#fff", backgroundColor: NAVY }}
+          >
+            ✕
+          </button>
         </div>
 
-        {err && <div className="alert alert-error mb-3">{err}</div>}
+        {/* Error (if any) */}
+        {err && (
+          <div
+            className="mx-6 mt-4 mb-0 rounded-lg px-4 py-3 text-sm"
+            style={{ backgroundColor: `${NAVY}10`, color: NAVY, border: `1px solid ${NAVY}22` }}
+          >
+            {err}
+          </div>
+        )}
 
-        <form onSubmit={onSubmit} className="grid gap-3">
+        {/* Body */}
+        <form onSubmit={onSubmit} className="px-6 py-5 grid gap-3">
           <label className="form-control">
-            <span className="label-text">Delivery person</span>
-            <select className="select select-bordered" value={assignedTo} onChange={e=>setAssignedTo(e.target.value)} required>
+            <span className="label-text" style={{ color: NAVY }}>Delivery person</span>
+            <select
+              className="select select-bordered"
+              value={assignedTo}
+              onChange={e=>setAssignedTo(e.target.value)}
+              required
+            >
               <option value="">— choose —</option>
               {workers.map(w => <option key={w._id} value={w._id}>{w.name}</option>)}
             </select>
           </label>
 
           <label className="form-control">
-            <span className="label-text">Delivery date</span>
-            <input type="date" className="input input-bordered" value={date} onChange={e=>setDate(e.target.value)} required />
+            <span className="label-text" style={{ color: NAVY }}>Delivery date</span>
+            <input
+              type="date"
+              className="input input-bordered"
+              value={date}
+              onChange={e=>setDate(e.target.value)}
+              required
+            />
           </label>
 
           <label className="form-control">
-            <span className="label-text">Address</span>
-            <input className="input input-bordered" value={address} onChange={e=>setAddress(e.target.value)} />
+            <span className="label-text" style={{ color: NAVY }}>Address</span>
+            <input
+              className="input input-bordered"
+              value={address}
+              onChange={e=>setAddress(e.target.value)}
+            />
           </label>
 
           <label className="form-control">
-            <span className="label-text">Note (optional)</span>
-            <textarea className="textarea textarea-bordered" rows={3} value={note} onChange={e=>setNote(e.target.value)} />
+            <span className="label-text" style={{ color: NAVY }}>Note (optional)</span>
+            <textarea
+              className="textarea textarea-bordered"
+              rows={3}
+              value={note}
+              onChange={e=>setNote(e.target.value)}
+            />
           </label>
 
-          <div className="flex justify-end gap-2">
-            <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
-            <button className="btn btn-primary" disabled={busy}>{busy ? "Saving…" : "Reassign"}</button>
+          {/* Footer */}
+          <div
+            className="mt-3 -mx-6 px-6 py-4 flex justify-end gap-2 rounded-b-2xl"
+            style={{ backgroundColor: BG, borderTop: `1px solid ${NAVY}14` }}
+          >
+            <button
+              type="button"
+              className="rounded-full px-5 py-2 font-semibold"
+              style={{ backgroundColor: "#ffffff", color: NAVY, border: `1px solid ${NAVY}` }}
+              onClick={onClose}
+            >
+              Cancel
+            </button>
+            <button
+              className="rounded-full px-5 py-2 font-semibold"
+              style={{ backgroundColor: NAVY, color: "#ffffff", border: `1px solid ${NAVY}` }}
+              disabled={busy}
+            >
+              {busy ? "Saving…" : "Reassign"}
+            </button>
           </div>
         </form>
       </div>
@@ -376,11 +435,9 @@ export default function DeliveryOrders() {
           .toLowerCase().includes(q.toLowerCase())
       )
     );
-    // newest first
     return a.sort((x,y) => new Date(y.createdAt) - new Date(x.createdAt));
   }, [rows, filter, q]);
 
-  // NEW: Build export subset by deliveryDate range (if set)
   const exportRows = useMemo(() => {
     if (!fromDate && !toDate) return filtered;
     const from = fromDate ? new Date(fromDate) : null;
@@ -435,7 +492,6 @@ export default function DeliveryOrders() {
           opacity: 1 !important;
         }
 
-        /* Red export button */
         .delivery-scope .download-report-btn {
           background: #DC2626 !important;
           border-color: #DC2626 !important;
@@ -443,7 +499,6 @@ export default function DeliveryOrders() {
         }
         .delivery-scope .download-report-btn:hover { filter: brightness(0.95); }
 
-        /* Outline navy View */
         .delivery-scope .view-btn {
           background: #ffffff !important;
           color: ${NAVY} !important;
@@ -451,7 +506,6 @@ export default function DeliveryOrders() {
         }
         .delivery-scope .view-btn:hover { background: ${NAVY}0D !important; }
 
-        /* Uniform pill sizing for date/status chips */
         .delivery-scope .pill {
           display: inline-flex !important;
           align-items: center !important;
@@ -466,7 +520,6 @@ export default function DeliveryOrders() {
           white-space: nowrap !important;
         }
 
-        /* Center table headers/cells vertically, and center specific columns */
         .delivery-scope table th,
         .delivery-scope table td {
           vertical-align: middle !important;
@@ -493,7 +546,6 @@ export default function DeliveryOrders() {
       {/* Toolbar + Export */}
       <section className="max-w-7xl mx-auto px-4 py-6 delivery-scope">
         <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
-          {/* md:items-start keeps labels above fields; mt-6 aligns buttons with inputs */}
           <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
             <div className="flex flex-wrap gap-3">
               <label className="form-control">
@@ -521,7 +573,6 @@ export default function DeliveryOrders() {
                 </select>
               </label>
 
-              {/* NEW: mt-6 to align button with inputs */}
               <div className="self-start mt-6">
                 <button className="btn" onClick={load}>Refresh</button>
               </div>
@@ -548,7 +599,6 @@ export default function DeliveryOrders() {
                 />
               </label>
 
-              {/* NEW: mt-6 to align button with inputs */}
               <div className="self-start mt-6">
                 <button className="btn download-report-btn" onClick={onDownloadReport}>
                   Download Delivery Report
