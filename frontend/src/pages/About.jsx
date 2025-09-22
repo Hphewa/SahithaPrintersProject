@@ -38,19 +38,23 @@ export default function About() {
               for over five decades. We handle label printing, leaflet printing, bill book
               production, calendar printing, and other tailored printing requirements.
             </p>
+
+            {/* ✅ POSITIVE REPLACEMENT #1 */}
             <p className="text-gray-700 leading-7 mt-3 text-justify">
-              We operate with a workforce of twelve employees, comprising graphic designers,
-              machine operators, general workers, a delivery person, an inventory manager, and an
-              order manager. At present, many operations are conducted manually-order placement,
-              price calculation, and record keeping rely on telephone communication, manual
-              calculations, handwritten documentation, and face-to-face interactions.
+              With a dedicated team of twelve professionals-including graphic designers, machine
+              operators, general staff, a delivery specialist, an inventory manager, and an order
+              manager-we pair craftsmanship with care. Every job is reviewed for color accuracy,
+              material suitability, and finishing quality, ensuring consistently premium results for
+              businesses, schools, and individuals.
             </p>
+
+            {/* POSITIVE REPLACEMENT #2 */}
             <p className="text-gray-700 leading-7 mt-3 text-justify">
-              Because there’s no official website to display product samples or handle online
-              engagement, customers typically visit the premises in person for quotations, orders,
-              or samples. To overcome these limitations, the owner is moving toward a digitalized
-              business management system to improve efficiency, expand reach, and deliver a more
-              organized customer experience.
+              Customers choose Sahitha Printers for our quick turnarounds, transparent pricing, and
+              friendly service. We offer helpful design guidance, sample proofs on request, careful
+              packaging, and on-time delivery. Our reputation built since 1967 reflects reliability,
+              attention to detail, and the flexibility to handle both small custom runs and bulk
+              orders-always with a focus on quality and customer satisfaction.
             </p>
 
             <div className="mt-6 flex flex-wrap gap-3">
@@ -61,6 +65,7 @@ export default function About() {
               >
                 Explore Products
               </Link>
+              {/* 🔗 UPDATED: route Need Help? to the Help Center */}
               <Link
                 to="/support"
                 className="px-5 py-2 rounded-lg font-medium"
@@ -82,10 +87,10 @@ export default function About() {
         </div>
       </section>
 
-      {/* Info cards */}
-      <section className="max-w-6xl mx-auto px-4 pb-10 grid md:grid-cols-2 gap-8">
+      {/* Info cards — fixed centering & equal heights */}
+      <section className="max-w-6xl mx-auto px-4 pb-10 grid md:grid-cols-2 gap-8 items-stretch">
         {/* ⬇️ Replaced with slide bullets: Business Type & Current System */}
-        <div className="bg-white rounded-2xl shadow p-6 md:p-8">
+        <div className="bg-white rounded-2xl shadow p-6 md:p-8 h-full">
           <h2 className="text-2xl font-semibold mb-3" style={{ color: NAVY }}>Background</h2>
           <div className="space-y-4">
             <div>
@@ -109,7 +114,7 @@ export default function About() {
         </div>
 
         {/* ⬇️ Replaced with slide bullets: Customized Printing Services */}
-        <div className="bg-white rounded-2xl shadow p-6 md:p-8">
+        <div className="bg-white rounded-2xl shadow p-6 md:p-8 h-full">
           <h2 className="text-2xl font-semibold mb-3" style={{ color: NAVY }}>
             Customized Printing Services
           </h2>
@@ -133,7 +138,8 @@ export default function About() {
             <img src="/AboutUsimage01.jpg" alt="Front of the shop" className="w-full h-56 object-cover" />
           </div>
           <div className="bg-white rounded-xl shadow overflow-hidden">
-            <img src="/AboutUsimage02.jpg" alt="Team at work" className="w-full h-56 object-cover" />
+            {/* 🔁 Middle image changed as requested */}
+            <img src="/AboutUsimage04.jpg" alt="Printing in action" className="w-full h-56 object-cover" />
           </div>
           <div className="bg-white rounded-xl shadow overflow-hidden">
             <img src="/AboutUsimage03.jpg" alt="Shop interior" className="w-full h-56 object-cover" />
