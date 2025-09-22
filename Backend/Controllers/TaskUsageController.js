@@ -32,9 +32,13 @@ exports.getUsage = async (req, res) => {
  *  - Otherwise upsert and set status=pending
  */
 exports.submitUsage = async (req, res) => {
-  try {
-    const { id } = req.params; // taskId
-    const { items = [], note = "" } = req.body || {};
+   try {
+   // extra safety: even if route middleware changes later, enforce here
+    if (req.user?.role !== "worker") {
+      return res.status(403).json({ message: "Only workers can submit material usage." });
+   }
+     const { id } = req.params; // taskId
+     const { items = [], note = "" } = req.body || {};
 
     const task = await Task.findById(id).select("orderId type status");
     if (!task) return res.status(404).json({ message: "Task not found" });

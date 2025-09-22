@@ -112,16 +112,18 @@ export default function Home() {
     el.scrollBy({ left: dir * Math.round(el.clientWidth * 0.9), behavior: "smooth" });
   };
 
+  /* ✨ UPDATED: About text condensed to 8–10 lines using your document’s key points
+     + explicitly states FREE island-wide delivery. */
   const aboutText =
-    "Sahitha Printers is a full-service offset and digital print house based in Pannipitiya. "
-    + "For over six decades we’ve partnered with small businesses, schools and national brands to produce magazines, "
-    + "books, invitations, brochures, catalogs, stickers and labels, stationery, packaging, signage and more. "
-    + "Our pressroom blends modern machines with disciplined color management, so what you approve on screen is what "
-    + "arrives in your hands. We source reliable papers and eco-friendly inks, then finish with precision trimming, "
-    + "folding, binding, lamination, die-cutting and foiling for a premium feel. A dedicated prepress team checks artwork, "
-    + "prepares imposition and advises on materials so you always get the best value. We’re known for fast turnarounds, "
-    + "clear communication and dependable island-wide delivery. Whether you’re printing 50 personalized pieces or 50,000 "
-    + "high-volume items, our job is simple: make your brand look its best—every single time.";
+    "Sahitha Printers is a small, sole-proprietorship in Pannipitiya, established in 1967 by Mr. B. L. L. Hemantha. "
+    + "For over five decades we’ve delivered customized printing for local businesses and schools. "
+    + "Our services include labels, leaflets, business cards, bill books, calendars and other tailored items. "
+    + "A 12-member team-designers, machine operators, general workers, a delivery person, an inventory manager and an order manager-handles every job. "
+    + "Many processes are still manual: orders, pricing and records are managed by phone, handwritten notes and face-to-face interactions. "
+    + "Because there’s no official website yet, most customers visit the shop to get quotes, place orders or view samples. "
+    + "To improve speed and accuracy, we’re moving to a digital business management system that expands reach and organizes operations. "
+    + "We value clear communication, consistent quality and on-time service. "
+    + "And yes-We offer FREE island-wide delivery.";
 
   return (
     <>
@@ -169,7 +171,7 @@ export default function Home() {
               Welcome to Sahitha Printers
             </h1>
             <p className="mt-3 opacity-80" style={{ color: NAVY }}>
-              Offset & digital printing, finishing and deliveries—done right. Sign in to request a
+              Offset printing, finishing and deliveries-done right. Sign in to request a
               quotation or browse our most popular products.
             </p>
 

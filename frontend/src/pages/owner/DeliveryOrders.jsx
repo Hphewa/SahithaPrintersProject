@@ -37,20 +37,44 @@ function daysLeft(due) {
   return Math.round((x - today) / (1000*60*60*24));
 }
 
-/* Navy, subtle pills for statuses */
+/* ⬇️ UPDATED: lighter, meaningful, and clearly distinct colors for statuses */
 function badge(s) {
-  const label = String(s || "").replaceAll("_"," ");
+  const raw = String(s || "");
+  const key = raw.toLowerCase().replaceAll("_", " ").trim();
+
+  // Pastel-style backgrounds with readable text + subtle borders
+  // Distinct choices for the 5 you mentioned:
+  // delivered (green), at location (purple), arriving soon (yellow),
+  // dispatched (light blue), assigned to rider (orange)
+  const STATUS_STYLES = {
+    "delivered":         { bg: "#D1FAE5", bd: "#34D399", fg: "#065F46" }, // light green
+    "at location":       { bg: "#EDE9FE", bd: "#A78BFA", fg: "#5B21B6" }, // light purple
+    "arriving soon":     { bg: "#FEF9C3", bd: "#FACC15", fg: "#854D0E" }, // light yellow
+
+    // ✅ CHANGED: dispatched is now light blue
+    "dispatched":        { bg: "#DBEAFE", bd: "#60A5FA", fg: "#1E40AF" }, // light blue
+
+    "assigned to rider": { bg: "#FFEDD5", bd: "#FB923C", fg: "#9A3412" }, // light orange
+
+    // Keep “in transit” distinct by using cyan
+    "in transit":        { bg: "#CFFAFE", bd: "#22D3EE", fg: "#155E75" }, // light cyan
+    "assigned":          { bg: "#E0E7FF", bd: "#818CF8", fg: "#3730A3" }, // light indigo
+    "cancelled":         { bg: "#FEE2E2", bd: "#F87171", fg: "#991B1B" }, // light red
+  };
+
+  const chosen = STATUS_STYLES[key] || { bg: "#FFFFFF", bd: `${NAVY}22`, fg: NAVY };
+
   return (
     <span
-      className="inline-flex items-center rounded-full px-3 py-1 text-xs font-medium"
+      className="inline-flex items-center rounded-full px-3 py-1 text-xs font-medium pill pill--status"
       style={{
-        background: "#fff",
-        color: NAVY,
-        border: `1px solid ${NAVY}22`,
+        background: chosen.bg,
+        color: chosen.fg,
+        border: `1px solid ${chosen.bd}`,
         textTransform: "none",
       }}
     >
-      {label}
+      {raw.replaceAll("_", " ")}
     </span>
   );
 }
@@ -64,7 +88,7 @@ function dueBadge(d) {
   };
   return (
     <span
-      className="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium"
+      className="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium pill pill--due"
       style={base}
     >
       {dl < 0 ? "overdue" : dl === 0 ? "today" : `${dl} day(s)`}
@@ -95,7 +119,7 @@ function NoteViewModal({ open, onClose, delivery }) {
             <span className="opacity-70">Status:</span>{badge(delivery.status)}
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-3">
             <div>
               <div className="opacity-70">Customer</div>
               <div>{delivery.orderId?.customerId?.first_name || delivery.orderId?.customerId?.name} {delivery.orderId?.customerId?.last_name || ""}</div>
@@ -339,7 +363,7 @@ export default function DeliveryOrders() {
 
   return (
     <div className="min-h-screen" style={{ backgroundColor: BG }}>
-      {/* Page-scoped styles: navy buttons same size */}
+      {/* Page-scoped styles: alignment & sizing */}
       <style>{`
         .delivery-scope .btn,
         .delivery-scope .btn-primary,
@@ -354,9 +378,7 @@ export default function DeliveryOrders() {
           min-width: 120px !important;
           padding: 0 14px !important;
         }
-        .delivery-scope .btn-ghost {
-          color: ${NAVY} !important;
-        }
+        .delivery-scope .btn-ghost { color: ${NAVY} !important; }
         .delivery-scope .btn:disabled {
           background: #e8ecf6 !important;
           border-color: #e8ecf6 !important;
@@ -364,6 +386,48 @@ export default function DeliveryOrders() {
           cursor: not-allowed !important;
           opacity: 1 !important;
         }
+
+        /* Red export button */
+        .delivery-scope .download-report-btn {
+          background: #DC2626 !important;
+          border-color: #DC2626 !important;
+          color: #fff !important;
+        }
+        .delivery-scope .download-report-btn:hover { filter: brightness(0.95); }
+
+        /* Outline navy View */
+        .delivery-scope .view-btn {
+          background: #ffffff !important;
+          color: ${NAVY} !important;
+          border-color: ${NAVY} !important;
+        }
+        .delivery-scope .view-btn:hover { background: ${NAVY}0D !important; }
+
+        /* Uniform pill sizing for date/status chips */
+        .delivery-scope .pill {
+          display: inline-flex !important;
+          align-items: center !important;
+          justify-content: center !important;
+          height: 28px !important;
+          min-width: 110px !important;
+          padding: 0 10px !important;
+          border-radius: 9999px !important;
+          font-size: 12px !important;
+          font-weight: 600 !important;
+          line-height: 1 !important;
+          white-space: nowrap !important;
+        }
+
+        /* Center table headers/cells vertically, and center specific columns */
+        .delivery-scope table th,
+        .delivery-scope table td {
+          vertical-align: middle !important;
+        }
+        .delivery-scope th.text-center,
+        .delivery-scope td.text-center {
+          text-align: center !important;
+        }
+        .delivery-scope .actions-col { width: 240px; text-align: center !important; }
       `}</style>
 
       {/* Header card */}
@@ -381,7 +445,8 @@ export default function DeliveryOrders() {
       {/* Toolbar + Export */}
       <section className="max-w-7xl mx-auto px-4 py-6 delivery-scope">
         <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
-          <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
+          {/* md:items-start keeps labels above fields; mt-6 aligns buttons with inputs */}
+          <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
             <div className="flex flex-wrap gap-3">
               <label className="form-control">
                 <span className="label-text" style={{ color: NAVY }}>Search order/customer</span>
@@ -408,12 +473,13 @@ export default function DeliveryOrders() {
                 </select>
               </label>
 
-              <div className="self-end">
+              {/* NEW: mt-6 to align button with inputs */}
+              <div className="self-start mt-6">
                 <button className="btn" onClick={load}>Refresh</button>
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-3 items-end">
+            <div className="flex flex-wrap gap-3 items-start">
               <label className="form-control">
                 <span className="label-text" style={{ color: NAVY }}>From</span>
                 <input
@@ -434,8 +500,9 @@ export default function DeliveryOrders() {
                 />
               </label>
 
-              <div className="self-end">
-                <button className="btn" onClick={onDownloadReport}>
+              {/* NEW: mt-6 to align button with inputs */}
+              <div className="self-start mt-6">
+                <button className="btn download-report-btn" onClick={onDownloadReport}>
                   Download Delivery Report
                 </button>
               </div>
@@ -460,9 +527,9 @@ export default function DeliveryOrders() {
                     <th>Customer</th>
                     <th>Assigned to</th>
                     <th>Address</th>
-                    <th className="whitespace-nowrap">Delivery date</th>
-                    <th>Status</th>
-                    <th></th>
+                    <th className="text-center whitespace-nowrap">Delivery date</th>
+                    <th className="text-center">Status</th>
+                    <th className="actions-col"> </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -475,24 +542,30 @@ export default function DeliveryOrders() {
                       </td>
                       <td>{d.assignedTo?.name}</td>
                       <td className="max-w-xs truncate" title={d.address}>{d.address}</td>
-                      <td className="flex items-center gap-2">
-                        {fmtDate(d.deliveryDate)} {dueBadge(d.deliveryDate)}
+
+                      <td className="date-cell text-center">
+                        <div className="flex items-center justify-center gap-2">
+                          <span>{fmtDate(d.deliveryDate)}</span>
+                          {dueBadge(d.deliveryDate)}
+                        </div>
                       </td>
-                      <td>{badge(d.status)}</td>
-                      <td className="flex flex-wrap gap-2">
+
+                      <td className="status-cell text-center">
+                        {badge(d.status)}
+                      </td>
+
+                      <td className="flex flex-wrap gap-2 justify-center">
                         <a className="btn btn-sm" href={mapsUrl(d.address)} target="_blank" rel="noreferrer">Map</a>
 
-                        {/* NEW: View driver note / cancel details */}
                         {["delivered","cancelled"].includes(d.status) && (
                           <button
-                            className="btn btn-sm"
+                            className="btn btn-sm view-btn"
                             onClick={() => { setViewDelivery(d); setViewOpen(true); }}
                           >
                             View
                           </button>
                         )}
 
-                        {/* Edit / Cancel / Transit progression for old states */}
                         {d.status === "assigned" && (
                           <>
                             <button
@@ -512,7 +585,6 @@ export default function DeliveryOrders() {
                           </button>
                         )}
 
-                        {/* NEW: reassign flow when cancelled */}
                         {d.status === "cancelled" && (
                           <button
                             className="btn btn-sm"

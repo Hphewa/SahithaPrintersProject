@@ -43,8 +43,6 @@ const inventoryReportRoutes   = require("./Routes/ReportRoutes");    // /api/rep
 const stockAlertRoutes        = require("./Routes/StockAlertRoutes");
 const { nightlyRecheck }      = require("./Controllers/stockMonitor");
 
-/* ✅ Chat API (added) */
-const chatRouter              = require("./Routes/chatRoutes"); // /api/chat
 
 /* ---------------- APP & MIDDLEWARE ---------------- */
 const app = express();
@@ -90,8 +88,7 @@ app.use("/api/notifications", NotificationRoutes);
 app.use("/api/stock-alerts", stockAlertRoutes);
 app.use("/api/supply-reports", supplyReportRoutes);
 
-/* ✅ mount chat routes (added) */
-app.use("/api/chat", chatRouter);
+
 
 /* ---------------- SOCKET.IO ---------------- */
 const server = http.createServer(app);

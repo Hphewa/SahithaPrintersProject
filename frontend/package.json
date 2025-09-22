@@ -26,6 +26,8 @@
     "html2pdf.js": "^0.10.3",
     "jspdf": "^2.5.2",
     "jspdf-autotable": "^3.8.4",
+    "leaflet": "^1.9.4",
+    "leaflet-routing-machine": "^3.2.12",
     "lucide-react": "^0.539.0",
     "pdfkit": "^0.17.2",
     "print": "^1.2.0",

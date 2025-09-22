@@ -3,24 +3,46 @@ import { useMemo, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { FAQS } from "../../data/faqs";
-import { useNavigate } from "react-router-dom";
 
-// ✅ Lucide icons
-import { MessageCircle, Phone, Mail } from "lucide-react";
+// ✅ Only the icon we use
+import { MessageCircle } from "lucide-react";
 
 const NAVY = "#0B2A6B";
 const PILL_BORDER = NAVY;
 const ANSWER_BG = "rgba(11, 42, 107, 0.06)";
 
+// ⚠️ Update this if needed — I used 0781127322 based on your digits.
+// WhatsApp requires E.164 (+94 without leading 0)
+const WHATSAPP_E164 = "+94781127322";
+const WA_LINK = `https://wa.me/${WHATSAPP_E164.replace(
+  "+",
+  ""
+)}?text=Hi%20Sahitha%20Printers%2C%20I%20need%20help%20with...`;
+
 export default function HelpCenter() {
   const [query, setQuery] = useState("");
-  const navigate = useNavigate();
 
+  // Hide any FAQ that is about "submit complaint"
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return FAQS;
-    return FAQS.filter(
-      (it) => it.q.toLowerCase().includes(q) || it.a.toLowerCase().includes(q)
+    const base = !q
+      ? FAQS
+      : FAQS.filter(
+          (it) =>
+            it.q.toLowerCase().includes(q) || it.a.toLowerCase().includes(q)
+        );
+
+    const HIDE = [
+      "complaint",
+      "submit a complaint",
+      "how can i submit a complaint",
+    ];
+    return base.filter(
+      (it) =>
+        !HIDE.some(
+          (k) =>
+            it.q.toLowerCase().includes(k) || it.a.toLowerCase().includes(k)
+        )
     );
   }, [query]);
 
@@ -38,7 +60,10 @@ export default function HelpCenter() {
       >
         <div className="bg-white/70">
           <div className="max-w-6xl mx-auto px-4 py-14 text-center">
-            <h1 className="text-3xl md:text-5xl font-semibold" style={{ color: NAVY }}>
+            <h1
+              className="text-3xl md:text-5xl font-semibold"
+              style={{ color: NAVY }}
+            >
               How can we help you today?
             </h1>
             <p className="mt-3 opacity-80" style={{ color: NAVY }}>
@@ -52,8 +77,20 @@ export default function HelpCenter() {
                 style={{ border: `1px solid ${NAVY}`, color: NAVY }}
               >
                 <svg width="20" height="20" viewBox="0 0 24 24">
-                  <path d="M21 21l-4.3-4.3" stroke="currentColor" strokeWidth="2" fill="none" />
-                  <circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="2" fill="none" />
+                  <path
+                    d="M21 21l-4.3-4.3"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    fill="none"
+                  />
+                  <circle
+                    cx="11"
+                    cy="11"
+                    r="7"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    fill="none"
+                  />
                 </svg>
                 <input
                   type="text"
@@ -63,7 +100,10 @@ export default function HelpCenter() {
                   onChange={(e) => setQuery(e.target.value)}
                 />
               </label>
-              <div className="text-sm mt-2 opacity-70" style={{ color: NAVY }}>
+              <div
+                className="text-sm mt-2 opacity-70"
+                style={{ color: NAVY }}
+              >
                 {filtered.length} result{filtered.length !== 1 ? "s" : ""}
               </div>
             </div>
@@ -125,53 +165,52 @@ export default function HelpCenter() {
         </div>
       </section>
 
-      {/* Contact options with icons */}
+      {/* Personalized help — ONLY WhatsApp */}
       <section className="bg-base-200">
         <div className="max-w-6xl mx-auto px-4 py-12">
-          <h3 className="text-center text-2xl font-semibold mb-8" style={{ color: NAVY }}>
-            Do you need personalized help?
+          <h3
+            className="text-center text-2xl font-semibold mb-8"
+            style={{ color: NAVY }}
+          >
+            Do you need personal help?
           </h3>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {/* Chat */}
-            <div className="rounded-2xl bg-white border p-6 text-center" style={{ borderColor: NAVY }}>
-              <MessageCircle size={40} className="mx-auto mb-3 text-blue-600" />
+          {/* ✅ Center the single card */}
+          <div className="flex justify-center">
+            <div
+              className="rounded-2xl bg-white border p-6 text-center w-full max-w-md"
+              style={{ borderColor: NAVY }}
+            >
+              <MessageCircle
+                size={40}
+                className="mx-auto mb-3"
+                style={{ color: "#25D366" }}
+              />
               <h4 className="font-semibold mb-1" style={{ color: NAVY }}>
-                Chat with our operator
+                Chat with us on WhatsApp
               </h4>
               <p className="opacity-70 mb-4" style={{ color: NAVY }}>
-                Quick answers about orders, artwork, and delivery.
+                Quick answers about quotations, orders, artwork, and delivery.
               </p>
-              <button
-                type="button"
+              <a
+                href={WA_LINK}
+                target="_blank"
+                rel="noreferrer"
                 className="btn"
-                style={{ backgroundColor: NAVY, borderColor: NAVY, color: "#fff" }}
-                onClick={() => navigate("/chat")}
+                style={{
+                  backgroundColor: NAVY,
+                  borderColor: NAVY,
+                  color: "#fff",
+                }}
               >
-                Start the Chat
-              </button>
-            </div>
-
-            {/* Phone */}
-            <div className="rounded-2xl bg-white border p-6 text-center" style={{ borderColor: NAVY }}>
-              <Phone size={40} className="mx-auto mb-3 text-green-600" />
-              <h4 className="font-semibold mb-1" style={{ color: NAVY }}>
-                Call Customer Support
-              </h4>
-              <p className="opacity-70 mb-4" style={{ color: NAVY }}>Mon–Fri 9:00–18:00</p>
-              <a href="tel:+94112841251" className="btn btn-outline">011 284 1251</a>
-            </div>
-
-            {/* Mail */}
-            <div className="rounded-2xl bg-white border p-6 text-center" style={{ borderColor: NAVY }}>
-              <Mail size={40} className="mx-auto mb-3 text-red-600" />
-              <h4 className="font-semibold mb-1" style={{ color: NAVY }}>
-                Write us & open a ticket
-              </h4>
-              <p className="opacity-70 mb-4" style={{ color: NAVY }}>
-                Send details and attachments—we’ll reply by email.
-              </p>
-              <a href="/support/ticket" className="btn btn-outline">Fill out the form</a>
+                Start WhatsApp Chat
+              </a>
+              <div
+                className="mt-3 text-sm opacity-70"
+                style={{ color: NAVY }}
+              >
+                {WHATSAPP_E164}
+              </div>
             </div>
           </div>
         </div>
