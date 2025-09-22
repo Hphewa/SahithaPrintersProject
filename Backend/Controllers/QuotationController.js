@@ -293,77 +293,171 @@ async function updateByManager(req, res) {
   try {
     const { id } = req.params;
     const {
-      finalPrice, managerNote, status,
-      paperTypeId, sizeId, colorMode, sides, quantity,
+      finalPrice,
+      managerNote,
+      status,          // "pending" | "accepted" | "rejected"
 
-      // NEW: pricing inputs to persist
-      paperSheets,   // number >= 0
-      extraCost,     // number >= 0
+      paperTypeId,     // may be "", null, or valid id
+      sizeId,          // may be "", null, or valid id
+      colorMode,       // "OneColor" | "TwoColor" | "FourColor" | ""
+      sides,           // "single" | "double" | ""
+
+      paperSheets,     // number >= 0
+      extraCost,       // number >= 0
     } = req.body;
 
     const q = await Quotation.findById(id);
     if (!q) return res.status(404).json({ message: "Quotation not found." });
 
+    // 1) Only PENDING can be modified by manager (final & read-only afterwards)
+    if (q.status !== "pending") {
+      return res.status(400).json({
+        message:
+          q.status === "accepted"
+            ? "This quotation has been ACCEPTED and cannot be modified or re-opened."
+            : "This quotation has been REJECTED and cannot be modified or re-opened.",
+      });
+    }
+
     const clean = (v) => (v === "" || v === null ? undefined : v);
-    const num   = (v) => (v === "" || v === null || v === undefined ? undefined : Number(v));
+    const num   = (v) =>
+      v === "" || v === null || v === undefined ? undefined : Number(v);
 
     const pid = q.productId;
 
-    // --- existing validations for options (unchanged) ---
-    // ... your existing paperTypeId / sizeId / colorMode / sides / quantity logic ...
+    // 2) APPLY manager-provided option fields BEFORE validating
+    // paperTypeId
+    if ("paperTypeId" in req.body) {
+      const val = clean(paperTypeId);
+      if (val) {
+        const ok = await ProductPaper.exists({ _id: val, product: pid });
+        if (!ok)
+          return res
+            .status(400)
+            .json({ message: "Invalid paper type for this product." });
+        q.paperTypeId = val;
+      } else {
+        q.paperTypeId = undefined;
+      }
+    }
 
-    // === NEW: assign paperSheets / extraCost ===
+    // sizeId
+    if ("sizeId" in req.body) {
+      const val = clean(sizeId);
+      if (val) {
+        const ok = await ProductSize.exists({ _id: val, product: pid });
+        if (!ok)
+          return res
+            .status(400)
+            .json({ message: "Invalid size for this product." });
+        q.sizeId = val;
+      } else {
+        q.sizeId = undefined;
+      }
+    }
+
+    // colorMode
+    if ("colorMode" in req.body) {
+      const val = clean(colorMode);
+      if (val) {
+        const allowed = ["OneColor", "TwoColor", "FourColor"];
+        if (!allowed.includes(val))
+          return res.status(400).json({ message: "Invalid color mode." });
+        q.colorMode = val;
+      } else {
+        q.colorMode = undefined;
+      }
+    }
+
+    // sides
+    if ("sides" in req.body) {
+      const val = clean(sides);
+      if (val) {
+        const allowed = ["single", "double"];
+        if (!allowed.includes(val))
+          return res.status(400).json({ message: "Invalid sides value." });
+        q.sides = val;
+      } else {
+        q.sides = undefined;
+      }
+    }
+
+    // pricing inputs
     if (paperSheets !== undefined) {
       const n = num(paperSheets);
-      if (!Number.isFinite(n) || n < 0) return res.status(400).json({ message: "paperSheets must be ≥ 0." });
+      if (!Number.isFinite(n) || n < 0)
+        return res.status(400).json({ message: "paperSheets must be ≥ 0." });
       q.paperSheets = n;
     }
     if (extraCost !== undefined) {
       const n = num(extraCost);
-      if (!Number.isFinite(n) || n < 0) return res.status(400).json({ message: "extraCost must be ≥ 0." });
+      if (!Number.isFinite(n) || n < 0)
+        return res.status(400).json({ message: "extraCost must be ≥ 0." });
       q.extraCost = n;
     }
 
-    // === existing: finalPrice / managerNote / status ===
+    // finalPrice / note
     if (finalPrice !== undefined) {
       const f = Number(finalPrice);
-      if (!Number.isFinite(f) || f < 0) return res.status(400).json({ message: "finalPrice must be ≥ 0." });
+      if (!Number.isFinite(f) || f < 0)
+        return res.status(400).json({ message: "finalPrice must be ≥ 0." });
       q.finalPrice = f;
     }
     if (managerNote !== undefined) q.managerNote = managerNote;
 
-    if (status !== undefined) {
-      const allowed = ["pending", "accepted", "rejected"];
-      if (!allowed.includes(status)) return res.status(400).json({ message: "Invalid status." });
-      q.status = status;
-    }
-
-    // --- existing guardrails for options ---
+    // 3) VALIDATE required fields when pricing or accepting
     const needsPaper = (await ProductPaper.countDocuments({ product: pid })) > 0;
     const needsSize  = (await ProductSize.countDocuments({ product: pid })) > 0;
 
-    if ((finalPrice !== undefined || status === "accepted") && needsPaper && !q.paperTypeId)
+    const pricingOrAccept =
+      finalPrice !== undefined || status === "accepted";
+
+    if (pricingOrAccept && needsPaper && !q.paperTypeId)
       return res.status(400).json({ message: "Please select a paper type." });
 
-    if ((finalPrice !== undefined || status === "accepted") && needsSize && !q.sizeId)
+    if (pricingOrAccept && needsSize && !q.sizeId)
       return res.status(400).json({ message: "Please select a size." });
 
-    if ((finalPrice !== undefined || status === "accepted") && !q.colorMode)
+    if (pricingOrAccept && !q.colorMode)
       return res.status(400).json({ message: "Please select a color mode." });
 
-    if ((finalPrice !== undefined || status === "accepted") && !q.sides)
-      return res.status(400).json({ message: "Please select sides (single/double)." });
+    if (pricingOrAccept && !q.sides)
+      return res
+        .status(400)
+        .json({ message: "Please select sides (single/double)." });
 
-    // NEW: require paperSheets > 0 when pricing/accepting
-    if ((finalPrice !== undefined || status === "accepted") && (!Number.isFinite(q.paperSheets) || q.paperSheets <= 0))
+    if (pricingOrAccept && (!Number.isFinite(q.paperSheets) || q.paperSheets <= 0))
       return res.status(400).json({ message: "Enter paper sheets (> 0)." });
+
+    // 4) status transitions + note rule for rejection
+    if (status !== undefined) {
+      const allowed = ["pending", "accepted", "rejected"];
+      if (!allowed.includes(status))
+        return res.status(400).json({ message: "Invalid status." });
+
+      if (status === "rejected") {
+        const note = (q.managerNote || "").trim();
+        if (!note)
+          return res
+            .status(400)
+            .json({ message: "Manager note is required to reject." });
+      }
+
+      q.status = status;
+    }
 
     await q.save();
     await q.populate([
-      { path: "productId",   select: "productName artworkCost machineCost plateCost additionalCost" },
+      {
+        path: "productId",
+        select: "productName artworkCost machineCost plateCost additionalCost",
+      },
       { path: "paperTypeId", select: "paperType paperPrice" },
-      { path: "sizeId",      select: "size" },
-      { path: "customerId",  select: "first_name last_name name email phone_number" },
+      { path: "sizeId", select: "size" },
+      {
+        path: "customerId",
+        select: "first_name last_name name email phone_number",
+      },
     ]);
 
     res.json({ message: "Updated", data: q });
@@ -372,6 +466,7 @@ async function updateByManager(req, res) {
     res.status(500).json({ message: e.message });
   }
 }
+
 
 
 

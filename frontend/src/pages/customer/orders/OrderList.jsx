@@ -618,7 +618,7 @@ function EmptyState() {
       >
         <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor">
           <path d="M4 7h16M4 12h10M4 17h7" strokeWidth="1.5" />
-        </svg>
+        </svg> 
       </div>
       <h3 className="text-lg font-semibold" style={{ color: NAVY }}>
         No orders yet
