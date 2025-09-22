@@ -10,7 +10,6 @@ export default function OwnerHome() {
     <div className="min-h-screen" style={{ backgroundColor: BG }}>
       {/* Page-scoped style to normalize button colors/sizes on this page only */}
       <style>{`
-        /* Scope everything to this page container */
         .owner-scope .btn,
         .owner-scope .btn-primary,
         .owner-scope .btn-outline {
@@ -18,16 +17,17 @@ export default function OwnerHome() {
           border-color: ${NAVY} !important;
           color: #ffffff !important;
           border-radius: 9999px !important; /* pill */
-          height: 40px !important;
-          min-width: 140px !important;
-          padding: 0 16px !important;
+          height: 32px !important;          /* smaller height */
+          min-width: 100px !important;      /* smaller width */
+          padding: 0 12px !important;       /* tighter padding */
+          font-size: 13px !important;       /* slightly smaller text */
+          line-height: 1.2 !important;
         }
         .owner-scope .btn:hover,
         .owner-scope .btn-primary:hover,
         .owner-scope .btn-outline:hover {
           filter: brightness(0.95);
         }
-        /* Disabled look (e.g., "Assign Delivery" when not allowed) */
         .owner-scope .btn:disabled {
           background: #e8ecf6 !important;
           border-color: #e8ecf6 !important;
@@ -55,7 +55,8 @@ export default function OwnerHome() {
 
       {/* Primary actions */}
       <section className="max-w-6xl mx-auto px-4 py-6 owner-scope">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
+        {/* 🔹 4 columns in one row */}
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 items-stretch">
           {/* Manage Workers */}
           <Link
             to="/owner/workers"
@@ -185,12 +186,12 @@ export default function OwnerHome() {
             </div>
           </Link>
 
-          {/* NEW: Delivery Calendar quick link */}
+          {/* Delivery Calendar */}
           <Link
             to="/owner/delivery-calendar"
-            className="group rounded-2xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition"
+            className="group rounded-2xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition h-full"
           >
-            <div className="p-6">
+            <div className="p-6 flex h-full flex-col">
               <div className="flex items-center justify-between">
                 <div
                   className="h-12 w-12 rounded-xl flex items-center justify-center text-xl"
@@ -222,7 +223,7 @@ export default function OwnerHome() {
                 Hover dates to see all deliveries.
               </p>
 
-              <div className="mt-5">
+              <div className="mt-auto pt-5">
                 <span className="btn">Open</span>
               </div>
             </div>
@@ -267,7 +268,6 @@ export default function OwnerHome() {
           </div>
         </Link>
 
-        {/* Completed Orders widget (buttons inside are normalized by the scoped styles above) */}
         <div className="mt-6">
           <CompletedOrdersCard />
         </div>

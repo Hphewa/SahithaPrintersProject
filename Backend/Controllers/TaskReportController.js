@@ -1,4 +1,6 @@
 // Backend/Controllers/TaskReportController.js
+const fs = require("fs");
+const path = require("path");
 const PDFDocument = require("pdfkit");
 const Task = require("../Model/Task");
 
@@ -163,7 +165,7 @@ exports.getPDF = async (req, res) => {
       late:        "#e53935",
       roleWorker:  "#6c71c4",
       roleDesigner:"#2aa198",
-      tableHeadBg: "#203ea2",      // employee table
+      tableHeadBg: "#203ea2",
       tableHeadFg: "#ffffff",
       rowAlt:      "#f5f7fb",
       cardBorder:  "#d9dde3",
@@ -171,7 +173,7 @@ exports.getPDF = async (req, res) => {
       meta:        "#475467",
       barBack:     "#E9EEF5",
       barText:     "#0F172A",
-      lateHeadBg:  "#c1121f"       // red header for Late Tasks
+      lateHeadBg:  "#c1121f"
     };
 
     const doc = new PDFDocument({ margin: 40, size: "A4" });
@@ -274,18 +276,62 @@ exports.getPDF = async (req, res) => {
       return y + rows.length * rowH;
     }
 
-    /* ===== Title ===== */
-    doc.fontSize(16).text("Sahitha Printers", LEFT, undefined, { continued: true }).text(" — Task Management Report");
-    doc.moveDown(0.3);
-    doc.fontSize(10).fillColor(C.textMuted)
-       .text(`Generated: ${fmt(new Date())}`)
-       .text(`Period (${report.range.field === "dueDate" ? "due date" : "created date"}): ${fmt(report.range.from)}  →  ${fmt(report.range.to)}`)
-       .fillColor("#000");
-    doc.moveDown(0.5);
-    doc.moveTo(LEFT, doc.y).lineTo(RIGHT, doc.y).strokeColor(C.grid).stroke();
+    /* ===== Header with logo + address (ONLY land number) ===== */
+    // Try common image files from frontend/public (PNG/JPG are supported by PDFKit)
+    const tryPaths = [
+      path.resolve(__dirname, "..", "..", "frontend", "public", "sahithLogo.jpg"),
+      path.resolve(__dirname, "..", "..", "frontend", "public", "logo192.png"),
+      path.resolve(__dirname, "..", "..", "frontend", "public", "logo512.png"),
+    ];
+    const logoPath = tryPaths.find(p => fs.existsSync(p));
+
+    const titleY = 48;
+    const logoSize = 46;
+    const leftX = LEFT;
+
+    if (logoPath) {
+      doc.image(logoPath, leftX, titleY - 6, { width: logoSize, height: logoSize });
+    } else {
+      // fallback initials bubble
+      doc.save()
+        .circle(leftX + logoSize / 2, titleY + logoSize / 2 - 6, logoSize / 2)
+        .fill("#1f3fa3")
+        .fillColor("#fff")
+        .fontSize(16)
+        .text("SP", leftX + 6, titleY + 8, { width: logoSize, align: "center" })
+        .restore();
+    }
+
+    const hdrX = leftX + logoSize + 12;
+    doc.font("Helvetica-Bold").fontSize(20).fillColor("#0f1e5a").text("Sahitha Printers", hdrX, titleY - 2);
+    doc.font("Helvetica").fontSize(11).fillColor("#1f2d5c")
+       .text("Pannipitiya, Sri Lanka", hdrX, titleY + 20)
+       .fillColor("#1f2d5c")
+       .text("Land: 011 284 1251", hdrX, titleY + 36);
+
+    doc.moveDown(2.2);
+    doc.font("Helvetica-Bold").fontSize(13).fillColor("#000").text("Task Management Report", LEFT, titleY + 54);
+    doc.font("Helvetica").fontSize(10).fillColor(C.textMuted)
+       .text(`Generated: ${fmt(new Date())}`, LEFT, titleY + 70)
+       .text(`Period (created date): ${fmt(report.range.from)}  |  ${fmt(report.range.to)}`, LEFT, titleY + 84);
+    doc.moveTo(LEFT, titleY + 102).lineTo(RIGHT, titleY + 102).strokeColor(C.grid).stroke();
+
+    doc.y = titleY + 110;
 
     /* ===== Summary card ===== */
-    const cardY = doc.y + 10;
+    function card(x, y, w, h, headerColor, title) {
+      doc.save()
+        .roundedRect(x, y, w, h, 10)
+        .lineWidth(0.5).strokeColor(C.cardBorder).stroke()
+        .clip()
+        .fillColor(C.cardBg).rect(x, y, w, h).fill()
+        .restore();
+      doc.save().roundedRect(x, y, w, 28, 10).clip().rect(x, y, w, 28).fill(headerColor).restore();
+      doc.fillColor("#fff").fontSize(11).text(title, x + 10, y + 8);
+      doc.fillColor("#000");
+    }
+
+    const cardY = doc.y + 8;
     const cardH = 210;
     card(LEFT, cardY, CONTENT_W, cardH, C.headerBlue, "Summary Dashboard");
 
@@ -396,16 +442,15 @@ exports.getPDF = async (req, res) => {
     const afterBarsY = drawHBarList(LEFT, doc.y, CONTENT_W, 36, report.topPerformers, "#34d399", "#059669");
     doc.y = afterBarsY + 10;
 
-    /* ===== Late Tasks — simplified table: Task · Type · Employee · Due (Due widened) ===== */
+    /* ===== Late Tasks (Top 5) ===== */
     if ((report.lateTop || []).length) {
       sectionHeader("Late Tasks (Top 5)");
 
-      // Wider Due column for full date/time visibility
       const L = [
-        { key: "title",        label: "Task",     width: Math.floor(CONTENT_W * 0.38) }, // 38%
-        { key: "type",         label: "Type",     width: Math.floor(CONTENT_W * 0.16) }, // 16%
-        { key: "employeeName", label: "Employee", width: Math.floor(CONTENT_W * 0.22) }, // 22%
-        { key: "dueDate",      label: "Due",      width: Math.floor(CONTENT_W * 0.24) }, // 24%
+        { key: "title",        label: "Task",     width: Math.floor(CONTENT_W * 0.38) },
+        { key: "type",         label: "Type",     width: Math.floor(CONTENT_W * 0.16) },
+        { key: "employeeName", label: "Employee", width: Math.floor(CONTENT_W * 0.22) },
+        { key: "dueDate",      label: "Due",      width: Math.floor(CONTENT_W * 0.24) },
       ];
       const wSum = L.reduce((s, c) => s + c.width, 0);
       L[L.length - 1].width += (CONTENT_W - wSum);
@@ -414,8 +459,6 @@ exports.getPDF = async (req, res) => {
       let lx = LEFT, ly2 = doc.y;
 
       addPageIfNeeded(headH2 + rowH2 * (report.lateTop.length + 1));
-
-      // red header
       doc.save().rect(LEFT, ly2, CONTENT_W, headH2).fill(C.lateHeadBg).restore();
       doc.font("Helvetica-Bold").fontSize(10).fillColor("#fff");
       L.forEach(c => { doc.text(c.label, lx + 8, ly2 + 6, { width: c.width - 12 }); lx += c.width; });
@@ -424,7 +467,6 @@ exports.getPDF = async (req, res) => {
 
       report.lateTop.forEach((row, idx) => {
         if (ly2 + rowH2 > PAGE_H - doc.page.margins.bottom - FOOTER_H) {
-          // new page – repeat header
           doc.addPage();
           lx = LEFT; ly2 = 50;
           doc.fontSize(14).text("Late Tasks (Top 5) — continued", LEFT, ly2, { width: CONTENT_W });
@@ -442,7 +484,6 @@ exports.getPDF = async (req, res) => {
         L.forEach(c => {
           let val = row[c.key];
           if (c.key === "dueDate") {
-            // show full date/time (no truncation), right-aligned
             val = fmt(val);
             doc.fontSize(10).text(val, lx + 8, ly2 + 6, { width: c.width - 12, align: "right" });
           } else {
@@ -458,7 +499,7 @@ exports.getPDF = async (req, res) => {
       doc.y = ly2 + 6;
     }
 
-    /* ===== Footer (last page only) ===== */
+    /* ===== Footer ===== */
     const footerY = Math.min(PAGE_H - doc.page.margins.bottom, doc.y + 20);
     doc.fontSize(9).fillColor(C.textMuted)
        .text("Generated by Owner · For internal use only", LEFT, footerY, { width: CONTENT_W, align: "center" });
