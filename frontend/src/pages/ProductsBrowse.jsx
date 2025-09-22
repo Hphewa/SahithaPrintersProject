@@ -155,6 +155,9 @@ export default function ProductsBrowse() {
           </div>
         )}
       </div>
+      
     </div>
+    
   );
+  
 }

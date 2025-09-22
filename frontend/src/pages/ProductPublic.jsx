@@ -257,6 +257,7 @@ export default function ProductPublic() {
           </div>
         </div>
       </div>
+      
     </div>
   );
 }
