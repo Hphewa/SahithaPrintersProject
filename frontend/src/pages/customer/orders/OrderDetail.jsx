@@ -452,6 +452,7 @@ export default function OrderDetail() {
                   className="w-full border rounded-lg p-2.5"
                   value={finalAmt}
                   onChange={(e) => setFinalAmt(e.target.value)}
+                  readOnly
                 />
               </div>
               <div className="md:col-span-2">
