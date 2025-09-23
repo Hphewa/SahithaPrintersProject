@@ -493,6 +493,8 @@ export default function DeliveryOrders() {
           text-align: center !important;
         }
         .delivery-scope .actions-col { width: 240px; text-align: center !important; }
+        /* NEW: width for the dedicated View column */
+        .delivery-scope .view-col { width: 160px; text-align: center !important; }
       `}</style>
 
       {/* Header card */}
@@ -594,6 +596,8 @@ export default function DeliveryOrders() {
                     <th>Address</th>
                     <th className="text-center whitespace-nowrap">Delivery date</th>
                     <th className="text-center">Status</th>
+                    {/* NEW: dedicated View column */}
+                    <th className="view-col">View</th>
                     <th className="actions-col"> </th>
                   </tr>
                 </thead>
@@ -619,17 +623,21 @@ export default function DeliveryOrders() {
                         {badge(d.status)}
                       </td>
 
-                      <td className="flex flex-wrap gap-2 justify-center">
-                        <a className="btn btn-sm" href={mapsUrl(d.address)} target="_blank" rel="noreferrer">Map</a>
-
-                        {["delivered","cancelled"].includes(d.status) && (
+                      {/* NEW: View column cell */}
+                      <td className="text-center">
+                        {["delivered","cancelled"].includes(d.status) ? (
                           <button
                             className="btn btn-sm view-btn"
                             onClick={() => { setViewDelivery(d); setViewOpen(true); }}
                           >
                             View
                           </button>
-                        )}
+                        ) : null}
+                      </td>
+
+                      {/* Actions column (View removed from here) */}
+                      <td className="flex flex-wrap gap-2 justify-center">
+                        <a className="btn btn-sm" href={mapsUrl(d.address)} target="_blank" rel="noreferrer">Map</a>
 
                         {d.status === "assigned" && (
                           <>
