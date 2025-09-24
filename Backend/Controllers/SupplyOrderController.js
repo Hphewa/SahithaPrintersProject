@@ -6,12 +6,8 @@ const SupplierMaterial = require("../Model/SupplierMaterial");
 const { checkMaterial } = require("./stockMonitor");
 
 /* ----------------------------- helpers ----------------------------- */
-function isId(x) {
-  return mongoose.isValidObjectId(x);
-}
-function isLocked(status) {
-  return status === "received" || status === "cancelled";
-}
+function isId(x) { return mongoose.isValidObjectId(x); }
+function isLocked(status) { return status === "received" || status === "cancelled"; }
 
 const ALL_STATUSES = ["pending", "confirmed", "delivered", "received", "cancelled"];
 
@@ -49,6 +45,15 @@ async function getSupplierIdFromReq(req) {
   return sup?._id || null;
 }
 
+/** Parse 'YYYY-MM-DD' from <input type="date"> to a *local* Date (no TZ drift) */
+function parseYMDToLocalDate(s) {
+  if (!s || typeof s !== "string") return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s.trim());
+  if (!m) return null;
+  const [, y, mo, d] = m;
+  return new Date(Number(y), Number(mo) - 1, Number(d));
+}
+
 /* ============================ SUPPLIER ============================ */
 
 /** GET /api/supply-orders/mine */
@@ -67,9 +72,7 @@ exports.listForSupplier = async (req, res) => {
 
     const [items, total] = await Promise.all([
       SupplyOrder.find(filter)
-        .sort("-createdAt")
-        .skip(skip)
-        .limit(limit)
+        .sort("-createdAt").skip(skip).limit(limit)
         .populate("material", "materialId name category uom")
         .populate("supplier", "name company_name")
         .populate("orderedBy", "usermail")
@@ -102,7 +105,7 @@ exports.supplierUpdateStatus = async (req, res) => {
     if (!doc) return res.status(404).json({ message: "Order not found for this supplier" });
 
     const status = (req.body?.status || "").trim();
-    const etaDate = req.body?.etaDate ? new Date(req.body.etaDate) : null;
+    const etaDate = req.body?.etaDate ? parseYMDToLocalDate(req.body.etaDate) : null; // <— safe parse
 
     // Optional pricing/terms when confirming
     const unitPrice = req.body?.unitPrice != null ? Number(req.body.unitPrice) : null;
@@ -129,7 +132,6 @@ exports.supplierUpdateStatus = async (req, res) => {
         if (!etaDate)
           return res.status(400).json({ message: "Confirming an order requires a delivery date (etaDate)" });
 
-        // allow supplier to set/adjust price + payment terms at confirm
         if (unitPrice != null && !(unitPrice >= 0))
           return res.status(400).json({ message: "unitPrice must be a non-negative number" });
 
@@ -185,17 +187,13 @@ exports.getOneForSupplier = async (req, res) => {
       .populate("supplier", "name company_name")
       .populate("orderedBy", "usermail");
 
-    if (!doc) {
-      return res.status(404).json({ message: "Order not found for this supplier" });
-    }
+    if (!doc) return res.status(404).json({ message: "Order not found for this supplier" });
 
     return res.json({ data: decorate(doc) });
   } catch (err) {
     return res.status(500).json({ message: err.message });
   }
 };
-
-
 
 /* ======================= INVENTORY MANAGER (IM) ======================= */
 
@@ -205,18 +203,21 @@ exports.suppliersForMaterial = async (req, res) => {
     const materialId = req.params.materialId;
     if (!isId(materialId)) return res.status(400).json({ message: "Invalid materialId" });
 
+    // Populate supplier and drop orphans (supplier deleted)
     const links = await SupplierMaterial.find({ material: materialId, active: true })
-      .populate("supplier", "name company_name person_id")
+      .populate({ path: "supplier", select: "name company_name person_id" })
       .lean();
 
-    const suppliers = links.map((l) => ({
-      supplierId: l.supplier?._id,
-      supplierName: l.supplier?.name || "",
-      company_name: l.supplier?.company_name || "",
-      price: l.price ?? null,
-      leadTimeDays: l.leadTimeDays ?? null,
-      minOrderQty: l.minOrderQty ?? null,
-    }));
+    const suppliers = (links || [])
+      .filter((l) => !!l.supplier)
+      .map((l) => ({
+        supplierId: l.supplier._id,
+        supplierName: l.supplier.name || "",
+        company_name: l.supplier.company_name || "",
+        price: l.price ?? null,
+        leadTimeDays: l.leadTimeDays ?? null,
+        minOrderQty: l.minOrderQty ?? null,
+      }));
 
     return res.json({ data: suppliers });
   } catch (err) {
@@ -231,7 +232,6 @@ exports.create = async (req, res) => {
 
     if (!materialId || !supplierId || !quantity)
       return res.status(400).json({ message: "materialId, supplierId, quantity are required" });
-
     if (!isId(materialId) || !isId(supplierId))
       return res.status(400).json({ message: "Invalid IDs" });
 
@@ -240,6 +240,7 @@ exports.create = async (req, res) => {
       Supplier.findById(supplierId).lean(),
       SupplierMaterial.findOne({ supplier: supplierId, material: materialId, active: true }).lean(),
     ]);
+
     if (!material) return res.status(404).json({ message: "Raw material not found" });
     if (!supplier) return res.status(404).json({ message: "Supplier not found" });
     if (!link) return res.status(400).json({ message: "Selected supplier does not supply this raw material" });
@@ -253,9 +254,11 @@ exports.create = async (req, res) => {
       quantity: Number(quantity),
       note: note || "",
       orderedBy,
-      initialUnitPrice: link.price ?? null, // hint for supplier
+      initialUnitPrice: link.price ?? null,
     };
-    if (needDate) payload.needDate = new Date(needDate);
+
+    const nd = parseYMDToLocalDate(needDate);
+    if (nd) payload.needDate = nd;
 
     const doc = await SupplyOrder.create(payload);
     return res.status(201).json({ ok: true, data: decorate(doc) });
@@ -273,9 +276,7 @@ exports.list = async (req, res) => {
 
     const [items, total] = await Promise.all([
       SupplyOrder.find({})
-        .sort("-createdAt")
-        .skip(skip)
-        .limit(limit)
+        .sort("-createdAt").skip(skip).limit(limit)
         .populate("material", "materialId name category uom")
         .populate("supplier", "name company_name")
         .populate("orderedBy", "usermail")
@@ -328,10 +329,8 @@ exports.receive = async (req, res) => {
     const order = await SupplyOrder.findById(id);
     if (!order) return res.status(404).json({ message: "Supply order not found" });
 
-    if (order.status === "cancelled")
-      return res.status(400).json({ message: "Cannot receive a cancelled order" });
-    if (order.status !== "delivered")
-      return res.status(400).json({ message: "Can only receive after supplier delivered" });
+    if (order.status === "cancelled") return res.status(400).json({ message: "Cannot receive a cancelled order" });
+    if (order.status !== "delivered") return res.status(400).json({ message: "Can only receive after supplier delivered" });
 
     const remaining = Math.max(0, Number(order.quantity) - Number(order.receivedQty || 0));
     if (remaining <= 0) return res.status(400).json({ message: "Order already fully received" });
@@ -403,7 +402,10 @@ exports.update = async (req, res) => {
 
     const update = {};
     if (req.body.quantity != null) update.quantity = Number(req.body.quantity);
-    if (req.body.needDate) update.needDate = new Date(req.body.needDate);
+    if (req.body.needDate) {
+      const nd = parseYMDToLocalDate(req.body.needDate);
+      if (nd) update.needDate = nd;
+    }
     if (req.body.note != null) update.note = String(req.body.note);
 
     const doc = await SupplyOrder.findByIdAndUpdate(id, { $set: update }, { new: true })
@@ -426,9 +428,7 @@ exports.remove = async (req, res) => {
     const doc = await SupplyOrder.findById(id).lean();
     if (!doc) return res.status(404).json({ message: "Supply order not found" });
     if (isLocked(doc.status) || (doc.receivedQty || 0) > 0) {
-      return res
-        .status(400)
-        .json({ message: "Cannot delete an order that is received or partially received" });
+      return res.status(400).json({ message: "Cannot delete an order that is received or partially received" });
     }
 
     await SupplyOrder.findByIdAndDelete(id);
@@ -452,9 +452,7 @@ exports.uploadAdvancePayment = async (req, res) => {
 
     const snap = pricingSnapshot(order);
     if (snap.total == null || !(snap.total > 0)) {
-      return res
-        .status(400)
-        .json({ message: "Cannot determine total; ensure unitPrice is set at confirm." });
+      return res.status(400).json({ message: "Cannot determine total; ensure unitPrice is set at confirm." });
     }
 
     let amount = req.body?.amount != null ? Number(req.body.amount) : NaN;
@@ -463,19 +461,16 @@ exports.uploadAdvancePayment = async (req, res) => {
     if (amount > snap.total) return res.status(400).json({ message: "Advance amount cannot exceed total" });
 
     const f = req.file;
-    const receipt = f
-      ? {
-          url: `/uploads/receipts/${f.filename}`,
-          filename: f.filename,
-          mimetype: f.mimetype,
-          size: f.size,
-          originalname: f.originalname,
-        }
-      : undefined;
+    const receipt = f ? {
+      url: `/uploads/receipts/${f.filename}`,
+      filename: f.filename,
+      mimetype: f.mimetype,
+      size: f.size,
+      originalname: f.originalname,
+    } : undefined;
 
     order.advancePayment = {
-      amount,
-      receipt,
+      amount, receipt,
       uploadedBy: req.user?._id,
       uploadedAt: new Date(),
       verified: false,
@@ -516,69 +511,25 @@ exports.uploadFinalPayment = async (req, res) => {
 
     let amount = req.body?.amount != null ? Number(req.body.amount) : NaN;
     if (!(amount > 0)) amount = due;
-
     if (!(amount > 0)) return res.status(400).json({ message: "Final amount must be greater than 0" });
     if (amount > due) return res.status(400).json({ message: "Final amount cannot exceed remaining due" });
 
     const f = req.file;
-    const receipt = f
-      ? {
-          url: `/uploads/receipts/${f.filename}`,
-          filename: f.filename,
-          mimetype: f.mimetype,
-          size: f.size,
-          originalname: f.originalname,
-        }
-      : undefined;
+    const receipt = f ? {
+      url: `/uploads/receipts/${f.filename}`,
+      filename: f.filename,
+      mimetype: f.mimetype,
+      size: f.size,
+      originalname: f.originalname,
+    } : undefined;
 
     order.finalPayment = {
-      amount,
-      receipt,
+      amount, receipt,
       uploadedBy: req.user?._id,
       uploadedAt: new Date(),
       verified: false,
       verifiedAt: null,
     };
-
-    await order.save();
-
-    const populated = await SupplyOrder.findById(order._id)
-      .populate("material", "materialId name category uom")
-      .populate("supplier", "name company_name")
-      .populate("orderedBy", "usermail");
-
-    return res.json({ ok: true, data: decorate(populated) });
-  } catch (err) {
-    return res.status(500).json({ message: err.message });
-  }
-};
-
-/** PUT /api/supply-orders/:id/payments/:kind/verify  (supplier) body { verified: boolean } */
-exports.verifyPayment = async (req, res) => {
-  try {
-    const id = req.params.id;
-    const kind = (req.params.kind || "").toLowerCase(); // 'advance' | 'final'
-    if (!isId(id)) return res.status(400).json({ message: "Invalid id" });
-    if (!["advance", "final"].includes(kind))
-      return res.status(400).json({ message: "Invalid payment kind" });
-
-    const supplierId = await getSupplierIdFromReq(req);
-    if (!supplierId) return res.status(401).json({ message: "Unauthorized" });
-
-    const order = await SupplyOrder.findOne({ _id: id, supplier: supplierId });
-    if (!order) return res.status(404).json({ message: "Order not found for this supplier" });
-
-    const verified = !!req.body?.verified;
-
-    if (kind === "advance") {
-      if (!order.advancePayment) return res.status(400).json({ message: "No advance payment uploaded" });
-      order.advancePayment.verified = verified;
-      order.advancePayment.verifiedAt = new Date();
-    } else {
-      if (!order.finalPayment) return res.status(400).json({ message: "No final payment uploaded" });
-      order.finalPayment.verified = verified;
-      order.finalPayment.verifiedAt = new Date();
-    }
 
     await order.save();
 

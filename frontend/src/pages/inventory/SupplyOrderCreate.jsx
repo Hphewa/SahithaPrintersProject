@@ -6,7 +6,7 @@ import {
   getRawMaterial,
   suppliersForMaterial,
   createSupplyOrder,
-  snoozeAlert, // used when arriving from alert link
+  snoozeAlert,
 } from "../../services/api";
 
 /* ---------- Theme tokens ---------- */
@@ -110,8 +110,10 @@ export default function SupplyOrderCreate() {
     const low = Number(mat.quantity) <= Number(mat.reorderLevel);
     const c = low ? THEME.low : THEME.ok;
     return (
-      <span className="ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold"
-            style={{ background: c.bg, color: c.text }}>
+      <span
+        className="ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold"
+        style={{ background: c.bg, color: c.text }}
+      >
         {low ? "Low" : "OK"}
       </span>
     );
@@ -152,7 +154,6 @@ export default function SupplyOrderCreate() {
       });
 
       if (alertId) {
-        // Snooze for 48h so it won’t keep pinging while order in progress
         await snoozeAlert(alertId, 60 * 48).catch(() => {});
       }
 
@@ -174,10 +175,22 @@ export default function SupplyOrderCreate() {
 
         .soc .card { background:#fff; border:1px solid ${THEME.border}; border-radius:18px; }
         .soc .pill { border:1px solid ${THEME.border}; background:#fff; border-radius:12px; padding:6px 10px; }
+
+        /* input adornments */
         .soc .adorn-wrap { position:relative; }
-        .soc .adorn { position:absolute; left:10px; top:50%; transform:translateY(-50%); border:1px solid ${THEME.border};
-                      background:${THEME.bgSoft}; border-radius:8px; font-size:12px; font-weight:600; padding:3px 8px;}
-        .soc .adorn-wrap input { padding-left:60px; }
+        .soc .adorn {
+          position:absolute; top:50%; transform:translateY(-50%);
+          border:1px solid ${THEME.border}; background:${THEME.bgSoft};
+          border-radius:8px; font-size:12px; font-weight:600; padding:3px 8px; line-height:1;
+        }
+        /* place chip on the RIGHT so the numbers never fight it */
+        .soc .adorn-right { right:10px; }
+        .soc .adorn-wrap.input-right input { padding-right:76px; }
+
+        /* lock input height + line-height for perfect vertical centering */
+        .soc .input-fixed {
+          height:42px; line-height:42px;
+        }
       `}</style>
 
       {/* Header */}
@@ -238,7 +251,10 @@ export default function SupplyOrderCreate() {
 
             {mat && (
               <div className="mb-5">
-                <div className="rounded-xl p-3" style={{ background: THEME.bgSoft, border: `1px solid ${THEME.border}` }}>
+                <div
+                  className="rounded-xl p-3"
+                  style={{ background: THEME.bgSoft, border: `1px solid ${THEME.border}` }}
+                >
                   <div className="grid sm:grid-cols-3 gap-3 text-sm">
                     <InfoItem label="Material ID" value={mat.materialId || "—"} />
                     <InfoItem label="Name" value={mat.name || "—"} />
@@ -298,7 +314,10 @@ export default function SupplyOrderCreate() {
                               <div className="text-xs text-gray-500 truncate">{s.company_name || "—"}</div>
                             </div>
                             {cheapest && (
-                              <span className="text-[10px] px-2 py-0.5 rounded-full" style={{ background: "#DCFCE7", color: "#166534" }}>
+                              <span
+                                className="text-[10px] px-2 py-0.5 rounded-full"
+                                style={{ background: "#DCFCE7", color: "#166534" }}
+                              >
                                 Lowest
                               </span>
                             )}
@@ -342,12 +361,15 @@ export default function SupplyOrderCreate() {
               {/* Quantity + dates & notes */}
               <div>
                 <label className="block text-sm font-semibold mb-1">Quantity</label>
-                <div className="adorn-wrap">
-                  {mat?.uom ? <div className="adorn">{mat.uom}</div> : null}
+
+                {/* RIGHT adornment keeps numbers nicely centered/clear */}
+                <div className="adorn-wrap input-right">
+                  {mat?.uom ? <div className="adorn adorn-right">{mat.uom}</div> : null}
                   <input
                     type="number"
                     min="1"
-                    className="w-full rounded-xl px-3 py-2 border no-spin focus:outline-none focus:ring-2 focus:ring-[rgba(11,31,68,0.15)]"
+                    inputMode="numeric"
+                    className="input-fixed w-full rounded-xl px-3 border no-spin focus:outline-none focus:ring-2 focus:ring-[rgba(11,31,68,0.15)]"
                     style={{ borderColor: THEME.border }}
                     value={quantity}
                     onChange={(e) => setQuantity(e.target.value)}
@@ -379,52 +401,59 @@ export default function SupplyOrderCreate() {
                   </div>
                 </div>
 
-                {selectedSupplier?.minOrderQty != null && qtyNum > 0 && qtyNum < selectedSupplier.minOrderQty && (
-                  <div className="mt-2 text-xs px-3 py-2 rounded-lg"
-                       style={{ background: "#FFFBEB", border: "1px solid #FDE68A", color: "#92400E" }}>
-                    Note: supplier’s minimum order qty is <b>{selectedSupplier.minOrderQty}</b>.
-                  </div>
-                )}
+                {selectedSupplier?.minOrderQty != null &&
+                  qtyNum > 0 &&
+                  qtyNum < selectedSupplier.minOrderQty && (
+                    <div
+                      className="mt-2 text-xs px-3 py-2 rounded-lg"
+                      style={{ background: "#FFFBEB", border: "1px solid #FDE68A", color: "#92400E" }}
+                    >
+                      Note: supplier’s minimum order qty is <b>{selectedSupplier.minOrderQty}</b>.
+                    </div>
+                  )}
               </div>
             </div>
           </section>
 
-          {/* RIGHT column (sticky summary) */}
-          <aside className="col-span-12 lg:col-span-4">
-            <div className="card p-5 sticky top-6">
-              <h3 className="font-semibold">Order summary</h3>
-              <div className="mt-3 space-y-2 text-sm">
-                <SumRow label="Material" value={mat?.name || "—"} />
-                <SumRow label="Supplier" value={selectedSupplier?.supplierName || "—"} />
-                <SumRow label="Unit price" value={unitPrice != null ? `${fmtLKR(unitPrice)}${mat?.uom ? ` / ${mat.uom}` : ""}` : "—"} />
-                <div className="h-px" style={{ background: THEME.border }} />
-                <SumRow label="Quantity" value={qtyNum > 0 ? qtyNum : "—"} />
-                <SumRow label="Total" value={totalCost != null ? fmtLKR(totalCost) : "—"} emph />
-                <SumRow label="Advance (50%)" value={advancePayment != null ? fmtLKR(advancePayment) : "—"} />
-              </div>
+            {/* RIGHT column (sticky summary) */}
+            <aside className="col-span-12 lg:col-span-4">
+              <div className="card p-5 sticky top-6">
+                <h3 className="font-semibold">Order summary</h3>
+                <div className="mt-3 space-y-2 text-sm">
+                  <SumRow label="Material" value={mat?.name || "—"} />
+                  <SumRow label="Supplier" value={selectedSupplier?.supplierName || "—"} />
+                  <SumRow
+                    label="Unit price"
+                    value={unitPrice != null ? `${fmtLKR(unitPrice)}${mat?.uom ? ` / ${mat.uom}` : ""}` : "—"}
+                  />
+                  <div className="h-px" style={{ background: THEME.border }} />
+                  <SumRow label="Quantity" value={qtyNum > 0 ? qtyNum : "—"} />
+                  <SumRow label="Total" value={totalCost != null ? fmtLKR(totalCost) : "—"} emph />
+                  <SumRow label="Advance (50%)" value={advancePayment != null ? fmtLKR(advancePayment) : "—"} />
+                </div>
 
-              <div className="mt-4 flex gap-2">
-                <button
-                  className="w-full rounded-xl px-4 py-2.5 text-sm font-semibold shadow-sm disabled:opacity-60"
-                  style={{ background: THEME.navy, color: "#fff" }}
-                  disabled={busy}
-                  onClick={onSubmit}
-                >
-                  {busy ? "Creating…" : "Create order"}
-                </button>
-                <Link
-                  to="/inventory/supply-orders"
-                  className="rounded-xl px-4 py-2.5 text-sm"
-                  style={{ border: `1px solid ${THEME.border}`, background: "#fff" }}
-                >
-                  Cancel
-                </Link>
+                <div className="mt-4 flex gap-2">
+                  <button
+                    className="w-full rounded-xl px-4 py-2.5 text-sm font-semibold shadow-sm disabled:opacity-60"
+                    style={{ background: THEME.navy, color: "#fff" }}
+                    disabled={busy}
+                    onClick={onSubmit}
+                  >
+                    {busy ? "Creating…" : "Create order"}
+                  </button>
+                  <Link
+                    to="/inventory/supply-orders"
+                    className="rounded-xl px-4 py-2.5 text-sm"
+                    style={{ border: `1px solid ${THEME.border}`, background: "#fff" }}
+                  >
+                    Cancel
+                  </Link>
+                </div>
+                <p className="text-[11px] text-gray-500 mt-2">
+                  You can edit or receive this order later from the Orders list.
+                </p>
               </div>
-              <p className="text-[11px] text-gray-500 mt-2">
-                You can edit or receive this order later from the Orders list.
-              </p>
-            </div>
-          </aside>
+            </aside>
         </form>
       </div>
     </div>
