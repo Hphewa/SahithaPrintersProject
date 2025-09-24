@@ -253,6 +253,14 @@ export default function RawMaterialsList() {
               </div>
             );
           })}
+
+          
+          <div
+            className="rounded-2xl shadow p-4 border"
+            style={{ background: "#FEF08A", borderColor: "#fde68a" }} 
+          >
+          
+          </div>
         </div>
       )}
     </div>

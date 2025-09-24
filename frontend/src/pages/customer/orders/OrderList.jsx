@@ -260,6 +260,11 @@ export default function OrderList() {
     setPage(1);
   }, [q, status, mode]);
 
+  // Where the data comes from
+
+// On mount (and then every 5 minutes, and when you click Refresh), it calls:
+
+
   /* ---------- UI atoms ---------- */
   // Uniform, compact chips so they fit on one line; slightly larger standard font
   const FilterChip = ({ active, onClick, children }) => (

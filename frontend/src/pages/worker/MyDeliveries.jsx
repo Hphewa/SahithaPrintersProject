@@ -266,7 +266,7 @@ function SuccessModal({ open, onClose, delivery, onSaved }) {
             />
           </label>
 
-          {/* ✅ Auto button removed — full-width distance input only */}
+          {/* Auto button removed — full-width distance input only */}
           <label className="form-control">
             <span className="label-text">Distance (km)</span>
             <input
