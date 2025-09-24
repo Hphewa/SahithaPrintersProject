@@ -4,6 +4,8 @@ const RawMaterial = require("../Model/RawMaterial");
 const Supplier = require("../Model/Supplier");
 const SupplierMaterial = require("../Model/SupplierMaterial");
 const { checkMaterial } = require("./stockMonitor");
+const Person = require("../Model/Person"); // add this
+const { sendSupplyOrderPlacedEmail } = require("../services/mailer"); // add this
 
 /* ----------------------------- helpers ----------------------------- */
 function isId(x) {
@@ -258,6 +260,35 @@ exports.create = async (req, res) => {
     if (needDate) payload.needDate = new Date(needDate);
 
     const doc = await SupplyOrder.create(payload);
+
+
+    // after doc is created
+try {
+  // supplier email (prefer Supplier.email; fallback to Person.usermail)
+  let toEmail = supplier.email;
+  if (!toEmail && supplier.person_id) {
+    const person = await Person.findById(supplier.person_id).select("usermail").lean();
+    toEmail = person?.usermail || null;
+  }
+
+  await sendSupplyOrderPlacedEmail({
+    to: toEmail,
+    supplierName: supplier.name,
+    company: supplier.company_name,
+    orderId: String(doc._id),
+    materialId: material.materialId || "",
+    materialName: material.name || "",
+    category: material.category || "",
+    qty: Number(payload.quantity),
+    uom: material.uom || "",
+    needDate: payload.needDate || null,
+    note: payload.note || "",
+    unitHint: payload.initialUnitPrice ?? null,
+  });
+} catch (e) {
+  console.warn("[mailer] Failed to send supplier order email:", e.message);
+}
+
     return res.status(201).json({ ok: true, data: decorate(doc) });
   } catch (err) {
     return res.status(500).json({ message: err.message });

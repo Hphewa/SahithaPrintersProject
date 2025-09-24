@@ -97,4 +97,79 @@ async function sendLowStockEmail({
   });
 }
 
-module.exports = { sendLowStockEmail };
+
+async function sendSupplyOrderPlacedEmail({
+  to,                   // supplier email (required)
+  supplierName,         // e.g., "Dilan Perera"
+  company,              // e.g., "PaperCo Pvt Ltd"
+  orderId,              // Mongo _id as string
+  materialId,           // e.g., "RM-0012"
+  materialName,         // e.g., "A4 80gsm Paper"
+  category,             // e.g., "Paper"
+  qty,                  // number
+  uom,                  // e.g., "ream"
+  needDate,             // Date | null
+  note,                 // string | ""
+  unitHint,             // initialUnitPrice (optional)
+}) {
+  if (!to) {
+    console.warn("[mailer] sendSupplyOrderPlacedEmail: missing recipient");
+    return;
+  }
+
+  const base = (process.env.FRONTEND_BASE_URL || "http://localhost:3000").replace(/\/$/, "");
+  // Supplier portal deep link (you already have this route)
+  const link = `${base}/supplier/supply-orders/${orderId}`;
+
+  const subj = `New Supply Order: ${materialName} × ${qty}${uom ? ` ${uom}` : ""}`;
+
+  const niceNeed =
+    needDate ? new Date(needDate).toLocaleDateString() : "—";
+  const hint = (unitHint != null) ? `LKR ${Number(unitHint).toLocaleString()}${uom ? ` / ${uom}` : ""}` : "—";
+
+  const html = `
+    <div style="font-family:Arial,Helvetica,sans-serif;line-height:1.6">
+      <h2 style="margin:0 0 6px;color:#0B2A6B">New Supply Order</h2>
+      <p>Hello ${supplierName || "Supplier"}${company ? ` (${company})` : ""},</p>
+      <p>An inventory manager has placed a new order. Details below:</p>
+
+      <table cellspacing="0" cellpadding="8" style="border-collapse:collapse;background:#f8fafc;border:1px solid #e5e7eb;border-radius:12px">
+        <tr><td><b>Order ID</b></td><td>${orderId}</td></tr>
+        <tr><td><b>Material</b></td><td>${materialName} (${materialId})</td></tr>
+        <tr><td><b>Category</b></td><td>${category || "—"}</td></tr>
+        <tr><td><b>Quantity</b></td><td>${qty}${uom ? ` ${uom}` : ""}</td></tr>
+        <tr><td><b>Need By</b></td><td>${niceNeed}</td></tr>
+        <tr><td><b>Initial Unit Price (hint)</b></td><td>${hint}</td></tr>
+        ${note ? `<tr><td><b>Note</b></td><td>${String(note).replace(/</g,"&lt;")}</td></tr>` : ""}
+      </table>
+
+      <p style="margin-top:14px">
+        <a href="${link}" style="background:#0B2A6B;color:#fff;text-decoration:none;padding:10px 14px;border-radius:10px">
+          View & Confirm Order
+        </a>
+      </p>
+
+      <p style="color:#64748b;font-size:12px;margin-top:16px">
+        Sent by Sahitha Printers system · ${new Date().toLocaleString()}
+      </p>
+    </div>
+  `;
+
+  const opts = {
+    from: `"Sahitha Printers" <${FROM}>`,
+    to,
+    subject: subj,
+    html,
+  };
+
+  // Optionally cc IM for visibility
+  if (TO_DEFAULT) opts.cc = TO_DEFAULT;
+
+  await transporter.sendMail(opts);
+}
+
+
+module.exports = {
+  sendLowStockEmail,
+  sendSupplyOrderPlacedEmail, // <— export the new function
+};
