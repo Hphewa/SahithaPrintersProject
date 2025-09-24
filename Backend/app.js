@@ -7,6 +7,9 @@ const http = require("http");
 const { Server } = require("socket.io");
 const cron = require("node-cron");
 
+require("dotenv").config();   // <— add this line
+
+
 /* ---------------- CONFIG ---------------- */
 const PORT = 5000;
 

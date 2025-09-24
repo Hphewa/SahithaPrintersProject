@@ -4,6 +4,7 @@ const dayjs = require("dayjs");
 const RawMaterial = require("../Model/RawMaterial");
 const StockAlert = require("../Model/StockAlert");
 const StockTransaction = require("../Model/StockTransaction"); // we’ll use this for average usage
+const { sendLowStockEmail } = require("../services/mailer"); // <— ADD
 
 /** Resolve only when qty >= min * (1 + hysteresisPct) */
 function currentSeverity(qty, min, criticalBelowPct = 0.5) {
@@ -36,6 +37,19 @@ async function averageDailyUsage(materialId, days = 30) {
   return total / Math.max(1, days);
 }
 
+
+/** Inspect timeline to see when we last emailed; throttle to avoid spam */
+function lastEmailAt(alertDoc) {
+  if (!alertDoc?.timeline?.length) return null;
+  const emails = alertDoc.timeline.filter(t => t?.event === "email").sort((a,b) => new Date(b.at) - new Date(a.at));
+  return emails[0]?.at ? new Date(emails[0].at) : null;
+}
+function tooSoonSince(last, hours = 6) {
+  if (!last) return false;
+  const diffMs = Date.now() - new Date(last).getTime();
+  return diffMs < hours * 3600 * 1000;
+}
+
 async function ensureAlert(io, { material, materialName, currentQty, minLevel, reason, severity }) {
   const existing = await StockAlert.findOne({ material, reason, active: true });
 
@@ -55,26 +69,69 @@ async function ensureAlert(io, { material, materialName, currentQty, minLevel, r
   // Snoozed? don't re-emit while within snooze window
   if (existing?.status === "snoozed" && existing.snoozeUntil && existing.snoozeUntil > new Date()) return;
 
+  // --- CREATE ---
   if (!existing) {
     const alert = await StockAlert.create({
       material, materialName, currentQty, minLevel, reason, severity,
       timeline: [{ event: "created", payload: { currentQty, severity } }],
     });
+
+    // send the email on first creation
+    try {
+      await sendLowStockEmail({
+        materialId: material,
+        materialName,
+        qty: currentQty,
+        min: minLevel,
+        severity,
+        reason,
+      });
+      alert.timeline.push({ event: "email", payload: { severity, to: process.env.INVENTORY_MANAGER_EMAIL } });
+      await alert.save();
+    } catch (e) {
+      console.error("[low-stock email] failed to send:", e.message);
+    }
+
     io?.emit("stock-alert", { type: "created", alert: alert.toObject() });
     return;
   }
 
+  // --- UPDATE ---
   let changed = false;
   if (existing.severity !== severity) { existing.severity = severity; changed = true; }
   if (existing.currentQty !== currentQty) { existing.currentQty = currentQty; changed = true; }
 
   if (changed) {
     existing.timeline.push({ event: "updated", payload: { currentQty, severity } });
+
+    // Email rules:
+    // 1) If severity escalated (e.g., from 'low' to 'critical'), email immediately.
+    // 2) Otherwise, at most once every 6 hours for this alert.
+    const lastSent = lastEmailAt(existing);
+    const escalated = (existing.timeline || []).slice(-2).some(ev =>
+      ev.event === "updated" && ev.payload?.severity === "critical"
+    ) && severity === "critical";
+
+    if (escalated || !tooSoonSince(lastSent, 6)) {
+      try {
+        await sendLowStockEmail({
+          materialId: material,
+          materialName,
+          qty: currentQty,
+          min: minLevel,
+          severity,
+          reason,
+        });
+        existing.timeline.push({ event: "email", payload: { severity, to: process.env.INVENTORY_MANAGER_EMAIL } });
+      } catch (e) {
+        console.error("[low-stock email] failed to send:", e.message);
+      }
+    }
+
     await existing.save();
     io?.emit("stock-alert", { type: "updated", alert: existing.toObject() });
   }
 }
-
 /** Call this after ANY stock change for a single material */
 async function checkMaterial(io, materialId) {
   const m = await RawMaterial.findById(materialId).lean();
