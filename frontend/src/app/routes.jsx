@@ -31,6 +31,7 @@ import OwnerOrderDetail from "../pages/owner/OwnerOrderDetail";
 import ConfirmOrders from "../pages/owner/ConfirmOrders";
 import DeliveryOrders from "../pages/owner/DeliveryOrders";
 import TaskReportPage from "../pages/owner/TaskReportPage";
+import AllTasks from "../pages/owner/AllTasks";
 
 /** Workers */
 import MyTasks from "../pages/worker/MyTasks";
@@ -175,6 +176,7 @@ export default function AppRoutes() {
           <Route path="/owner/orders/:id" element={<OwnerOrderDetail />} />
           <Route path="/owner/deliveries" element={<DeliveryOrders />} />
           <Route path="/owner/task-report" element={<TaskReportPage />} />
+          <Route path="/owner/tasks/all" element={<AllTasks/>} />
         </Route>
       </Route>
 

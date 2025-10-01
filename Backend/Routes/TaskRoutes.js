@@ -34,5 +34,7 @@ router.get("/:id/usage", auth, U.getUsage);
 router.get("/usage/inbox", auth, requireRole("inventory_manager"), U.listUsageInbox);
 router.put("/usage/:usageId/verify", auth, requireRole("inventory_manager"), U.verifyUsage);
 /* ------------------------------------------------------------------ */
+/* ---- LIST ALL (owner) ---- */
+router.get("/", auth, requireRole("owner"), TaskController.listAll);
 
 module.exports = router;

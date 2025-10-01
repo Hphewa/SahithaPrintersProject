@@ -10,12 +10,22 @@ import {
 const NAVY = "#0B2A6B";
 const SOFT = "#F3F5F8";
 const WHITE = "#FFFFFF";
+const RED  = "#DC2626";
 
 const STATUSES = ["assigned", "in_progress", "blocked", "done", "cancelled"];
 const TYPE_LABEL = { designing: "Designers", printing: "Workers", delivery: "Delivery" };
 
 function startOfToday() { const d = new Date(); d.setHours(0, 0, 0, 0); return d; }
 function normDate(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; }
+
+// Force a stable ISO at local midnight (avoids timezone surprises)
+function toLocalMidnightISO(yyyyMmDd) {
+  // yyyyMmDd from <input type="date"> is in "YYYY-MM-DD"
+  const [y, m, d] = (yyyyMmDd || "").split("-").map((n) => parseInt(n, 10));
+  if (!y || !m || !d) return null;
+  const dt = new Date(y, m - 1, d, 0, 0, 0, 0); // local midnight
+  return dt.toISOString();
+}
 
 export default function AssignTaskModal({
   open,
@@ -40,13 +50,13 @@ export default function AssignTaskModal({
     type: "designing",
     assignedTo: "",
     priority: "medium",
-    status: "assigned", // default & locked on create
+    status: "assigned",
     description: "",
     remarks: "",
     dueDate: "",
   });
 
-  // Load existing tasks for gating (only 2 prod tasks allowed)
+  // Load existing tasks for gating (only one designing allowed; printing after design done)
   async function loadGates() {
     if (!order?._id) return;
     const items = await listTasksByOrder(order._id);
@@ -70,7 +80,7 @@ export default function AssignTaskModal({
       type: initialType,
       assignedTo: "",
       dueDate: "",
-      status: "assigned", // re-assert when opening
+      status: "assigned",
     }));
     loadGates();
     loadAssignees(initialType);
@@ -94,17 +104,23 @@ export default function AssignTaskModal({
     setForm((s) => ({ ...s, [name]: value }));
   };
 
+  /* -------------------- Validation (overdue-friendly) -------------------- */
+  const isOrderOverdue = useMemo(() => {
+    if (!needDate) return false;
+    return normDate(needDate) < startOfToday();
+  }, [needDate]);
+
   function validateDateWindow() {
     const due = normDate(form.dueDate);
     const today = startOfToday();
     if (Number.isNaN(due.getTime())) return "Please pick a valid due date.";
     if (due < today) return "Due date cannot be in the past.";
 
-    if (form.type === "designing" || form.type === "printing") {
+    // Enforce <= needDate ONLY when order is not overdue
+    if (!isOrderOverdue && (form.type === "designing" || form.type === "printing")) {
       if (needDate) {
         const nd = normDate(needDate);
-        if (due > nd)
-          return "Due date must be on or before the quotation need date.";
+        if (due > nd) return "Due date must be on or before the quotation need date.";
       }
     }
     return "";
@@ -119,20 +135,29 @@ export default function AssignTaskModal({
       return setErr("This order already has a Designing task.");
     }
     if (form.type === "printing" && !designDone) {
-      return setErr(
-        "Designing task must be DONE before assigning the worker task."
-      );
+      return setErr("Designing task must be DONE before assigning the worker task.");
     }
     if (form.type === "delivery" && !allowDelivery) {
-      return setErr(
-        "You can assign Delivery only after the order is READY and delivery mode is 'delivery'."
-      );
+      return setErr("You can assign Delivery only after the order is READY and delivery mode is 'delivery'.");
     }
 
     const dateErr = validateDateWindow();
     if (dateErr) return setErr(dateErr);
 
     if (!form.assignedTo) return setErr("Please choose an assignee.");
+
+    // Overdue & picking a date after original need date? Ask user to confirm.
+    if (
+      isOrderOverdue &&
+      needDate &&
+      (form.type === "designing" || form.type === "printing") &&
+      normDate(form.dueDate) > normDate(needDate)
+    ) {
+      const ok = window.confirm(
+        "This order's need date has already passed. You're setting a due date after the original need date. Continue?"
+      );
+      if (!ok) return;
+    }
 
     if (chosen?.workloadPct >= 80) {
       const ok = window.confirm(
@@ -144,13 +169,32 @@ export default function AssignTaskModal({
     try {
       setBusy(true);
       setErr("");
-      const payload = { ...form, status: "assigned", dueDate: new Date(form.dueDate).toISOString() }; // enforce on backend payload too
+
+      const dueISO = toLocalMidnightISO(form.dueDate);
+      if (!dueISO) return setErr("Please pick a valid due date.");
+
+      // IMPORTANT: Send an override flag so the backend can relax its check when overdue
+      const payload = {
+        ...form,
+        status: "assigned",
+        dueDate: dueISO,
+        relaxNeedDate: isOrderOverdue ? true : undefined, // backend can key off this
+      };
+
       await createTaskForOrder(order._id, payload);
+
       onCreated?.();
       onClose();
       setForm((s) => ({ ...s, description: "", remarks: "", assignedTo: "" }));
     } catch (e2) {
-      setErr(e2?.response?.data?.message || e2.message);
+      // Always show the backend error clearly
+      const msg =
+        e2?.response?.data?.message ||
+        e2?.message ||
+        "Failed to create the task.";
+      setErr(msg);
+      alert(msg);
+      console.error("createTaskForOrder failed:", e2);
     } finally {
       setBusy(false);
     }
@@ -159,21 +203,19 @@ export default function AssignTaskModal({
   if (!open) return null;
 
   // Type options:
-  // - Before READY: only designing + printing (printing disabled until designDone)
+  // - Before READY: designing + printing (printing disabled until design is done)
   // - At READY + delivery mode: allow delivery
   const typeOptions = [
     { value: "designing", label: "designing", disabled: hasDesigning },
     { value: "printing", label: "printing", disabled: !designDone },
-    ...(allowDelivery
-      ? [{ value: "delivery", label: "delivery", disabled: false }]
-      : []),
+    ...(allowDelivery ? [{ value: "delivery", label: "delivery", disabled: false }] : []),
   ];
 
   /* -------------------- styles -------------------- */
   const overlay = {
     position: "fixed",
     inset: 0,
-    background: "rgba(11,42,107,0.45)", // translucent NAVY
+    background: "rgba(11,42,107,0.45)",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
@@ -196,17 +238,8 @@ export default function AssignTaskModal({
   };
   const title = { margin: 0, color: NAVY, fontWeight: 700, fontSize: 18 };
   const body = { padding: 18, background: SOFT, borderBottomLeftRadius: 18, borderBottomRightRadius: 18 };
-  const grid = {
-    display: "grid",
-    gridTemplateColumns: "1fr",
-    gap: 12,
-  };
-  const gridMd = {
-    display: "grid",
-    gridTemplateColumns: "1fr 1fr",
-    columnGap: 12,
-    rowGap: 12,
-  };
+  const grid = { display: "grid", gridTemplateColumns: "1fr", gap: 12 };
+  const gridMd = { display: "grid", gridTemplateColumns: "1fr 1fr", columnGap: 12, rowGap: 12 };
 
   const label = { fontSize: 12, color: NAVY, opacity: 0.75, marginBottom: 6 };
   const inputBase = {
@@ -218,57 +251,27 @@ export default function AssignTaskModal({
     color: NAVY,
     fontWeight: 600,
   };
-  const textareaBase = {
-    ...inputBase,
-    borderRadius: 12,
-    minHeight: 72,
-    resize: "vertical",
-  };
-  const btn = {
-    padding: "10px 14px",
-    borderRadius: 10,
-    fontWeight: 700,
-    cursor: "pointer",
-  };
-  const btnGhost = {
-    ...btn,
-    background: WHITE,
-    border: `1px solid ${NAVY}`,
-    color: NAVY,
-  };
+  const textareaBase = { ...inputBase, borderRadius: 12, minHeight: 72, resize: "vertical" };
+  const btn = { padding: "10px 14px", borderRadius: 10, fontWeight: 700, cursor: "pointer" };
+  const btnGhost = { ...btn, background: WHITE, border: `1px solid ${NAVY}`, color: NAVY };
   const btnPrimary = { ...btn, background: NAVY, border: `1px solid ${NAVY}`, color: WHITE, opacity: busy ? 0.7 : 1 };
-
   const errBox = {
-    marginBottom: 12,
-    padding: "10px 12px",
-    borderRadius: 10,
-    background: WHITE,
-    border: `1px solid ${NAVY}`,
-    color: NAVY,
-    fontWeight: 600,
+    marginBottom: 12, padding: "10px 12px", borderRadius: 10,
+    background: WHITE, border: `1px solid ${NAVY}`, color: NAVY, fontWeight: 600,
   };
 
   const workloadWrap = {
-    background: WHITE,
-    border: `1px solid ${SOFT}`,
-    borderRadius: 12,
-    padding: 10,
-    display: "flex",
-    alignItems: "center",
-    gap: 12,
+    background: WHITE, border: `1px solid ${SOFT}`, borderRadius: 12,
+    padding: 10, display: "flex", alignItems: "center", gap: 12,
   };
-  const barOuter = {
-    flex: 1,
-    height: 8,
-    background: SOFT,
-    borderRadius: 999,
-    overflow: "hidden",
-  };
-  const barInner = (pct) => ({
-    height: "100%",
-    width: `${Math.min(100, Math.max(0, pct))}%`,
-    background: NAVY,
-  });
+  const barOuter = { flex: 1, height: 8, background: SOFT, borderRadius: 999, overflow: "hidden" };
+  const barInner = (pct) => ({ height: "100%", width: `${Math.min(100, Math.max(0, pct))}%`, background: NAVY });
+
+  // Show need-date tip only when NOT overdue and it applies
+  const showNeedDateHint =
+    !isOrderOverdue &&
+    needDate &&
+    (form.type === "designing" || form.type === "printing");
 
   return (
     <div style={overlay}>
@@ -281,10 +284,25 @@ export default function AssignTaskModal({
 
         {/* Body */}
         <div style={body}>
+          {isOrderOverdue && (
+            <div
+              style={{
+                background: "#FEF2F2",
+                border: "1px solid #FECACA",
+                color: RED,
+                padding: "8px 10px",
+                borderRadius: 10,
+                marginBottom: 12,
+                fontWeight: 600,
+              }}
+            >
+              ⚠ The quotation need date for this order has already passed. You can still assign a task with a new due date (from today onwards).
+            </div>
+          )}
+
           {err ? <div style={errBox}>{err}</div> : null}
 
           <form onSubmit={onSubmit}>
-            {/* grid – responsive */}
             <div style={{ ...grid, gap: 16 }}>
               <div style={gridMd}>
                 <div>
@@ -301,12 +319,7 @@ export default function AssignTaskModal({
 
                 <div>
                   <div style={label}>Type</div>
-                  <select
-                    style={inputBase}
-                    name="type"
-                    value={form.type}
-                    onChange={onChange}
-                  >
+                  <select style={inputBase} name="type" value={form.type} onChange={onChange}>
                     {typeOptions.map((opt) => (
                       <option key={opt.value} value={opt.value} disabled={opt.disabled}>
                         {opt.label}{opt.disabled ? " (not allowed)" : ""}
@@ -337,19 +350,13 @@ export default function AssignTaskModal({
 
                 <div>
                   <div style={label}>Priority</div>
-                  <select
-                    style={inputBase}
-                    name="priority"
-                    value={form.priority}
-                    onChange={onChange}
-                  >
+                  <select style={inputBase} name="priority" value={form.priority} onChange={onChange}>
                     <option value="low">low</option>
                     <option value="medium">medium</option>
                     <option value="high">high</option>
                   </select>
                 </div>
 
-                {/* Status - locked to 'assigned' on create */}
                 <div>
                   <div style={label}>Status</div>
                   <select
@@ -357,7 +364,7 @@ export default function AssignTaskModal({
                     name="status"
                     value={form.status}
                     onChange={onChange}
-                    disabled // freeze the field in the assign flow
+                    disabled
                     title="Status is fixed to 'assigned' when creating a task"
                   >
                     {STATUSES.map((s) => (
@@ -370,6 +377,11 @@ export default function AssignTaskModal({
 
                 <div>
                   <div style={label}>Due date</div>
+                  {showNeedDateHint && (
+                    <div style={{ fontSize: 12, color: NAVY, opacity: 0.6, marginBottom: 4 }}>
+                      Due date must be on or before the quotation need date ({new Date(needDate).toLocaleDateString()}).
+                    </div>
+                  )}
                   <input
                     type="date"
                     style={inputBase}
