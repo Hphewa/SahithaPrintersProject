@@ -67,6 +67,7 @@ async function fetchJSON(path, options = {}) {
   });
 
   if (!res.ok) {
+    // IMPORTANT: read as text to avoid JSON parse error on HTML error pages
     const text = await res.text().catch(() => "");
     throw new Error(`HTTP ${res.status} ${res.statusText} - ${text}`);
   }
@@ -181,16 +182,6 @@ export async function changeMyPassword({ currentPassword, newPassword }) {
   return data;
 }
 
-// --- Change my password (self) ---
-// export async function changeMyPassword({ currentPassword, newPassword }) {
-//   const { data } = await api.put(`/api/auth/change-password`, {
-//     currentPassword,
-//     newPassword,
-//   });
-//   return data;
-// }
-
-
 /* =========================
  * Workers
  * ========================= */
@@ -276,11 +267,7 @@ export async function fetchProductForCustomer(id) {
   return data.data || data.product || data || null;
 }
 
-/* legacy-style helpers used by some pages — REMOVED DUPLICATES.
-   We keep only the normalized “Legacy names” block below. */
-
 /* Legacy names – kept for compatibility with ProductsList.jsx & ProductEdit.jsx */
-// ✅ keep ONE definition of getProducts/getProduct for legacy callers
 export async function getProducts({ page = 1, limit = 20 } = {}) {
   const { data } = await api.get(`/api/products`, { params: { page, limit } });
   return data; // { page, limit, total, pages, items }
@@ -373,8 +360,6 @@ export async function updateCustomerQuotation(id, payload, designFile) {
 }
 
 // order-manager price/status updates
-// ✅ avoid duplicate listQuotations/getQuotation: we already exported above
-
 export async function updateQuotation(id, payload) {
   let last;
   if (payload.finalPrice != null || payload.managerNote != null) {
@@ -786,9 +771,6 @@ export async function getMySupplyOrder(id) {
   return data?.data || data;
 }
 
-
-
-
 /* =========================
  * Stock Alerts
  * ========================= */
@@ -822,7 +804,48 @@ export async function markNotificationRead(id) {
 export async function markAllNotificationsRead() {
   const resp = await api.patch("/api/notifications/read-all");
   return resp.data.updated;
+}
 
+// ✅ FIXED: use the correct API route (/api/tasks) and keep robust error handling
+export async function listAllTasks(params = {}) {
+  const token =
+    localStorage.getItem("token") || localStorage.getItem("sp_token");
+  const qs = new URLSearchParams(params).toString();
+
+  // NOTE: correct route is /api/tasks (not /api/tasks/all)
+  const res = await fetch(`${API_BASE}/api/tasks?${qs}`, {
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+
+  const ct = res.headers.get("content-type") || "";
+  const raw = await res.text();
+
+  if (!res.ok) {
+    if (ct.includes("application/json")) {
+      try {
+        const j = JSON.parse(raw);
+        throw new Error(j?.message || `HTTP ${res.status} ${res.statusText}`);
+      } catch {
+        throw new Error(`HTTP ${res.status} ${res.statusText}`);
+      }
+    }
+    throw new Error(`HTTP ${res.status} ${res.statusText}`);
+  }
+
+  const json = ct.includes("application/json") ? JSON.parse(raw) : {};
+  const { data = [], page = 1, pageSize = 20, total = 0 } = json;
+  return { data, page, pageSize, total };
+}
+
+// Delete a single notification
+export async function deleteNotification(id) {
+  // keep as-is if you’re already using a different notifications path elsewhere
+  const res = await axios.delete(`/notifications/${id}`);
+  return res.data;
 }
 
 /* =========================
@@ -867,10 +890,4 @@ export async function downloadSupplyMonthlyPDF({ year, month }) {
   a.click();
   a.remove();
   window.URL.revokeObjectURL(url);
-}
-// Delete a single notification
-export async function deleteNotification(id) {
-  // adjust the path if your backend route differs
-  const res = await axios.delete(`/notifications/${id}`);
-  return res.data;
 }

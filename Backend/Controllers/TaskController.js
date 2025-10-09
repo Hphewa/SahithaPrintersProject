@@ -140,8 +140,7 @@ async function assigneesHandler(req, res) {
   }
 }
 exports.assignees = assigneesHandler;
-// alias for code that expects this name
-exports.listAssigneesByType = assigneesHandler;
+exports.listAssigneesByType = assigneesHandler; // alias
 
 // ---------- list by order ----------
 exports.listByOrder = async (req, res) => {
@@ -156,7 +155,7 @@ exports.listByOrder = async (req, res) => {
   }
 };
 
-// ---------- create with business rules ----------
+// ---------- create with business rules (RELAXED for overdue orders) ----------
 exports.createForOrder = async (req, res) => {
   try {
     const { orderId } = req.params;
@@ -169,6 +168,7 @@ exports.createForOrder = async (req, res) => {
       priority = "medium",
       status = "assigned",
       dueDate,
+      relaxNeedDate = false, // optional hint from frontend; server also infers overdue
     } = req.body;
 
     if (!title)      return res.status(400).json({ message: "title is required" });
@@ -213,7 +213,7 @@ exports.createForOrder = async (req, res) => {
       }
     }
 
-    // due date validation: today .. needDate (for designing/printing)
+    // ---- due date validation (relaxed for overdue orders) ----
     const due = new Date(dueDate);
     due.setHours(0, 0, 0, 0);
     const today = startOfToday();
@@ -224,7 +224,11 @@ exports.createForOrder = async (req, res) => {
       if (need) {
         const needD = new Date(need);
         needD.setHours(0, 0, 0, 0);
-        if (due > needD) {
+        const isOverdue = needD < today;
+
+        // If NOT overdue -> keep strict rule: due <= needDate.
+        // If overdue     -> allow any due >= today (ignore the upper bound).
+        if (!isOverdue && due > needD && !relaxNeedDate) {
           return res.status(400).json({ message: "Due date must be on or before the quotation need date." });
         }
       }
@@ -270,7 +274,7 @@ exports.createForOrder = async (req, res) => {
   }
 };
 
-// ---------- update (keeps counters consistent) ----------
+// ---------- update (keeps counters consistent; RELAXED for overdue orders) ----------
 exports.update = async (req, res) => {
   try {
     const id = req.params.id || req.params.taskId;
@@ -287,11 +291,17 @@ exports.update = async (req, res) => {
       due.setHours(0, 0, 0, 0);
       const today = startOfToday();
       if (due < today) return res.status(400).json({ message: "Due date cannot be in the past." });
+
       const need = await readNeedDate(before.orderId);
       if (need) {
         const needD = new Date(need);
         needD.setHours(0, 0, 0, 0);
-        if (due > needD) return res.status(400).json({ message: "Due date must be on or before the quotation need date." });
+        const isOverdue = needD < today;
+
+        // When not overdue, keep strict rule. When overdue, allow any due >= today.
+        if (!isOverdue && due > needD) {
+          return res.status(400).json({ message: "Due date must be on or before the quotation need date." });
+        }
       }
       set.dueDate = due;
     }
@@ -626,7 +636,7 @@ exports.verifyUsage = async (req, res) => {
     if (approve) {
       // collapse quantities per material
       const map = new Map();
-      for (const it of usage.items || []) {
+      for (const it of (usage.items || [])) {
         const k = String(it.material);
         map.set(k, (map.get(k) || 0) + Number(it.qty || 0));
       }
@@ -669,6 +679,87 @@ exports.verifyUsage = async (req, res) => {
   } catch (e) {
     try { await session.abortTransaction(); } catch {}
     session.endSession();
+    res.status(500).json({ message: e.message });
+  }
+};
+// GET /api/tasks (owner view)  ?q=&status=&priority=&type=&assignee=&dueFrom=&dueTo=&page=1&pageSize=20&sort=priority
+exports.listAll = async (req, res) => {
+  try {
+    const {
+      q = "",
+      status = "",            // assigned|in_progress|done|blocked|cancelled (or empty = all)
+      priority = "",          // low|medium|high
+      type = "",              // designing|printing|delivery
+      assignee = "",          // workerId
+      dueFrom = "",           // ISO date (yyyy-mm-dd)
+      dueTo = "",             // ISO date (yyyy-mm-dd)
+      page = 1,
+      pageSize = 20,
+      sort = "priorityThenDue" // priorityThenDue | dueDate | created
+    } = req.query;
+
+    const p = Math.max(1, Number(page) || 1);
+    const sz = Math.min(100, Math.max(1, Number(pageSize) || 20));
+
+    const query = {};
+    if (status)   query.status = status;
+    if (priority) query.priority = priority;
+    if (type)     query.type = type;
+    if (assignee) query.assignedTo = assignee;
+
+    // free text search on title
+    if (q) query.title = { $regex: String(q).trim(), $options: "i" };
+
+    // due date window
+    if (dueFrom || dueTo) {
+      query.dueDate = {};
+      if (dueFrom) query.dueDate.$gte = new Date(dueFrom);
+      if (dueTo)   query.dueDate.$lte = new Date(dueTo);
+    }
+
+    // base find
+    const cursor = Task.find(query)
+      .populate({
+        path: "orderId",
+        select: "orderNo status customerId quotationId",
+        populate: [{ path: "customerId", select: "first_name last_name name" }]
+      })
+      .populate({ path: "assignedTo", select: "name worker_role task_count_active" })
+      .lean();
+
+    // sorting
+    if (sort === "dueDate") cursor.sort({ dueDate: 1, createdAt: -1 });
+    else if (sort === "created") cursor.sort({ createdAt: -1 });
+    else cursor.sort({          // priority high > med > low, then earliest due date
+      // priority map in memory later, but keep a stable dueDate then createdAt sort
+      dueDate: 1, createdAt: -1
+    });
+
+    // pagination
+    const [rows, total] = await Promise.all([
+      cursor.skip((p - 1) * sz).limit(sz),
+      Task.countDocuments(query),
+    ]);
+
+    // decorate (workloadPct & priority weight)
+    const prioWeight = (v) => (v === "high" ? 0 : v === "medium" ? 1 : v === "low" ? 2 : 5);
+    for (const t of rows) {
+      const active = t?.assignedTo?.task_count_active || 0;
+      t.workloadPct = Math.min(100, Math.max(0, Math.round(Number(active) * 10)));
+      t._prioW = prioWeight(t.priority);
+    }
+    if (sort === "priorityThenDue") {
+      rows.sort((a, b) => {
+        if (a._prioW !== b._prioW) return a._prioW - b._prioW;
+        const ad = a.dueDate ? new Date(a.dueDate).getTime() : Infinity;
+        const bd = b.dueDate ? new Date(b.dueDate).getTime() : Infinity;
+        return ad - bd;
+      });
+    }
+    rows.forEach((r) => delete r._prioW);
+
+    res.json({ data: rows, page: p, pageSize: sz, total });
+  } catch (e) {
     res.status(500).json({ message: e.message });
   }
 };
