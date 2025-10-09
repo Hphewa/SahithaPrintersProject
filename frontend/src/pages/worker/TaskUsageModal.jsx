@@ -6,89 +6,39 @@ import {
   submitTaskUsage,
 } from "../../services/api";
 
-/* ---------- Theme (navy / soft / white only) ---------- */
+/** Brand colors (used via CSS vars in className) */
 const NAVY = "#0B2A6B";
-const SOFT = "#F3F5F8";
-const WHITE = "#FFFFFF";
 
-/* UI atoms */
-const modalOverlay = {
-  position: "fixed",
-  inset: 0,
-  background: "rgba(11,42,107,0.25)", // navy tint
-  zIndex: 50,
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  padding: 16,
-};
-
-const card = {
-  width: "100%",
-  maxWidth: 720,
-  background: WHITE,
-  borderRadius: 16,
-  boxShadow: "0 18px 50px rgba(11,42,107,0.15)",
-  border: `1px solid ${SOFT}`,
-  padding: 16,
-};
-
-const h3 = { margin: 0, fontSize: 18, fontWeight: 800, color: NAVY };
-
-const btn = {
-  height: 40,
-  padding: "0 16px",
-  borderRadius: 999,
-  border: `1px solid ${NAVY}`,
-  background: WHITE,
-  color: NAVY,
-  fontWeight: 800,
-  cursor: "pointer",
-};
-const btnPrimary = { ...btn, background: NAVY, color: WHITE };
-const btnSm = { ...btn, height: 32, padding: "0 12px" };
-const btnSmPrimary = { ...btnPrimary, height: 32, padding: "0 12px" };
-
-const input = {
-  height: 40,
-  padding: "0 12px",
-  borderRadius: 10,
-  border: `1px solid ${NAVY}`,
-  background: WHITE,
-  color: NAVY,
-  fontWeight: 600,
-  outline: "none",
-  width: "100%",
-};
-const select = { ...input };
-const textarea = {
-  ...input,
-  height: "auto",
-  minHeight: 96,
-  paddingTop: 10,
-  paddingBottom: 10,
-  resize: "vertical",
-};
-
+/* ---------- Small UI atoms (Tailwind) ---------- */
 function Badge({ children, tone = "ghost" }) {
-  const base = {
-    display: "inline-flex",
-    alignItems: "center",
-    height: 26,
-    borderRadius: 999,
-    padding: "0 10px",
-    fontSize: 12,
-    fontWeight: 800,
-    border: `1px solid ${NAVY}`,
-    color: NAVY,
-    background: WHITE,
-    whiteSpace: "nowrap",
+  const base = "inline-flex h-6 items-center rounded-full px-2.5 text-xs font-medium";
+  const styles =
+    tone === "solid"
+      ? `bg-[${NAVY}] text-white`
+      : tone === "muted"
+      ? "bg-slate-50 text-[color:var(--navy)] border border-slate-200"
+      : "bg-white text-[color:var(--navy)] border border-slate-200";
+  return <span className={`${base} ${styles}`} style={{["--navy"]: NAVY}}>{children}</span>;
+}
+function Btn({ children, onClick, type="button", variant="primary", size="md", disabled }) {
+  const sizes = { sm:"h-8 px-3 text-sm", md:"h-9 px-4 text-sm", lg:"h-10 px-5 text-base" }[size];
+  const base = `inline-flex items-center gap-2 rounded-full font-medium transition
+                focus:outline-none focus-visible:ring-4 focus-visible:ring-[rgba(11,42,107,.14)]
+                disabled:opacity-50 disabled:cursor-not-allowed ${sizes}`;
+  const variants = {
+    primary: `${base} text-white bg-[${NAVY}] hover:bg-[#0A245E]`,
+    outline: `${base} text-[${NAVY}] border border-[${NAVY}] bg-white hover:bg-slate-50`,
+    soft:    `${base} text-[${NAVY}] border border-slate-200 bg-slate-50 hover:bg-slate-100`,
+    danger:  `${base} text-rose-600 border border-rose-400 bg-white hover:bg-rose-50`,
   };
-  const muted = tone === "muted" ? { background: SOFT, borderColor: SOFT } : {};
-  const solid = tone === "solid" ? { background: NAVY, color: WHITE } : {};
-  return <span style={{ ...base, ...muted, ...solid }}>{children}</span>;
+  return (
+    <button type={type} onClick={onClick} disabled={disabled} className={variants[variant]} style={{["--navy"]: NAVY}}>
+      {children}
+    </button>
+  );
 }
 
+/* ---------- Component ---------- */
 export default function TaskUsageModal({ open, task, onClose, onSaved }) {
   const [materials, setMaterials] = useState([]);
   const [items, setItems] = useState([{ material: "", qty: "" }]);
@@ -171,38 +121,55 @@ export default function TaskUsageModal({ open, task, onClose, onSaved }) {
   const title = `Material Usage for ${task?.title || "Task"}`;
 
   return (
-    <div style={modalOverlay}>
-      <form style={card} onSubmit={onSubmit}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
-          <h3 style={h3}>{title}</h3>
-          <button type="button" style={btnSm} onClick={onClose}>
-            Close
-          </button>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[rgba(11,42,107,0.25)] p-4"
+      style={{["--navy"]: NAVY}}
+      onClick={(e)=>{ if(e.target===e.currentTarget) onClose?.(); }}
+    >
+      <form
+        onSubmit={onSubmit}
+        className="w-full max-w-3xl rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl"
+      >
+        {/* Header */}
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <div>
+            <h3 className="m-0 text-lg font-semibold text-[var(--navy)]">{title}</h3>
+            <p className="mt-0.5 text-xs text-slate-500">Record the materials used for this task.</p>
+          </div>
+          <Btn variant="soft" size="sm" onClick={onClose}>Close</Btn>
         </div>
+        <div className="border-b border-slate-200" />
 
+        {/* Body */}
         {loading ? (
-          <div style={{ color: NAVY, fontWeight: 800 }}>Loading…</div>
+          <div className="py-6 text-center text-[var(--navy)]">
+            <div className="mx-auto mb-2 h-6 w-6 animate-spin rounded-full border-2 border-slate-300 border-t-[var(--navy)]" />
+            <div className="font-medium">Loading…</div>
+          </div>
         ) : (
-          <>
+          <div className="pt-3">
             {/* Status row */}
-            <div style={{ fontSize: 12, color: NAVY, opacity: 0.85, marginBottom: 12, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-              <span>Status:</span>
-              <Badge tone={status === "pending" ? "muted" : status === "approved" ? "solid" : "ghost"}>
+            <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+              <span className="text-slate-500">Status:</span>
+              <Badge tone={status === "approved" ? "solid" : status === "pending" ? "muted" : "ghost"}>
                 {status || "draft"}
               </Badge>
               {locked ? (
-                <span style={{ opacity: 0.7 }}>Approved by inventory – edits are locked.</span>
+                <span className="text-slate-500">Approved by inventory — edits are locked.</span>
               ) : status === "pending" ? (
-                <span style={{ opacity: 0.7 }}>You can update until it is approved.</span>
+                <span className="text-slate-500">You can update until it is approved.</span>
               ) : null}
             </div>
 
             {/* Items */}
-            <div style={{ display: "grid", gap: 10 }}>
+            <div className="grid gap-2">
               {items.map((row, idx) => (
-                <div key={idx} style={{ display: "grid", gridTemplateColumns: "1fr 140px 40px", gap: 8, alignItems: "center" }}>
+                <div
+                  key={idx}
+                  className="grid grid-cols-[1fr_140px_44px] items-center gap-2 rounded-xl border border-slate-200 bg-white p-2"
+                >
                   <select
-                    style={select}
+                    className="h-10 w-full rounded-lg border border-slate-300 bg-white px-2 text-[var(--navy)] outline-none focus:ring-4 focus:ring-[rgba(11,42,107,.14)] disabled:bg-slate-50"
                     value={row.material}
                     disabled={locked}
                     onChange={(e) => setItem(idx, { material: e.target.value })}
@@ -216,7 +183,7 @@ export default function TaskUsageModal({ open, task, onClose, onSaved }) {
                   </select>
 
                   <input
-                    style={input}
+                    className="h-10 w-full rounded-lg border border-slate-300 bg-white px-2 text-[var(--navy)] outline-none focus:ring-4 focus:ring-[rgba(11,42,107,.14)] disabled:bg-slate-50"
                     type="number"
                     min="0"
                     placeholder="Qty"
@@ -225,16 +192,11 @@ export default function TaskUsageModal({ open, task, onClose, onSaved }) {
                     onChange={(e) => setItem(idx, { qty: e.target.value })}
                   />
 
-                  <div style={{ textAlign: "right" }}>
+                  <div className="text-right">
                     {!locked && (
-                      <button
-                        type="button"
-                        style={btnSm}
-                        onClick={() => removeRow(idx)}
-                        title="Remove"
-                      >
+                      <Btn variant="danger" size="sm" onClick={() => removeRow(idx)} title="Remove">
                         ✕
-                      </button>
+                      </Btn>
                     )}
                   </div>
                 </div>
@@ -242,21 +204,17 @@ export default function TaskUsageModal({ open, task, onClose, onSaved }) {
             </div>
 
             {!locked && (
-              <div style={{ marginTop: 8 }}>
-                <button type="button" style={btnSm} onClick={addRow}>
-                  + Add item
-                </button>
+              <div className="mt-2">
+                <Btn variant="soft" size="sm" onClick={addRow}>+ Add item</Btn>
               </div>
             )}
 
             {/* Note */}
-            <div style={{ marginTop: 12 }}>
-              <label style={{ fontSize: 12, color: NAVY, opacity: 0.8, display: "block", marginBottom: 6 }}>
-                Note
-              </label>
+            <div className="mt-4">
+              <label className="mb-1 block text-xs text-slate-500">Note</label>
               <textarea
-                style={textarea}
                 rows={3}
+                className="min-h-[96px] w-full resize-y rounded-xl border border-slate-300 bg-white px-3 py-2 text-[var(--navy)] outline-none focus:ring-4 focus:ring-[rgba(11,42,107,.14)] disabled:bg-slate-50"
                 value={note}
                 disabled={locked}
                 onChange={(e) => setNote(e.target.value)}
@@ -265,15 +223,13 @@ export default function TaskUsageModal({ open, task, onClose, onSaved }) {
             </div>
 
             {/* Actions */}
-            <div style={{ marginTop: 16, display: "flex", justifyContent: "flex-end", gap: 8 }}>
-              <button type="button" style={btn} onClick={onClose}>
-                Cancel
-              </button>
-              <button style={btnPrimary} disabled={saving || locked}>
+            <div className="mt-4 flex items-center justify-end gap-2">
+              <Btn variant="outline" onClick={onClose}>Cancel</Btn>
+              <Btn type="submit" variant="primary" disabled={saving || locked}>
                 {saving ? "Saving…" : "Save usage"}
-              </button>
+              </Btn>
             </div>
-          </>
+          </div>
         )}
       </form>
     </div>
