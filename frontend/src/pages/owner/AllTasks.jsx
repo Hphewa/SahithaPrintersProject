@@ -1,210 +1,437 @@
-import { useEffect, useState } from "react";
-import { useSearchParams, useNavigate } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { listAllTasks, fetchAssigneesByType } from "../../services/api";
 
-const NAVY="#0B2A6B", SOFT="#F3F5F8", RED="#DC2626", GREEN="#16A34A", INDIGO="#3730A3", AMBER="#D97706", GRAY="#6B7280";
+/* ---------- Theme ---------- */
+const NAVY = "#0B2A6B",
+  SOFT = "#F3F5F8",
+  RED = "#DC2626",
+  GREEN = "#16A34A",
+  INDIGO = "#3730A3",
+  GRAY = "#6B7280",
+  BORDER = "#E9EDF1",
+  WHITE = "#FFFFFF";
 
-const taskChip = (s) => {
-  const k = String(s||"").toLowerCase();
-  if (k==="done")        return {bg:"#ECFDF5", text:GREEN,  b:"#DCFCE7", label:"done"};
-  if (k==="in_progress") return {bg:"#FFFBEB", text:AMBER,  b:"#FEF3C7", label:"in progress"};
-  if (k==="assigned")    return {bg:"#EEF2FF", text:INDIGO, b:"#E0E7FF", label:"assigned"};
-  if (k==="blocked")     return {bg:"#FEF2F2", text:RED,    b:"#FEE2E2", label:"blocked"};
-  return {bg:"#F3F4F6", text:GRAY, b:"#E5E7EB", label:k||"-"};
-};
+/* ---------- Chips ---------- */
 const prioChip = (p) => {
-  const k=String(p||"").toLowerCase();
-  if (k==="high")   return {bg:"#FEF2F2", text:RED,    b:"#FECACA", label:"high"};
-  if (k==="medium") return {bg:"#EEF2FF", text:INDIGO, b:"#E0E7FF", label:"medium"};
-  if (k==="low")    return {bg:"#F3F4F6", text:GRAY,   b:"#E5E7EB", label:"low"};
-  return {bg:SOFT, text:NAVY, b:SOFT, label:p||"-"};
+  const k = String(p || "").toLowerCase();
+  if (k === "high") return { bg: "#FEF2F2", text: RED, b: "#FECACA", label: "high" };
+  if (k === "medium") return { bg: "#EEF2FF", text: INDIGO, b: "#E0E7FF", label: "medium" };
+  if (k === "low") return { bg: "#F3F4F6", text: GRAY, b: "#E5E7EB", label: "low" };
+  return { bg: SOFT, text: NAVY, b: SOFT, label: p || "-" };
 };
-const fmt = (d)=> (d? new Date(d).toLocaleDateString() : "-");
-const today0 = ()=>{const d=new Date(); d.setHours(0,0,0,0); return d.getTime();};
+const statusChip = (s) => {
+  const k = String(s || "").toLowerCase();
+  if (k === "done") return { bg: "#ECFDF5", text: GREEN, b: "#DCFCE7", label: "done" };
+  if (k === "in_progress") return { bg: "#FFFBEB", text: "#D97706", b: "#FEF3C7", label: "in progress" };
+  if (k === "assigned") return { bg: "#EEF2FF", text: INDIGO, b: "#E0E7FF", label: "assigned" };
+  if (k === "blocked") return { bg: "#FEF2F2", text: RED, b: "#FEE2E2", label: "blocked" };
+  return { bg: "#F3F4F6", text: GRAY, b: "#E5E7EB", label: k || "-" };
+};
+const fmt = (d) => (d ? new Date(d).toLocaleDateString() : "-");
 
-export default function AllTasks(){
-  const navigate = useNavigate();
+/* ---------- Load model ---------- */
+const weights = { high: 3, medium: 2, low: 1 };
+const defaultCapacityPoints = 12; // tweak if you have per-person capacity
+
+export default function AllTasks() {
   const [params, setParams] = useSearchParams();
-  const [rows,setRows]=useState([]);
-  const [busy,setBusy]=useState(false);
-  const [err,setErr]=useState("");
-  const [page,setPage]=useState(1);
-  const [total,setTotal]=useState(0);
-  const [pageSize] = useState(20);
 
-  // filters
-  const [q,setQ]=useState(params.get("q")||"");
-  const [status,setStatus]=useState(params.get("status")||"");
-  const [priority,setPriority]=useState(params.get("priority")||"");
-  const [type,setType]=useState(params.get("type")||"");
-  const [assignee,setAssignee]=useState(params.get("assignee")||"");
+  /* Filters (ONLY Priority + Assignee) */
+  const [priority, setPriority] = useState(params.get("priority") || "");
+  const [assignee, setAssignee] = useState(params.get("assignee") || "");
 
-  const [assignees,setAssignees]=useState([]);
+  /* Data */
+  const [assignees, setAssignees] = useState([]);
+  const [tasks, setTasks] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
 
-  // merge both roles for the dropdown
-  useEffect(()=>{
-    let cancel=false;
-    (async()=>{
-      try{
+  /* Drawer */
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [selectedAssigneeId, setSelectedAssigneeId] = useState(null);
+
+  /* Fetch assignees (merged roles) */
+  useEffect(() => {
+    let cancel = false;
+    (async () => {
+      try {
         const a = await fetchAssigneesByType("designing");
         const b = await fetchAssigneesByType("printing");
-        const seen=new Set(); const merged=[];
-        [...(a||[]), ...(b||[])].forEach(x=>{
-          if(!x?._id || seen.has(x._id)) return;
-          seen.add(x._id); merged.push(x);
+        const seen = new Set();
+        const merged = [];
+        [...(a || []), ...(b || [])].forEach((x) => {
+          if (!x?._id || seen.has(x._id)) return;
+          seen.add(x._id);
+          merged.push(x);
         });
-        if(!cancel) setAssignees(merged);
-      }catch{}
+        if (!cancel) setAssignees(merged);
+      } catch {
+        if (!cancel) setAssignees([]);
+      }
     })();
-    return ()=>{cancel=true;};
-  },[]);
+    return () => {
+      cancel = true;
+    };
+  }, []);
 
-  async function load(reset=false){
-    setBusy(true); setErr("");
-    try{
+  /* Load tasks (no overdue badges here) */
+  async function load() {
+    setBusy(true);
+    setErr("");
+    try {
       const query = {
-        q, status, priority, type, assignee,
-        page: reset? 1 : page,
-        pageSize, sort: "priorityThenDue",
+        priority,
+        assignee,
+        page: 1,
+        pageSize: 5000,
+        sort: "priorityThenDue",
       };
-      const {data,total:tt,page:pp} = await listAllTasks(query);
-      if(reset){ setRows(data); setPage(pp); setTotal(tt); }
-      else { setRows(prev => [...prev, ...data]); setTotal(tt); }
-      // sync URL
-      const sp = new URLSearchParams({q,status,priority,type,assignee});
-      setParams(sp, { replace:true });
-    }catch(e){ setErr(e?.response?.data?.message || e.message); }
-    finally{ setBusy(false); }
+      const { data } = await listAllTasks(query);
+      setTasks(data || []);
+      setParams(new URLSearchParams({ priority, assignee }), { replace: true });
+    } catch (e) {
+      setErr(e?.response?.data?.message || e.message);
+      setTasks([]);
+    } finally {
+      setBusy(false);
+    }
   }
+  useEffect(() => {
+    load(); // initial
+    // eslint-disable-next-line
+  }, []);
+  useEffect(() => {
+    load(); // on filter change
+    // eslint-disable-next-line
+  }, [priority, assignee]);
 
-  useEffect(()=>{ load(true); /* first load */ },[]); // eslint-disable-line
-  useEffect(()=>{ load(true); }, [q,status,priority,type,assignee]); // eslint-disable-line
+  /* Aggregate by assignee */
+  const peopleAgg = useMemo(() => {
+    const by = new Map();
+    for (const t of tasks) {
+      const person = t.assignedTo;
+      const pid = person?._id || "unassigned";
+      const name = person?.name || "Unassigned";
+      const role = person?.role || "-";
 
-  const canLoadMore = rows.length < total;
+      if (!by.has(pid)) {
+        by.set(pid, { _id: pid, name, role, high: 0, medium: 0, low: 0, total: 0, tasks: [] });
+      }
+      const bucket = by.get(pid);
+      const pr = String(t.priority || "").toLowerCase();
+      if (pr === "high") bucket.high += 1;
+      else if (pr === "medium") bucket.medium += 1;
+      else bucket.low += 1;
+      bucket.total += 1;
+      bucket.tasks.push(t);
+    }
+
+    return Array.from(by.values())
+      .map((p) => {
+        const weighted = weights.high * p.high + weights.medium * p.medium + weights.low * p.low;
+        const capacity = p.capacityPoints || defaultCapacityPoints;
+        const pct = capacity ? Math.min(100, Math.round((100 * weighted) / capacity)) : 0;
+        return { ...p, weighted, loadPct: pct };
+      })
+      .sort((a, b) => b.loadPct - a.loadPct || a.name.localeCompare(b.name));
+  }, [tasks]);
+
+  /* KPIs */
+  const kpis = useMemo(() => {
+    const people = peopleAgg.length;
+    const totals = peopleAgg.reduce(
+      (acc, p) => {
+        acc.tasks += p.total;
+        acc.high += p.high;
+        acc.med += p.medium;
+        acc.low += p.low;
+        return acc;
+      },
+      { tasks: 0, high: 0, med: 0, low: 0 }
+    );
+    const avg = people ? Math.round((totals.tasks / people) * 10) / 10 : 0;
+    return { people, ...totals, avg };
+  }, [peopleAgg]);
+
+  const selected = useMemo(
+    () => peopleAgg.find((p) => p._id === selectedAssigneeId),
+    [peopleAgg, selectedAssigneeId]
+  );
 
   return (
-    <div className="min-h-screen" style={{background:SOFT}}>
+    <div className="min-h-screen" style={{ background: SOFT }}>
       <div className="max-w-6xl mx-auto px-4 py-5">
-        <h2 className="text-xl font-semibold mb-3" style={{color:NAVY}}>All Tasks</h2>
+        {/* Header */}
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-xl font-semibold" style={{ color: NAVY }}>Workload</h2>
+          <button
+            className="btn btn-sm"
+            style={{ borderColor: NAVY, color: NAVY, background: WHITE }}
+            onClick={load}
+            disabled={busy}
+          >
+            {busy ? "Loading…" : "Refresh"}
+          </button>
+        </div>
 
-        {/* Filters */}
-        <div className="rounded-xl p-3 mb-4" style={{background:"white", border:`1px solid ${SOFT}`}}>
-          <div className="grid md:grid-cols-5 gap-2">
-            <input className="input input-bordered" placeholder="Search title…" value={q} onChange={e=>setQ(e.target.value)} />
-            <select className="select select-bordered" value={status} onChange={e=>setStatus(e.target.value)}>
-              <option value="">status: all</option>
-              <option value="assigned">assigned</option>
-              <option value="in_progress">in progress</option>
-              <option value="done">done</option>
-              <option value="blocked">blocked</option>
-              <option value="cancelled">cancelled</option>
-            </select>
-            <select className="select select-bordered" value={priority} onChange={e=>setPriority(e.target.value)}>
+        {/* Filters: Priority + Assignee ONLY */}
+        <div className="rounded-xl p-3 mb-4 sticky top-0 z-10"
+             style={{ background: WHITE, border: `1px solid ${BORDER}` }}>
+          <div className="grid md:grid-cols-2 gap-2">
+            <select className="select select-bordered"
+                    value={priority}
+                    onChange={(e) => setPriority(e.target.value)}>
               <option value="">priority: all</option>
               <option value="high">high</option>
               <option value="medium">medium</option>
               <option value="low">low</option>
             </select>
-            <select className="select select-bordered" value={type} onChange={e=>setType(e.target.value)}>
-              <option value="">type: all</option>
-              <option value="designing">designing</option>
-              <option value="printing">printing</option>
-              <option value="delivery">delivery</option>
-            </select>
-            <select className="select select-bordered" value={assignee} onChange={e=>setAssignee(e.target.value)}>
+
+            <select className="select select-bordered"
+                    value={assignee}
+                    onChange={(e) => setAssignee(e.target.value)}>
               <option value="">assignee: all</option>
-              {assignees.map(a=> <option key={a._id} value={a._id}>{a.name} • {a.role}</option>)}
+              {assignees.map((a) => (
+                <option key={a._id} value={a._id}>
+                  {a.name} • {a.role}
+                </option>
+              ))}
             </select>
           </div>
         </div>
 
         {err && <div className="alert alert-error mb-3">{err}</div>}
 
-        {/* Table */}
-        <div className="rounded-2xl bg-white shadow-sm" style={{border:`1px solid ${SOFT}`}}>
-          <div className="overflow-x-auto">
+        {/* KPIs */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+          <KpiCard label="People" value={kpis.people} />
+          <KpiCard label="Tasks" value={kpis.tasks} />
+          <KpiCard label="High-priority" value={kpis.high} />
+          <KpiCard label="Avg / person" value={kpis.avg} />
+        </div>
+
+        {/* People Cards */}
+        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-3 mb-6">
+          {peopleAgg.map((p) => (
+            <PersonCard
+              key={p._id}
+              person={p}
+              onView={() => { setSelectedAssigneeId(p._id); setDrawerOpen(true); }}
+            />
+          ))}
+          {!peopleAgg.length && !busy && (
+            <div className="col-span-full p-8 text-center opacity-70 rounded-2xl"
+                 style={{ background: WHITE, border: `1px solid ${BORDER}` }}>
+              No data matches your filters.
+            </div>
+          )}
+        </div>
+
+        {/* Heatmap / Matrix */}
+        {!!peopleAgg.length && (
+          <div className="rounded-2xl bg-white shadow-sm overflow-x-auto"
+               style={{ border: `1px solid ${BORDER}` }}>
             <table className="table w-full">
-              <thead style={{background:SOFT, color:NAVY}}>
+              <thead style={{ background: SOFT, color: NAVY }}>
                 <tr className="text-xs uppercase">
-                  <th>Task</th>
-                  <th>Order</th>
-                  <th>Type</th>
-                  <th>Priority</th>
-                  <th>Due</th>
-                  <th>Status</th>
                   <th>Assignee</th>
-                  <th></th>
+                  <th className="text-right">High</th>
+                  <th className="text-right">Medium</th>
+                  <th className="text-right">Low</th>
+                  <th className="text-right">Total</th>
+                  <th className="text-right">Load</th>
                 </tr>
               </thead>
               <tbody>
-                {rows.map(t=>{
-                  const pr = prioChip(t.priority), st = taskChip(t.status);
-                  const overdue = t.dueDate && new Date(t.dueDate).getTime() < today0() && t.status!=="done";
-                  return (
-                    <tr key={t._id}>
-                      <td className="max-w-xs truncate">{t.title}</td>
-                      <td className="font-mono">{t.orderId?.orderNo || "-"}</td>
-                      <td>{t.type}</td>
-                      <td>
-                        <span className="px-2 py-1 rounded-full text-xs font-medium" style={{background:pr.bg,color:pr.text,border:`1px solid ${pr.b}`}}>
-                          {pr.label}
-                        </span>
-                      </td>
-                      <td>
-                        <div className="flex items-center gap-2">
-                          <span>{fmt(t.dueDate)}</span>
-                          {overdue && (
-                            <span className="px-2 py-0.5 rounded-full text-[11px] font-medium" style={{background:"#FEF2F2",color:RED,border:"1px solid #FECACA"}}>
-                              Overdue
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td>
-                        <span className="px-2 py-1 rounded-full text-xs font-medium" style={{background:st.bg,color:st.text,border:`1px solid ${st.b}`}}>
-                          {st.label}
-                        </span>
-                      </td>
-                      <td>
-                        <div className="flex items-center gap-2">
-                          <span>{t.assignedTo?.name || "-"}</span>
-                          {typeof t.workloadPct==="number" && (
-                            <div style={{width:80, height:6, borderRadius:999, background:SOFT, overflow:"hidden"}}>
-                              <div style={{width:`${t.workloadPct}%`, height:"100%", background:NAVY}}/>
-                            </div>
-                          )}
-                        </div>
-                      </td>
-                      <td className="whitespace-nowrap">
-                        <button className="btn btn-sm" style={{borderColor:NAVY,color:NAVY,background:"white"}}
-                                onClick={()=>navigate(`/owner/orders/${t.orderId?._id}`)}>
-                          Open order
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-                {rows.length===0 && !busy && (
-                  <tr><td className="p-6 text-center opacity-70" colSpan={8}>No tasks match your filters.</td></tr>
-                )}
+                {peopleAgg.map((p) => (
+                  <tr key={p._id}>
+                    <td className="whitespace-nowrap">
+                      {p.name} <span className="opacity-60">• {p.role}</span>
+                    </td>
+                    <HeatCell n={p.high} tone="high"
+                              onClick={() => { setSelectedAssigneeId(p._id); setDrawerOpen(true); }} />
+                    <HeatCell n={p.medium} tone="medium"
+                              onClick={() => { setSelectedAssigneeId(p._id); setDrawerOpen(true); }} />
+                    <HeatCell n={p.low} tone="low"
+                              onClick={() => { setSelectedAssigneeId(p._id); setDrawerOpen(true); }} />
+                    <td className="text-right">{p.total}</td>
+                    <td className="text-right">{p.loadPct}%</td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
+        )}
 
-          <div className="p-3 flex items-center justify-between">
-            <div className="text-sm" style={{color:NAVY}}>
-              Showing {rows.length} of {total}
-            </div>
-            <div className="flex gap-2">
-              <button className="btn" style={{borderColor:NAVY, color:NAVY, background:"white"}} onClick={()=>load(true)} disabled={busy}>Refresh</button>
-              <button className="btn text-white" style={{background:NAVY, borderColor:NAVY}} disabled={!canLoadMore||busy}
-                onClick={()=>{ setPage(p=>p+1); load(false); }}>
-                {busy ? "Loading…" : canLoadMore ? "Load more" : "All loaded"}
-              </button>
+        {/* Drawer */}
+        {drawerOpen && selected && (
+          <div className="fixed inset-0 z-20">
+            <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.25)" }}
+                 onClick={() => setDrawerOpen(false)} />
+            <div className="absolute top-0 right-0 h-full w-full sm:w-[480px] bg-white shadow-xl p-4 overflow-y-auto"
+                 style={{ borderLeft: `1px solid ${BORDER}` }}>
+              <div className="flex items-center justify-between mb-2">
+                <div>
+                  <div className="text-sm opacity-70">Assignee</div>
+                  <div className="text-lg font-semibold" style={{ color: NAVY }}>
+                    {selected.name} <span className="opacity-60 text-sm">• {selected.role}</span>
+                  </div>
+                </div>
+                <button className="btn btn-sm" onClick={() => setDrawerOpen(false)}>Close</button>
+              </div>
+
+              <div className="mb-3">
+                <div className="mb-2 text-sm opacity-70">Workload</div>
+                <StackedBar high={selected.high} medium={selected.medium} low={selected.low} />
+                <div className="mt-2 text-sm">
+                  <strong>{selected.loadPct}%</strong> load • High {selected.high} • Medium {selected.medium} • Low {selected.low}
+                </div>
+              </div>
+
+              <div className="rounded-xl" style={{ border: `1px solid ${BORDER}`, background: WHITE }}>
+                <div className="p-3 border-b" style={{ borderColor: BORDER, color: NAVY }}>
+                  Tasks ({selected.total})
+                </div>
+                <div className="max-h-[70vh] overflow-y-auto">
+                  <table className="table">
+                    <thead>
+                      <tr className="text-xs uppercase" style={{ background: SOFT, color: NAVY }}>
+                        <th>Title</th>
+                        <th>Priority</th>
+                        <th>Due</th>
+                        <th>Status</th>
+                        <th>Order</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {selected.tasks.map((t) => {
+                        const pr = prioChip(t.priority);
+                        const st = statusChip(t.status);
+                        return (
+                          <tr key={t._id}>
+                            <td className="max-w-[220px] truncate">{t.title}</td>
+                            <td>
+                              <span className="px-2 py-1 rounded-full text-xs font-medium"
+                                    style={{ background: pr.bg, color: pr.text, border: `1px solid ${pr.b}` }}>
+                                {pr.label}
+                              </span>
+                            </td>
+                            <td>{fmt(t.dueDate)}</td>
+                            <td>
+                              <span className="px-2 py-1 rounded-full text-xs font-medium"
+                                    style={{ background: st.bg, color: st.text, border: `1px solid ${st.b}` }}>
+                                {st.label}
+                              </span>
+                            </td>
+                            <td className="font-mono">{t?.orderId?.orderNo || "-"}</td>
+                          </tr>
+                        );
+                      })}
+                      {!selected.tasks.length && (
+                        <tr>
+                          <td colSpan={5} className="p-6 text-center opacity-70">No tasks for this person.</td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div className="mt-3 text-xs opacity-70">
+                * This view intentionally hides “overdue”; check the Order page for timing specifics.
+              </div>
             </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
+  );
+}
+
+/* ---------- Small Components ---------- */
+
+function KpiCard({ label, value }) {
+  return (
+    <div className="rounded-2xl p-4" style={{ background: WHITE, border: `1px solid ${BORDER}` }}>
+      <div className="text-sm opacity-70">{label}</div>
+      <div className="text-2xl font-semibold" style={{ color: NAVY }}>{value}</div>
+    </div>
+  );
+}
+
+function PersonCard({ person, onView }) {
+  const totalPoints = person.high * weights.high + person.medium * weights.medium + person.low * weights.low;
+  return (
+    <div className="rounded-2xl p-4 flex flex-col gap-3" style={{ background: WHITE, border: `1px solid ${BORDER}` }}>
+      <div className="flex items-center justify-between">
+        <div>
+          <div className="font-semibold" style={{ color: NAVY }}>{person.name}</div>
+          <div className="text-sm opacity-60">{person.role}</div>
+        </div>
+        <div className="text-right">
+          <div className="text-xl font-semibold" style={{ color: NAVY }}>{person.loadPct}%</div>
+          <div className="text-xs opacity-60">load</div>
+        </div>
+      </div>
+
+      <StackedBar high={person.high} medium={person.medium} low={person.low} />
+
+      <div className="flex items-center gap-2 text-sm">
+        <BadgeCount tone="high" n={person.high} />
+        <BadgeCount tone="medium" n={person.medium} />
+        <BadgeCount tone="low" n={person.low} />
+        <div className="ml-auto text-sm opacity-70">
+          {person.total} tasks • {totalPoints} pts
+        </div>
+      </div>
+
+      <div className="flex">
+        <button className="btn btn-sm text-white" style={{ background: NAVY, borderColor: NAVY }} onClick={onView}>
+          View tasks
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function StackedBar({ high = 0, medium = 0, low = 0 }) {
+  const total = high + medium + low || 1;
+  const wHigh = Math.round((high / total) * 100);
+  const wMed = Math.round((medium / total) * 100);
+  const wLow = Math.max(0, 100 - wHigh - wMed);
+
+  const cHigh = prioChip("high"), cMed = prioChip("medium"), cLow = prioChip("low");
+
+  return (
+    <div style={{ width: "100%", height: 10, borderRadius: 999, background: SOFT, overflow: "hidden" }}>
+      <div style={{ width: `${wHigh}%`, height: "100%", background: cHigh.b, display: "inline-block" }} />
+      <div style={{ width: `${wMed}%`, height: "100%", background: cMed.b, display: "inline-block" }} />
+      <div style={{ width: `${wLow}%`, height: "100%", background: cLow.b, display: "inline-block" }} />
+    </div>
+  );
+}
+
+function BadgeCount({ tone, n }) {
+  const c = prioChip(tone);
+  return (
+    <span className="px-2 py-0.5 rounded-full text-xs font-medium"
+          style={{ background: c.bg, color: c.text, border: `1px solid ${c.b}` }}>
+      {c.label}: {n}
+    </span>
+  );
+}
+
+function HeatCell({ n, tone, onClick }) {
+  const alpha = n === 0 ? 0.08 : n === 1 ? 0.18 : n === 2 ? 0.28 : n === 3 ? 0.38 : 0.48;
+  return (
+    <td className="text-right">
+      <button className="px-2 py-1 rounded-md"
+              style={{ background: `rgba(11,42,107,${alpha})`, color: "white" }}
+              onClick={onClick}
+              title="Click to open tasks">
+        {n}
+      </button>
+    </td>
   );
 }
