@@ -4,6 +4,8 @@ const mongoose = require("mongoose");
 // Backend/Controllers/CalendarController.js
 const SupplyOrder = require("../Model/SupplyOrder");
 
+const Supplier = require("../Model/Supplier"); // ← add
+
 const COLOR = {
   order_placed:      "#3b82f6", // blue
   expected_delivery: "#8b5cf6", // purple
@@ -87,39 +89,61 @@ function buildEventsFromOrder(o) {
   return events.filter(Boolean);
 }
 
-// GET /api/calendar/supply?from=YYYY-MM-DD&to=YYYY-MM-DD&role=...
 exports.listSupplyCalendar = async (req, res) => {
-  try {
-    const { from, to, role } = req.query;
-    const now = new Date();
-    const start = from ? new Date(from) : new Date(now.getFullYear(), now.getMonth(), 1);
-    const end   = to   ? new Date(to)   : new Date(now.getFullYear(), now.getMonth() + 1, 0);
+   try {
+     const { from, to } = req.query;
+     const now = new Date();
+     const start = from ? new Date(from) : new Date(now.getFullYear(), now.getMonth(), 1);
+     const end   = to   ? new Date(to)   : new Date(now.getFullYear(), now.getMonth() + 1, 0);
 
-    // include orders where any relevant date falls in range
-    const inRange = {
-      $or: [
-        { createdAt: { $gte: start, $lte: end } },
-        { expectedDate: { $gte: start, $lte: end } },
-        { "delivery.expectedDate": { $gte: start, $lte: end } },
-        { receivedAt: { $gte: start, $lte: end } },
-        { "delivery.receivedAt": { $gte: start, $lte: end } },
-        { cancelledAt: { $gte: start, $lte: end } },
-      ],
-    };
+     const inRange = {
+       $or: [
+         { createdAt:               { $gte: start, $lte: end } },
+         { expectedDate:            { $gte: start, $lte: end } },
+         { "delivery.expectedDate": { $gte: start, $lte: end } },
+         { receivedAt:              { $gte: start, $lte: end } },
+         { "delivery.receivedAt":   { $gte: start, $lte: end } },
+         { cancelledAt:             { $gte: start, $lte: end } },
+       ],
+     };
 
-    const q = { ...inRange };
+     const baseFilter = { ...inRange };
 
-    // scope for supplier if your auth provides supplierId
-    if ((role === "supplier" || req.user?.role === "supplier") && req.user?.supplierId) {
-      q.supplierId = req.user.supplierId;
-    }
+     // 🔒 If caller is a supplier, show ONLY their orders
+     const isSupplier =
+       req.user?.role === "supplier" || (req.user?.roles || []).includes("supplier");
 
-    const orders = await SupplyOrder.find(q).lean();
-    const events = orders.flatMap(buildEventsFromOrder);
+     if (isSupplier) {
 
-    res.json({ ok: true, events });
-  } catch (err) {
-    console.error("listSupplyCalendar error:", err);
-    res.status(500).json({ ok: false, error: err.message || "Failed to load calendar events" });
-  }
-};
+      // Prefer supplierId on token; otherwise resolve via person_id → Supplier._id
+      let supplierId = req.user?.supplierId || null;
+      if (!supplierId && req.user?._id) {
+        const sup = await Supplier.findOne({ person_id: req.user._id })
+          .select("_id")
+          .lean();
+        supplierId = sup?._id || null;
+      }
+      if (!supplierId) {
+        return res.status(401).json({ message: "Unauthorized (no supplier id)" });
+      }
+      baseFilter.supplier = supplierId;
+     }
+
+     const rows = await SupplyOrder.find(baseFilter)
+       .select("_id supplier expectedDate createdAt receivedAt cancelledAt updatedAt status")
+       .populate("supplier", "name")
+       .lean();
+
+     const events = rows.flatMap(o =>
+       buildEventsFromOrder({
+         ...o,
+         supplierName: o?.supplier?.name || "Supplier",
+       })
+     );
+
+     return res.json({ events });
+   } catch (err) {
+     return res.status(500).json({ message: err.message });
+   }
+ };
+
