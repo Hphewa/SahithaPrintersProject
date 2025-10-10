@@ -1,3 +1,4 @@
+// frontend/src/pages/owner/AllTasks.jsx
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { listAllTasks, fetchAssigneesByType } from "../../services/api";
@@ -30,14 +31,24 @@ const statusChip = (s) => {
 };
 const fmt = (d) => (d ? new Date(d).toLocaleDateString() : "-");
 
-/* ---------- Load model ---------- */
+/* ---------- Workload model ---------- */
+const ACTIVE = new Set(["assigned", "in_progress", "blocked"]); // EXCLUDE done/cancelled
 const weights = { high: 3, medium: 2, low: 1 };
-const defaultCapacityPoints = 12; // tweak if you have per-person capacity
+const defaultCapacityPoints = 12;
+
+// map role → task type to count for them (keeps things fair)
+function roleToTaskType(role) {
+  const r = String(role || "").toLowerCase();
+  if (r.includes("design")) return "designing";
+  if (r.includes("print") || r.includes("worker")) return "printing";
+  if (r.includes("deliver")) return "delivery";
+  return ""; // unknown role → skip type filter
+}
 
 export default function AllTasks() {
   const [params, setParams] = useSearchParams();
 
-  /* Filters (ONLY Priority + Assignee) */
+  /* Filters (Priority + Assignee) */
   const [priority, setPriority] = useState(params.get("priority") || "");
   const [assignee, setAssignee] = useState(params.get("assignee") || "");
 
@@ -51,7 +62,7 @@ export default function AllTasks() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [selectedAssigneeId, setSelectedAssigneeId] = useState(null);
 
-  /* Fetch assignees (merged roles) */
+  /* Fetch assignees (merge both groups) */
   useEffect(() => {
     let cancel = false;
     (async () => {
@@ -70,85 +81,81 @@ export default function AllTasks() {
         if (!cancel) setAssignees([]);
       }
     })();
-    return () => {
-      cancel = true;
-    };
+    return () => { cancel = true; };
   }, []);
 
-  /* Load tasks (no overdue badges here) */
+  /* Load tasks */
   async function load() {
     setBusy(true);
     setErr("");
     try {
-      const query = {
-        priority,
-        assignee,
-        page: 1,
-        pageSize: 5000,
-        sort: "priorityThenDue",
-      };
+      const query = { priority, assignee, page: 1, pageSize: 5000, sort: "priorityThenDue" };
       const { data } = await listAllTasks(query);
       setTasks(data || []);
       setParams(new URLSearchParams({ priority, assignee }), { replace: true });
     } catch (e) {
       setErr(e?.response?.data?.message || e.message);
       setTasks([]);
-    } finally {
-      setBusy(false);
-    }
+    } finally { setBusy(false); }
   }
-  useEffect(() => {
-    load(); // initial
-    // eslint-disable-next-line
-  }, []);
-  useEffect(() => {
-    load(); // on filter change
-    // eslint-disable-next-line
-  }, [priority, assignee]);
+  useEffect(() => { load(); }, []); // eslint-disable-line
+  useEffect(() => { load(); }, [priority, assignee]); // eslint-disable-line
 
-  /* Aggregate by assignee */
+  /* Aggregate by assignee — ACTIVE only + relevant type */
   const peopleAgg = useMemo(() => {
     const by = new Map();
-    for (const t of tasks) {
-      const person = t.assignedTo;
-      const pid = person?._id || "unassigned";
-      const name = person?.name || "Unassigned";
-      const role = person?.role || "-";
 
-      if (!by.has(pid)) {
-        by.set(pid, { _id: pid, name, role, high: 0, medium: 0, low: 0, total: 0, tasks: [] });
-      }
-      const bucket = by.get(pid);
+    // seed everyone so users with 0 active tasks still show up
+    assignees.forEach(a => {
+      by.set(a._id, {
+        _id: a._id, name: a.name || "Unassigned", role: a.role || "-",
+        high: 0, medium: 0, low: 0, total: 0, tasks: []
+      });
+    });
+
+    for (const t of tasks) {
+      const st = String(t.status || "").toLowerCase();
+      if (!ACTIVE.has(st)) continue;                 // <-- ignore done/cancelled
+
       const pr = String(t.priority || "").toLowerCase();
+      if (priority && pr !== priority) continue;     // page filter
+
+      const person = t.assignedTo;
+      const pid = person?._id;
+      if (!pid) continue;
+
+      // only count tasks of that role's type (designing for designers, printing for workers)
+      const relType = roleToTaskType(person?.role);
+      if (relType && t.type !== relType) continue;
+
+      const bucket = by.get(pid);
+      if (!bucket) continue;
+
       if (pr === "high") bucket.high += 1;
       else if (pr === "medium") bucket.medium += 1;
       else bucket.low += 1;
+
       bucket.total += 1;
       bucket.tasks.push(t);
     }
 
     return Array.from(by.values())
       .map((p) => {
-        const weighted = weights.high * p.high + weights.medium * p.medium + weights.low * p.low;
-        const capacity = p.capacityPoints || defaultCapacityPoints;
-        const pct = capacity ? Math.min(100, Math.round((100 * weighted) / capacity)) : 0;
-        return { ...p, weighted, loadPct: pct };
+        const pts = 3 * p.high + 2 * p.medium + 1 * p.low;
+        const pct = Math.min(100, Math.round((100 * pts) / defaultCapacityPoints));
+        return { ...p, weighted: pts, loadPct: pct };
       })
       .sort((a, b) => b.loadPct - a.loadPct || a.name.localeCompare(b.name));
-  }, [tasks]);
+  }, [tasks, assignees, priority]);
 
   /* KPIs */
   const kpis = useMemo(() => {
     const people = peopleAgg.length;
     const totals = peopleAgg.reduce(
       (acc, p) => {
-        acc.tasks += p.total;
-        acc.high += p.high;
-        acc.med += p.medium;
-        acc.low += p.low;
+        acc.tasks += p.total; acc.high += p.high; acc.med += p.medium; acc.low += p.low;
         return acc;
-      },
-      { tasks: 0, high: 0, med: 0, low: 0 }
+      }, { tasks: 0, high: 0, med: 0, low: 0 }
     );
     const avg = people ? Math.round((totals.tasks / people) * 10) / 10 : 0;
     return { people, ...totals, avg };
@@ -165,37 +172,24 @@ export default function AllTasks() {
         {/* Header */}
         <div className="flex items-center justify-between mb-3">
           <h2 className="text-xl font-semibold" style={{ color: NAVY }}>Workload</h2>
-          <button
-            className="btn btn-sm"
-            style={{ borderColor: NAVY, color: NAVY, background: WHITE }}
-            onClick={load}
-            disabled={busy}
-          >
+          <button className="btn btn-sm" style={{ borderColor: NAVY, color: NAVY, background: WHITE }} onClick={load} disabled={busy}>
             {busy ? "Loading…" : "Refresh"}
           </button>
         </div>
 
-        {/* Filters: Priority + Assignee ONLY */}
-        <div className="rounded-xl p-3 mb-4 sticky top-0 z-10"
-             style={{ background: WHITE, border: `1px solid ${BORDER}` }}>
+        {/* Filters */}
+        <div className="rounded-xl p-3 mb-4 sticky top-0 z-10" style={{ background: WHITE, border: `1px solid ${BORDER}` }}>
           <div className="grid md:grid-cols-2 gap-2">
-            <select className="select select-bordered"
-                    value={priority}
-                    onChange={(e) => setPriority(e.target.value)}>
+            <select className="select select-bordered" value={priority} onChange={(e) => setPriority(e.target.value)}>
               <option value="">priority: all</option>
               <option value="high">high</option>
               <option value="medium">medium</option>
               <option value="low">low</option>
             </select>
-
-            <select className="select select-bordered"
-                    value={assignee}
-                    onChange={(e) => setAssignee(e.target.value)}>
+            <select className="select select-bordered" value={assignee} onChange={(e) => setAssignee(e.target.value)}>
               <option value="">assignee: all</option>
               {assignees.map((a) => (
-                <option key={a._id} value={a._id}>
-                  {a.name} • {a.role}
-                </option>
+                <option key={a._id} value={a._id}>{a.name} • {a.role}</option>
               ))}
             </select>
           </div>
@@ -214,24 +208,18 @@ export default function AllTasks() {
         {/* People Cards */}
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-3 mb-6">
           {peopleAgg.map((p) => (
-            <PersonCard
-              key={p._id}
-              person={p}
-              onView={() => { setSelectedAssigneeId(p._id); setDrawerOpen(true); }}
-            />
+            <PersonCard key={p._id} person={p} onView={() => { setSelectedAssigneeId(p._id); setDrawerOpen(true); }} />
           ))}
           {!peopleAgg.length && !busy && (
-            <div className="col-span-full p-8 text-center opacity-70 rounded-2xl"
-                 style={{ background: WHITE, border: `1px solid ${BORDER}` }}>
+            <div className="col-span-full p-8 text-center opacity-70 rounded-2xl" style={{ background: WHITE, border: `1px solid ${BORDER}` }}>
               No data matches your filters.
             </div>
           )}
         </div>
 
-        {/* Heatmap / Matrix */}
+        {/* Heatmap */}
         {!!peopleAgg.length && (
-          <div className="rounded-2xl bg-white shadow-sm overflow-x-auto"
-               style={{ border: `1px solid ${BORDER}` }}>
+          <div className="rounded-2xl bg-white shadow-sm overflow-x-auto" style={{ border: `1px solid ${BORDER}` }}>
             <table className="table w-full">
               <thead style={{ background: SOFT, color: NAVY }}>
                 <tr className="text-xs uppercase">
@@ -246,15 +234,10 @@ export default function AllTasks() {
               <tbody>
                 {peopleAgg.map((p) => (
                   <tr key={p._id}>
-                    <td className="whitespace-nowrap">
-                      {p.name} <span className="opacity-60">• {p.role}</span>
-                    </td>
-                    <HeatCell n={p.high} tone="high"
-                              onClick={() => { setSelectedAssigneeId(p._id); setDrawerOpen(true); }} />
-                    <HeatCell n={p.medium} tone="medium"
-                              onClick={() => { setSelectedAssigneeId(p._id); setDrawerOpen(true); }} />
-                    <HeatCell n={p.low} tone="low"
-                              onClick={() => { setSelectedAssigneeId(p._id); setDrawerOpen(true); }} />
+                    <td className="whitespace-nowrap">{p.name} <span className="opacity-60">• {p.role}</span></td>
+                    <HeatCell n={p.high} tone="high"   onClick={() => { setSelectedAssigneeId(p._id); setDrawerOpen(true); }} />
+                    <HeatCell n={p.medium} tone="medium" onClick={() => { setSelectedAssigneeId(p._id); setDrawerOpen(true); }} />
+                    <HeatCell n={p.low} tone="low"     onClick={() => { setSelectedAssigneeId(p._id); setDrawerOpen(true); }} />
                     <td className="text-right">{p.total}</td>
                     <td className="text-right">{p.loadPct}%</td>
                   </tr>
@@ -267,10 +250,8 @@ export default function AllTasks() {
         {/* Drawer */}
         {drawerOpen && selected && (
           <div className="fixed inset-0 z-20">
-            <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.25)" }}
-                 onClick={() => setDrawerOpen(false)} />
-            <div className="absolute top-0 right-0 h-full w-full sm:w-[480px] bg-white shadow-xl p-4 overflow-y-auto"
-                 style={{ borderLeft: `1px solid ${BORDER}` }}>
+            <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.25)" }} onClick={() => setDrawerOpen(false)} />
+            <div className="absolute top-0 right-0 h-full w-full sm:w-[480px] bg-white shadow-xl p-4 overflow-y-auto" style={{ borderLeft: `1px solid ${BORDER}` }}>
               <div className="flex items-center justify-between mb-2">
                 <div>
                   <div className="text-sm opacity-70">Assignee</div>
@@ -312,15 +293,13 @@ export default function AllTasks() {
                           <tr key={t._id}>
                             <td className="max-w-[220px] truncate">{t.title}</td>
                             <td>
-                              <span className="px-2 py-1 rounded-full text-xs font-medium"
-                                    style={{ background: pr.bg, color: pr.text, border: `1px solid ${pr.b}` }}>
+                              <span className="px-2 py-1 rounded-full text-xs font-medium" style={{ background: pr.bg, color: pr.text, border: `1px solid ${pr.b}` }}>
                                 {pr.label}
                               </span>
                             </td>
                             <td>{fmt(t.dueDate)}</td>
                             <td>
-                              <span className="px-2 py-1 rounded-full text-xs font-medium"
-                                    style={{ background: st.bg, color: st.text, border: `1px solid ${st.b}` }}>
+                              <span className="px-2 py-1 rounded-full text-xs font-medium" style={{ background: st.bg, color: st.text, border: `1px solid ${st.b}` }}>
                                 {st.label}
                               </span>
                             </td>
@@ -329,9 +308,7 @@ export default function AllTasks() {
                         );
                       })}
                       {!selected.tasks.length && (
-                        <tr>
-                          <td colSpan={5} className="p-6 text-center opacity-70">No tasks for this person.</td>
-                        </tr>
+                        <tr><td colSpan={5} className="p-6 text-center opacity-70">No active tasks for this person.</td></tr>
                       )}
                     </tbody>
                   </table>
@@ -339,7 +316,7 @@ export default function AllTasks() {
               </div>
 
               <div className="mt-3 text-xs opacity-70">
-                * This view intentionally hides “overdue”; check the Order page for timing specifics.
+                * Only active tasks are counted (assigned / in progress / blocked). Done and cancelled do not affect load.
               </div>
             </div>
           </div>
@@ -415,8 +392,7 @@ function StackedBar({ high = 0, medium = 0, low = 0 }) {
 function BadgeCount({ tone, n }) {
   const c = prioChip(tone);
   return (
-    <span className="px-2 py-0.5 rounded-full text-xs font-medium"
-          style={{ background: c.bg, color: c.text, border: `1px solid ${c.b}` }}>
+    <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={{ background: c.bg, color: c.text, border: `1px solid ${c.b}` }}>
       {c.label}: {n}
     </span>
   );
@@ -426,10 +402,7 @@ function HeatCell({ n, tone, onClick }) {
   const alpha = n === 0 ? 0.08 : n === 1 ? 0.18 : n === 2 ? 0.28 : n === 3 ? 0.38 : 0.48;
   return (
     <td className="text-right">
-      <button className="px-2 py-1 rounded-md"
-              style={{ background: `rgba(11,42,107,${alpha})`, color: "white" }}
-              onClick={onClick}
-              title="Click to open tasks">
+      <button className="px-2 py-1 rounded-md" style={{ background: `rgba(11,42,107,${alpha})`, color: "white" }} onClick={onClick} title="Click to open tasks">
         {n}
       </button>
     </td>
