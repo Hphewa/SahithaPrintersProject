@@ -14,6 +14,11 @@ const THEME = {
   navy: "#0B1F44",
   navySoft: "#102a5c",
   border: "#E9EDF1",
+  // extras just for filters/table header
+  chipText: "#0F172A",
+  chipBorder: "#D8DFE8",
+  thBg: "#0B2A6B",
+  thText: "#FFFFFF",
 };
 
 /* ---------- Small helpers ---------- */
@@ -26,26 +31,45 @@ function formatDate(d) {
     return "—";
   }
 }
+
+/** Normalize BE statuses so `approved` shows/acts as `confirmed` */
+function normalizeStatus(s) {
+  const k = String(s || "").toLowerCase();
+  if (k === "approved") return "confirmed";
+  return k;
+}
+
 const STATUS_COLORS = {
-  pending: { bg: "#FFF7ED", text: "#9A3412" },      // amber-50 / amber-800
-  approved: { bg: "#ECFEFF", text: "#155E75" },     // cyan-50 / cyan-800
-  delivered: { bg: "#EEF2FF", text: "#3730A3" },    // indigo-50 / indigo-700
-  received: { bg: "#ECFDF5", text: "#065F46" },     // emerald-50 / emerald-800
-  cancelled: { bg: "#FEF2F2", text: "#991B1B" },    // rose-50 / rose-800
-  default: { bg: "#F3F4F6", text: "#374151" },      // gray
+  pending:   { bg: "#FFF7ED", text: "#9A3412" },  // amber
+  confirmed: { bg: "#E0F2FE", text: "#075985" },  // sky
+  delivered: { bg: "#EEF2FF", text: "#3730A3" },  // indigo
+  received:  { bg: "#ECFDF5", text: "#065F46" },  // emerald
+  cancelled: { bg: "#FEF2F2", text: "#991B1B" },  // rose
+  default:   { bg: "#F3F4F6", text: "#374151" },  // gray
 };
+
 function StatusPill({ status }) {
-  const s = (status || "").toLowerCase();
+  const s = normalizeStatus(status);
   const c = STATUS_COLORS[s] || STATUS_COLORS.default;
   return (
     <span
       className="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold"
       style={{ background: c.bg, color: c.text }}
     >
-      {status || "—"}
+      {s ? s[0].toUpperCase() + s.slice(1) : "—"}
     </span>
   );
 }
+
+/** Filter chip styles (distinct colors) */
+const FILTERS = [
+  { key: "all",        label: "All",        bg: "#FFFFFF" , sel: "#E2E8F0" },
+  { key: "pending",    label: "Pending",    bg: "#FFF7ED" , sel: "#FDEAD7" },
+  { key: "confirmed",  label: "Confirmed",  bg: "#E0F2FE" , sel: "#CAE9FD" },
+  { key: "delivered",  label: "Delivered",  bg: "#EEF2FF" , sel: "#E0E7FF" },
+  { key: "received",   label: "Received",   bg: "#ECFDF5" , sel: "#D1FAE5" },
+  { key: "cancelled",  label: "Cancelled",  bg: "#FEF2F2" , sel: "#FEE2E2" },
+];
 
 /* =======================================================
    Modern Supply Orders List
@@ -88,7 +112,7 @@ export default function SupplyOrdersList() {
     return rows
       .filter((r) => {
         if (statusFilter === "all") return true;
-        return (r.status || "").toLowerCase() === statusFilter;
+        return normalizeStatus(r.status) === statusFilter;
       })
       .filter((r) => {
         if (!t) return true;
@@ -99,7 +123,7 @@ export default function SupplyOrdersList() {
           r.supplier?.name,
           r.supplier?.company_name,
           r.orderedBy?.usermail,
-          r.status,
+          normalizeStatus(r.status),
         ]
           .filter(Boolean)
           .some((x) => String(x).toLowerCase().includes(t));
@@ -112,7 +136,7 @@ export default function SupplyOrdersList() {
       quantity: row.quantity,
       needDate: row.needDate ? String(row.needDate).slice(0, 10) : "",
       note: row.note || "",
-      status: row.status,
+      status: normalizeStatus(row.status),
       material: row.material,
       supplier: row.supplier,
       orderedBy: row.orderedBy,
@@ -173,9 +197,9 @@ export default function SupplyOrdersList() {
     }
   };
 
-  const showMarkReceived = (status) => (status || "").toLowerCase() === "delivered";
+  const showMarkReceived = (status) => normalizeStatus(status) === "delivered";
   const isLocked = (status) => {
-    const s = (status || "").toLowerCase();
+    const s = normalizeStatus(status);
     return s === "received" || s === "cancelled";
   };
 
@@ -239,28 +263,29 @@ export default function SupplyOrdersList() {
             </div>
           </div>
 
-          {/* Quick filters */}
+          {/* Quick filters with distinct colors */}
           <div className="flex flex-wrap gap-2">
-            {["all", "pending", "approved", "delivered", "received", "cancelled"].map((s) => (
-              <button
-                key={s}
-                onClick={() => setStatusFilter(s)}
-                className={`rounded-full px-3 py-1 text-sm font-medium ${
-                  statusFilter === s ? "shadow" : ""
-                }`}
-                style={{
-                  background:
-                    statusFilter === s ? "rgba(11,31,68,0.08)" : "#fff",
-                  border: `1px solid ${THEME.border}`,
-                }}
-              >
-                {s[0].toUpperCase() + s.slice(1)}
-              </button>
-            ))}
+            {FILTERS.map((f) => {
+              const selected = statusFilter === f.key;
+              return (
+                <button
+                  key={f.key}
+                  onClick={() => setStatusFilter(f.key)}
+                  className="rounded-full px-3 py-1 text-sm font-medium"
+                  style={{
+                    background: selected ? f.sel : f.bg,
+                    color: THEME.chipText,
+                    border: `1px solid ${THEME.chipBorder}`,
+                  }}
+                >
+                  {f.label}
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        {/* Table (md+) */}
+        {/* Errors */}
         {err && (
           <div
             className="mb-4 rounded-lg px-4 py-3 text-sm"
@@ -270,6 +295,7 @@ export default function SupplyOrdersList() {
           </div>
         )}
 
+        {/* Table / Empty / Loading */}
         {loading ? (
           <div className="rounded-2xl p-6 text-gray-600" style={{ background: "#fff", border: `1px solid ${THEME.border}` }}>
             Loading…
@@ -283,8 +309,8 @@ export default function SupplyOrdersList() {
             {/* Desktop table */}
             <div className="hidden md:block rounded-2xl overflow-hidden" style={{ border: `1px solid ${THEME.border}`, background: "#fff" }}>
               <table className="min-w-full text-sm">
-                <thead style={{ background: THEME.bgSoft }}>
-                  <tr className="text-left text-gray-600">
+                <thead style={{ background: THEME.thBg, color: THEME.thText }}>
+                  <tr className="text-left">
                     <th className="px-4 py-3">Material</th>
                     <th className="px-4 py-3">Supplier</th>
                     <th className="px-4 py-3">Qty</th>
@@ -512,7 +538,7 @@ export default function SupplyOrdersList() {
                   <div>Supplier ETA: <strong>{formatDate(editItem.supplierEtaDate)}</strong></div>
                   <div className="mt-1">
                     Status: <StatusPill status={editItem.status} />
-                    {(editItem.status || "").toLowerCase() === "delivered" && (
+                    {normalizeStatus(editItem.status) === "delivered" && (
                       <button
                         type="button"
                         className="ml-3 rounded-lg px-3 py-1.5 text-xs"
