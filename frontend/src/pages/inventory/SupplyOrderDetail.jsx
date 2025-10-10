@@ -1,4 +1,3 @@
-// frontend/src/pages/inventory/SupplyOrderDetail.jsx
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
@@ -13,7 +12,11 @@ import {
 const fmtDate = (d) => {
   if (!d) return "—";
   try {
-    return new Date(d).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "2-digit" });
+    return new Date(d).toLocaleDateString(undefined, {
+      year: "numeric",
+      month: "short",
+      day: "2-digit",
+    });
   } catch {
     return "—";
   }
@@ -28,15 +31,32 @@ const fmtDateTime = (d) => {
 };
 const fmtLKR = (n) =>
   typeof n === "number" && isFinite(n)
-    ? new Intl.NumberFormat("en-LK", { style: "currency", currency: "LKR" }).format(n)
+    ? new Intl.NumberFormat("en-LK", {
+        style: "currency",
+        currency: "LKR",
+      }).format(n)
     : "—";
 
-/* ---------- Theme ---------- */
-const THEME = {
-  bgSoft: "#F3F5F8",
-  navy: "#0B1F44",
-  navySoft: "#102a5c",
-  border: "#E9EDF1",
+/* ---------- Theme (light background, vivid cards) ---------- */
+const T = {
+  // page + header
+  bgPage: "#F5F7FB",
+  headerA: "#0B1F44",
+  headerB: "#0E2A66",
+
+  // borders/ink
+  border: "#D8E0EA",
+
+  // card tints
+  blueSoft:   "#E8F1FF",
+  indigoSoft: "#EBEDFF",
+  greenSoft:  "#E6FBF2",
+  amberSoft:  "#FFEBD6",
+  purpleSoft: "#F1ECFF",
+
+  // subtle shadow
+  shadow:
+    "0 1px 1px rgba(16,24,40,0.02), 0 4px 10px rgba(16,24,40,0.06), inset 0 0 0 1px rgba(255,255,255,0.6)",
 };
 
 const STATUS_STYLES = {
@@ -61,14 +81,43 @@ function absUrl(u) {
 }
 
 /* ---------- UI atoms ---------- */
-function Stat({ label, value }) {
+function Card({ children, tint = "#fff", title, sub, right, border = T.border, className = "" }) {
+  return (
+    <div
+      className={`rounded-2xl p-4 ${className}`}
+      style={{
+        background: tint,
+        border: `1px solid ${border}`,
+        boxShadow: T.shadow,
+      }}
+    >
+      {(title || right || sub) && (
+        <div className="flex items-start justify-between gap-3 mb-2">
+          <div>
+            {title && <h3 className="font-semibold">{title}</h3>}
+            {sub && <div className="text-xs text-gray-700 mt-0.5">{sub}</div>}
+          </div>
+          {right}
+        </div>
+      )}
+      {children}
+    </div>
+  );
+}
+
+function Stat({ label, value, hint }) {
   return (
     <div
       className="rounded-xl p-3"
-      style={{ background: THEME.bgSoft, border: `1px solid ${THEME.border}` }}
+      style={{
+        background: "#FFFFFF",
+        border: `1px solid ${T.border}`,
+        boxShadow: T.shadow,
+      }}
     >
-      <div className="text-xs text-gray-500">{label}</div>
+      <div className="text-xs text-gray-600">{label}</div>
       <div className="text-lg font-semibold mt-0.5">{value}</div>
+      {hint ? <div className="text-[11px] text-gray-600 mt-0.5">{hint}</div> : null}
     </div>
   );
 }
@@ -88,7 +137,7 @@ function Timeline({ status }) {
   const currentIdx = STATUS_STEPS.indexOf(s);
   const cancelled = s === "cancelled";
   return (
-    <div className="flex items-center gap-2 flex-wrap">
+    <div className="flex items-center gap-3 flex-wrap">
       {STATUS_STEPS.map((step, idx) => {
         const active = currentIdx >= idx && !cancelled;
         return (
@@ -98,7 +147,7 @@ function Timeline({ status }) {
               style={{
                 background: active ? "#0ea5e9" : "#e5e7eb",
                 color: active ? "#fff" : "#374151",
-                border: `1px solid ${THEME.border}`,
+                border: `1px solid ${T.border}`,
               }}
               title={step}
             >
@@ -121,13 +170,15 @@ function Timeline({ status }) {
   );
 }
 
-/* ---------- Tiny header meta item ---------- */
 function MetaItem({ icon, label, primary, secondary }) {
   return (
     <div className="flex gap-3 items-start min-w-0">
       <div
         className="h-9 w-9 rounded-lg grid place-items-center shrink-0"
-        style={{ background: "rgba(255,255,255,0.14)", border: "1px solid rgba(255,255,255,0.25)" }}
+        style={{
+          background: "rgba(255,255,255,0.14)",
+          border: "1px solid rgba(255,255,255,0.25)",
+        }}
       >
         {icon}
       </div>
@@ -140,17 +191,55 @@ function MetaItem({ icon, label, primary, secondary }) {
   );
 }
 
-/* ---------- Info cell ---------- */
 function Info({ label, value }) {
   return (
-    <div className="rounded-xl p-3" style={{ background: THEME.bgSoft, border: `1px solid ${THEME.border}` }}>
-      <div className="text-xs text-gray-500">{label}</div>
+    <div
+      className="rounded-xl p-3"
+      style={{
+        background: "#FFFFFF",
+        border: `1px solid ${T.border}`,
+        boxShadow: T.shadow,
+      }}
+    >
+      <div className="text-xs text-gray-600">{label}</div>
       <div className="text-sm font-medium mt-0.5">{value}</div>
     </div>
   );
 }
 
-/* ---------- Modern payment card ---------- */
+/* ---------- Single combined payment progress ---------- */
+function PaymentProgress({ total, advance = 0, finalAmt = 0 }) {
+  if (!(total > 0)) return null;
+
+  const paid = Math.max(0, (advance || 0) + (finalAmt || 0));
+  const pct = Math.max(0, Math.min(100, Math.round((paid / total) * 100)));
+
+  return (
+    <Card tint={T.greenSoft} border={T.border} title="Payment progress" sub="Advance + Final">
+      <div className="flex items-center justify-between text-[12px] text-gray-800 mb-2">
+        <span>
+          Paid {fmtLKR(paid)} / {fmtLKR(total)}
+        </span>
+        <span>{pct}%</span>
+      </div>
+
+      <div
+        className="h-3 w-full rounded-full overflow-hidden"
+        style={{ background: "#E7F3ED", border: `1px solid ${T.border}` }}
+      >
+        <div
+          className="h-3"
+          style={{
+            width: `${pct}%`,
+            background: "linear-gradient(90deg,#0EA5A1,#047857)",
+          }}
+        />
+      </div>
+    </Card>
+  );
+}
+
+/* ---------- Payment cards (two only) ---------- */
 function PaymentCard({
   title,
   enabled,
@@ -163,14 +252,10 @@ function PaymentCard({
   setFile,
   onUpload,
   helper,
-  primaryColor = "#0B1F44",
+  tint = "#fff",
+  accent = "#0B1F44",
 }) {
   const paid = Number(currentAmount) || 0;
-  const totalPaid = paid;
-  const pct =
-    total && isFinite(total) && total > 0
-      ? Math.max(0, Math.min(100, Math.round((totalPaid / total) * 100)))
-      : null;
 
   const status =
     paid > 0
@@ -182,54 +267,26 @@ function PaymentCard({
       : { text: "Unavailable", cls: "bg-gray-100 text-gray-600" };
 
   return (
-    <div className="rounded-2xl p-4" style={{ background: "#fff", border: `1px solid ${THEME.border}` }}>
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h3 className="font-semibold">{title}</h3>
-          {helper ? <div className="text-xs text-gray-500 mt-0.5">{helper}</div> : null}
-        </div>
-        <span className={`text-xs font-semibold rounded-full px-2.5 py-0.5 ${status.cls}`}>
-          {status.text}
-        </span>
+    <Card
+      tint={tint}
+      border={T.border}
+      title={title}
+      sub={helper}
+      right={<span className={`text-xs font-semibold rounded-full px-2.5 py-0.5 ${status.cls}`}>{status.text}</span>}
+    >
+      <div className="grid sm:grid-cols-3 gap-3">
+        <Info label="Current" value={fmtLKR(paid)} />
+        <Info label="Due" value={dueAmount == null ? "—" : fmtLKR(dueAmount)} />
+        <Info label="Total order" value={total == null ? "—" : fmtLKR(total)} />
       </div>
 
-      {/* amounts */}
-      <div className="grid sm:grid-cols-3 gap-3 mt-3">
-        <div className="rounded-xl p-3" style={{ background: THEME.bgSoft, border: `1px solid ${THEME.border}` }}>
-          <div className="text-xs text-gray-500">Current</div>
-          <div className="text-sm font-semibold">{fmtLKR(paid)}</div>
-        </div>
-        <div className="rounded-xl p-3" style={{ background: THEME.bgSoft, border: `1px solid ${THEME.border}` }}>
-          <div className="text-xs text-gray-500">Due</div>
-          <div className="text-sm font-semibold">{dueAmount == null ? "—" : fmtLKR(dueAmount)}</div>
-        </div>
-        <div className="rounded-xl p-3" style={{ background: THEME.bgSoft, border: `1px solid ${THEME.border}` }}>
-          <div className="text-xs text-gray-500">Total order</div>
-          <div className="text-sm font-semibold">{total == null ? "—" : fmtLKR(total)}</div>
-        </div>
-      </div>
-
-      {/* progress */}
-      {pct != null && (
-        <div className="mt-3">
-          <div className="flex justify-between text-[11px] text-gray-500 mb-1">
-            <span>Payment progress</span>
-            <span>{pct}%</span>
-          </div>
-          <div className="h-2 w-full rounded-full bg-gray-200 overflow-hidden">
-            <div className="h-2 rounded-full" style={{ width: `${pct}%`, background: primaryColor }} />
-          </div>
-        </div>
-      )}
-
-      {/* receipt + upload */}
       <div className="mt-3 flex flex-col lg:flex-row lg:items-center gap-2">
         {receiptUrl ? (
           <a href={receiptUrl} target="_blank" rel="noreferrer" className="underline text-sm">
             View receipt
           </a>
         ) : (
-          <span className="text-sm text-gray-500">No receipt uploaded</span>
+          <span className="text-sm text-gray-700">No receipt uploaded</span>
         )}
 
         <div className="flex-1" />
@@ -239,7 +296,7 @@ function PaymentCard({
             className={`inline-flex items-center justify-center px-3 py-2 rounded-lg text-sm cursor-pointer border ${
               enabled ? "opacity-100" : "opacity-60 cursor-not-allowed"
             }`}
-            style={{ borderColor: THEME.border, background: "#fff" }}
+            style={{ borderColor: T.border, background: "#FFFFFF" }}
           >
             <input
               type="file"
@@ -252,19 +309,19 @@ function PaymentCard({
 
           <button
             className="rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-60"
-            style={{ background: primaryColor, color: "#fff" }}
+            style={{ background: enabled ? accent : "#94a3b8", color: "#fff" }}
             disabled={!enabled || !file}
           >
             Upload receipt
           </button>
         </form>
       </div>
-    </div>
+    </Card>
   );
 }
 
 /* =======================================================
-   SupplyOrderDetail – modern view
+   SupplyOrderDetail – light bg, colorful cards
    ======================================================= */
 export default function SupplyOrderDetail() {
   const { id } = useParams();
@@ -292,8 +349,7 @@ export default function SupplyOrderDetail() {
   }
   useEffect(() => {
     load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+  }, [id]); // eslint-disable-line
 
   const remaining = useMemo(() => {
     if (!row) return 0;
@@ -364,7 +420,7 @@ export default function SupplyOrderDetail() {
 
   if (loading) {
     return (
-      <div className="min-h-[50vh] grid place-items-center" style={{ background: THEME.bgSoft }}>
+      <div className="min-h-[50vh] grid place-items-center" style={{ background: T.bgPage }}>
         <div className="animate-pulse text-gray-600">Loading…</div>
       </div>
     );
@@ -380,7 +436,7 @@ export default function SupplyOrderDetail() {
         </div>
         <button
           className="rounded-lg px-4 py-2 text-sm"
-          style={{ border: `1px solid ${THEME.border}`, background: "#fff" }}
+          style={{ border: `1px solid ${T.border}`, background: "#fff" }}
           onClick={() => nav(-1)}
         >
           Back
@@ -391,11 +447,14 @@ export default function SupplyOrderDetail() {
   if (!row) return null;
 
   return (
-    <div style={{ background: THEME.bgSoft, minHeight: "100vh" }}>
-      {/* ======= Header with proper Material & Supplier meta ======= */}
+    <div style={{ background: T.bgPage, minHeight: "100vh" }}>
+      {/* ======= Header ======= */}
       <div
         className="w-full"
-        style={{ background: `linear-gradient(90deg, ${THEME.navy} 0%, ${THEME.navySoft} 100%)`, color: "#fff" }}
+        style={{
+          background: `linear-gradient(90deg, ${T.headerA} 0%, ${T.headerB} 100%)`,
+          color: "#fff",
+        }}
       >
         <div className="mx-auto px-6 py-6" style={{ width: "98vw", maxWidth: 1200 }}>
           <div className="flex items-start justify-between gap-4">
@@ -457,16 +516,16 @@ export default function SupplyOrderDetail() {
       {/* ======= /Header ======= */}
 
       <div className="mx-auto px-6 py-6" style={{ width: "98vw", maxWidth: 1200 }}>
-        {/* Top ribbon: status timeline + pill */}
-        <div className="card rounded-2xl p-4 mb-5" style={{ background: "#fff", border: `1px solid ${THEME.border}` }}>
+        {/* Status & pill */}
+        <Card tint={T.indigoSoft} border={T.border} className="mb-5">
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
             <Timeline status={row.status} />
             <StatusPill status={row.status} />
           </div>
-        </div>
+        </Card>
 
-        {/* Summary stats */}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+        {/* Snapshot */}
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
           <Stat label="Ordered qty" value={row.quantity} />
           <Stat label="Received qty" value={row.receivedQty || 0} />
           <Stat label="Remaining" value={remaining} />
@@ -474,12 +533,15 @@ export default function SupplyOrderDetail() {
           <Stat label="Total" value={total != null ? fmtLKR(total) : "—"} />
         </div>
 
-        {/* Details sections */}
-        <div className="grid lg:grid-cols-2 gap-5 mt-5">
-          {/* Pricing & terms */}
-          <div className="rounded-2xl p-4" style={{ background: "#fff", border: `1px solid ${THEME.border}` }}>
-            <h3 className="font-semibold">Pricing & terms</h3>
-            <div className="grid sm:grid-cols-3 gap-3 mt-3">
+        {/* Grid: Pricing/Dates */}
+        <div className="grid lg:grid-cols-2 gap-6 mt-6">
+          <Card
+            tint={T.blueSoft}
+            border={T.border}
+            title="Pricing & terms"
+            sub="Supplier-set unit price and agreed payment terms"
+          >
+            <div className="grid sm:grid-cols-3 gap-3 mt-1">
               <Info label="Unit price" value={unit != null ? fmtLKR(unit) : "—"} />
               <Info label="Total" value={total != null ? fmtLKR(total) : "—"} />
               <Info
@@ -495,22 +557,29 @@ export default function SupplyOrderDetail() {
                 }
               />
             </div>
-          </div>
+          </Card>
 
-          {/* Dates */}
-          <div className="rounded-2xl p-4" style={{ background: "#fff", border: `1px solid ${THEME.border}` }}>
-            <h3 className="font-semibold">Dates</h3>
-            <div className="grid sm:grid-cols-4 gap-3 mt-3">
+          <Card tint={T.indigoSoft} border={T.border} title="Dates" sub="Milestones & deadlines">
+            <div className="grid sm:grid-cols-4 gap-3 mt-1">
               <Info label="Need by" value={fmtDate(row.needDate)} />
               <Info label="Supplier ETA" value={fmtDate(row.supplierEtaDate)} />
               <Info label="Confirmed" value={fmtDateTime(row.confirmedAt)} />
               <Info label="Delivered" value={fmtDateTime(row.deliveredAt)} />
             </div>
-          </div>
+          </Card>
         </div>
 
-        {/* Payments (modern cards) */}
-        <div className="grid lg:grid-cols-2 gap-5 mt-5">
+        {/* Unified progress */}
+        <div className="mt-6">
+          <PaymentProgress
+            total={total || 0}
+            advance={row.advancePayment?.amount || 0}
+            finalAmt={row.finalPayment?.amount || 0}
+          />
+        </div>
+
+        {/* Payment cards (with extra spacing between them and bottom area) */}
+        <div className="grid lg:grid-cols-2 gap-6 mt-6 mb-6">
           <PaymentCard
             title="Advance payment"
             enabled={row.status === "confirmed" && row.paymentMode !== "full"}
@@ -532,7 +601,8 @@ export default function SupplyOrderDetail() {
                 ? "Full up-front payment – advance not applicable."
                 : `Terms: Advance ${row.advancePercent || 50}%`
             }
-            primaryColor={THEME.navy}
+            tint={T.greenSoft}
+            accent="#0F766E"
           />
 
           <PaymentCard
@@ -541,10 +611,7 @@ export default function SupplyOrderDetail() {
             currentAmount={row.finalPayment?.amount ?? 0}
             dueAmount={
               total != null
-                ? Math.max(
-                    0,
-                    total - (row.advancePayment?.amount ?? 0) - (row.finalPayment?.amount ?? 0)
-                  )
+                ? Math.max(0, total - (row.advancePayment?.amount ?? 0) - (row.finalPayment?.amount ?? 0))
                 : null
             }
             total={total}
@@ -554,70 +621,73 @@ export default function SupplyOrderDetail() {
             setFile={setFinalFile}
             onUpload={uploadFinal}
             helper="Available after items are fully received"
-            primaryColor={THEME.navy}
+            tint={T.purpleSoft}
+            accent={T.headerA}
           />
         </div>
 
         {/* Note */}
         {row.note ? (
-          <div className="mt-5 rounded-2xl p-4" style={{ background: "#fff", border: `1px solid ${THEME.border}` }}>
-            <div className="text-xs text-gray-500 mb-1">Note</div>
+          <Card tint="#FFFFFF" border={T.border} title="Note" className="mb-6">
             <div className="text-sm">{row.note}</div>
-          </div>
+          </Card>
         ) : null}
 
         {/* Receive items */}
         {canReceive ? (
-          <div className="mt-5 rounded-2xl p-4" style={{ background: "#fff", border: `1px solid ${THEME.border}` }}>
-            <div className="flex items-center justify-between">
-              <h3 className="font-semibold">Receive items</h3>
-              <div className="text-xs text-gray-600">
-                Allowed while status is <span className="font-semibold">delivered</span>
-              </div>
-            </div>
-            <form className="mt-3 flex flex-col sm:flex-row gap-2" onSubmit={doReceive}>
+          <Card
+            tint={T.amberSoft}
+            border={T.border}
+            title="Receive items"
+            sub="Allowed while status is delivered"
+            className="mb-10"
+          >
+            <form className="mt-2 flex flex-col sm:flex-row gap-2" onSubmit={doReceive}>
               <input
-                className="input input-bordered w-full sm:w-40 rounded-lg px-3 py-2 border focus:outline-none focus:ring-2 focus:ring-[rgba(11,31,68,0.15)]"
-                style={{ borderColor: THEME.border }}
+                className="w-full sm:w-40 rounded-lg px-3 py-2 border focus:outline-none focus:ring-2 focus:ring-[rgba(11,31,68,0.15)]"
+                style={{ borderColor: T.border, background: "#fff" }}
                 type="number"
                 min="1"
                 placeholder={`Remaining ${remaining}`}
                 value={receiveQty}
                 onChange={(e) => setReceiveQty(e.target.value)}
               />
-              <button
-                className="rounded-lg px-4 py-2 text-sm font-semibold"
-                style={{ background: THEME.navy, color: "#fff" }}
-              >
+              <button className="rounded-lg px-4 py-2 text-sm font-semibold" style={{ background: T.headerA, color: "#fff" }}>
                 Receive
               </button>
               <button
                 className="rounded-lg px-4 py-2 text-sm"
-                style={{ border: `1px solid ${THEME.border}`, background: "#fff" }}
+                style={{ border: `1px solid ${T.border}`, background: "#fff" }}
                 type="button"
                 onClick={() => setReceiveQty(String(remaining))}
               >
                 Fill remaining
               </button>
             </form>
-          </div>
+          </Card>
         ) : (
-          <div className="mt-5 rounded-2xl p-4" style={{ background: "#fff", border: `1px solid ${THEME.border}` }}>
+          <Card tint="#FFFFFF" border={T.border} title="Receive items" className="mb-10">
             <div className="flex items-center justify-between">
-              <h3 className="font-semibold">Receive items</h3>
               {row.status === "received" ? (
                 <span className="inline-flex px-2 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800">
                   Fully received
                 </span>
               ) : (
-                <span className="text-xs text-gray-600">Receiving unavailable</span>
+                <span className="text-xs text-gray-700">Receiving unavailable</span>
               )}
             </div>
-            <div className="text-sm text-gray-600 mt-2">
+            <div className="text-sm text-gray-700 mt-2">
               {row.status === "received" && (
                 <>
                   This order was fully received
-                  {row.receivedAt ? <> on <strong>{fmtDateTime(row.receivedAt)}</strong>.</> : "."}
+                  {row.receivedAt ? (
+                    <>
+                      {" "}
+                      on <strong>{fmtDateTime(row.receivedAt)}</strong>.
+                    </>
+                  ) : (
+                    "."
+                  )}
                 </>
               )}
               {row.status === "cancelled" && <>Order was cancelled; receiving is disabled.</>}
@@ -625,7 +695,7 @@ export default function SupplyOrderDetail() {
               {row.status === "confirmed" && <>Awaiting delivery from supplier.</>}
               {row.status === "delivered" && remaining === 0 && <>All items already received.</>}
             </div>
-          </div>
+          </Card>
         )}
       </div>
     </div>

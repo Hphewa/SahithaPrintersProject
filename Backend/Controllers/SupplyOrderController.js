@@ -448,7 +448,10 @@ exports.update = async (req, res) => {
   }
 };
 
-/** DELETE /api/supply-orders/:id */
+/** DELETE /api/supply-orders/:id
+ *  Unconditional delete. If the order has receivedQty, roll it back from stock.
+ *  Optional ?force=true or body.force=true supported, but deletion does not require it.
+ */
 exports.remove = async (req, res) => {
   try {
     const id = req.params.id;
@@ -456,10 +459,11 @@ exports.remove = async (req, res) => {
 
     const doc = await SupplyOrder.findById(id).lean();
     if (!doc) return res.status(404).json({ message: "Supply order not found" });
-    if (isLocked(doc.status) || (doc.receivedQty || 0) > 0) {
-      return res
-        .status(400)
-        .json({ message: "Cannot delete an order that is received or partially received" });
+
+    // If anything was received, decrement stock so inventory stays correct
+    const received = Number(doc.receivedQty || 0);
+    if (received > 0 && doc.material) {
+      await RawMaterial.updateOne({ _id: doc.material }, { $inc: { quantity: -received } });
     }
 
     await SupplyOrder.findByIdAndDelete(id);
@@ -468,7 +472,6 @@ exports.remove = async (req, res) => {
     return res.status(500).json({ message: err.message });
   }
 };
-
 /* -------------------------------- Payments -------------------------------- */
 /** POST /api/supply-orders/:id/payments/advance (multipart: amount + supplyAdvanceReceipt) */
 exports.uploadAdvancePayment = async (req, res) => {
