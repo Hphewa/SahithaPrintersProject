@@ -1,4 +1,3 @@
-// frontend/src/pages/supplier/SupplierSupplyOrdersList.jsx
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   listMySupplyOrders,
@@ -15,8 +14,8 @@ const BORDER = "#E9EDF1";
 
 /* soft tints used across UI (blue/white/ash palette) */
 const TINTS = {
-  header:   "#EEF2F7", // table header ash
-  viewBg:   "#E0F2FE", // soft blue
+  header:   "#EEF2F7",
+  viewBg:   "#E0F2FE",
   viewText: "#0C4A6E",
   viewBrd:  "#BAE6FD",
   ash:      "#F3F4F6",
@@ -47,6 +46,13 @@ const absUrl = (u) =>
         try { return new URL(u).href; }
         catch { return `${API_BASE.replace(/\/$/,"")}${u.startsWith("/")?"":"/"}${u}`; }
       })();
+const toISODate = (d) => {
+  try {
+    const x = new Date(d);
+    const y = new Date(Date.UTC(x.getFullYear(), x.getMonth(), x.getDate()));
+    return y.toISOString().slice(0,10);
+  } catch { return ""; }
+};
 
 /* ---------- UI atoms ---------- */
 const STATUS_STYLE = {
@@ -99,7 +105,11 @@ export default function SupplierSupplyOrdersList() {
 
   // Confirm + ETA modals
   const [confirmModal, setConfirmModal] = useState({
-    open: false, order: null, eta: "", unitPrice: "", paymentMode: "advance", advancePercent: 50
+    open: false,
+    order: null,
+    eta: "",
+    paymentMode: "advance",
+    advancePercent: 50,
   });
   const [etaModal, setEtaModal] = useState({ open: false, order: null, eta: "" });
 
@@ -137,23 +147,47 @@ export default function SupplierSupplyOrdersList() {
 
   const isLocked = (status) => ["delivered","cancelled","received"].includes(String(status||"").toLowerCase());
 
+  /* ---------- Date guards ---------- */
+  function getPlacedDate(o) {
+    return new Date(o?.createdAt || o?.orderedAt || o?.orderDate || Date.now());
+  }
+  function isEtaInRange(o, etaStr) {
+    if (!etaStr) return false;
+    const eta = new Date(etaStr);
+    const placed = getPlacedDate(o);
+    const need = new Date(o?.needDate || o?.needBy);
+    // normalize to date-only
+    const d0 = new Date(placed.getFullYear(), placed.getMonth(), placed.getDate());
+    const d1 = new Date(need.getFullYear(), need.getMonth(), need.getDate());
+    const de = new Date(eta.getFullYear(), eta.getMonth(), eta.getDate());
+    return de >= d0 && de <= d1;
+  }
+
   /* ---------- Actions ---------- */
   async function doConfirm() {
     const o = confirmModal.order;
-    const unit = Number(confirmModal.unitPrice);
+    if (!o) return;
+
+    if (!isEtaInRange(o, confirmModal.eta)) {
+      const min = toISODate(getPlacedDate(o));
+      const max = toISODate(o.needDate || o.needBy);
+      alert(`Pick a date between ${min} and ${max}.`);
+      return;
+    }
     const pct = Number(confirmModal.advancePercent || 50);
-    if (!confirmModal.eta || !(unit >= 0)) return;
-    if (confirmModal.paymentMode === "advance" && !(pct >= 1 && pct <= 100)) return;
+    if (confirmModal.paymentMode === "advance" && !(pct >= 1 && pct <= 100)) {
+      alert("Advance percent must be between 1 and 100.");
+      return;
+    }
 
     const payload = {
       status: "confirmed",
       etaDate: confirmModal.eta,
-      unitPrice: unit,
       paymentMode: confirmModal.paymentMode,
       advancePercent: confirmModal.paymentMode === "advance" ? pct : undefined,
     };
     await supplierUpdateSupplyOrderStatus(o._id, payload);
-    setConfirmModal({ open:false, order:null, eta:"", unitPrice:"", paymentMode:"advance", advancePercent:50 });
+    setConfirmModal({ open:false, order:null, eta:"", paymentMode:"advance", advancePercent:50 });
     await load();
   }
   async function doDeliver(order) {
@@ -168,6 +202,12 @@ export default function SupplierSupplyOrdersList() {
   }
   async function doChangeEta(order, eta) {
     if (isLocked(order.status) || order.status !== "confirmed") return;
+    if (!isEtaInRange(order, eta)) {
+      const min = toISODate(getPlacedDate(order));
+      const max = toISODate(order.needDate || order.needBy);
+      alert(`Pick a date between ${min} and ${max}.`);
+      return;
+    }
     await supplierUpdateSupplyOrderStatus(order._id, { etaDate: eta });
     setEtaModal({ open: false, order: null, eta: "" });
     await load();
@@ -184,7 +224,6 @@ export default function SupplierSupplyOrdersList() {
               <h1 className="text-2xl md:text-3xl font-bold">My Supply Orders</h1>
               <p className="text-sm opacity-90">All actions visible. Status first.</p>
             </div>
-            {/* More visible back button */}
             <Link
               className="rounded-xl px-4 py-2.5 text-sm font-semibold shadow-md"
               style={{ background:"#FFFFFF", color:NAVY, border:`1px solid ${BORDER}` }}
@@ -252,7 +291,7 @@ export default function SupplierSupplyOrdersList() {
                 <th className="px-4 py-3">ETA</th>
                 <th className="px-4 py-3">Price</th>
                 <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3">Veiw Order</th>
+                <th className="px-4 py-3">View Order</th>
                 <th className="px-4 py-3 w-[28rem]" align="right">Actions</th>
               </tr>
             </thead>
@@ -288,7 +327,7 @@ export default function SupplierSupplyOrdersList() {
                       </td>
                       <td className="px-4 py-3"><StatusPill value={r.status} /></td>
 
-                      {/* Veiw Order column */}
+                      {/* View Order column */}
                       <td className="px-4 py-3">
                         <Link
                           className={btnBase}
@@ -296,23 +335,29 @@ export default function SupplierSupplyOrdersList() {
                           to={`/supplier/supply-orders/${r._id}`}
                           title="Open full details & payments"
                         >
-                          Veiw
+                          View
                         </Link>
                       </td>
 
-                      {/* Actions column with tight 2×2 grid */}
+                      {/* Actions */}
                       <td className="px-4 py-3">
                         <div className="grid grid-cols-2 gap-2">
                           <button
                             className={btnBase}
                             style={{ background: canConfirm ? NAVY : TINTS.ash, color: canConfirm ? "#fff" : TINTS.ashText, borderColor: canConfirm ? NAVY : BORDER }}
-                            onClick={() => setConfirmModal({
-                              open: true, order: r,
-                              eta: (r.supplierEtaDate ? String(r.supplierEtaDate).slice(0,10) : ""),
-                              unitPrice: r.unitPrice ?? r.initialUnitPrice ?? "",
-                              paymentMode: r.paymentMode || "advance",
-                              advancePercent: r.advancePercent || 50,
-                            })}
+                            onClick={() => {
+                              const placed = toISODate(getPlacedDate(r));
+                              const max = toISODate(r.needDate || r.needBy);
+                              setConfirmModal({
+                                open: true,
+                                order: r,
+                                eta: (r.supplierEtaDate ? String(r.supplierEtaDate).slice(0,10) : ""),
+                                paymentMode: r.paymentMode || "advance",
+                                advancePercent: r.advancePercent || 50,
+                                minDate: placed,
+                                maxDate: max,
+                              })
+                            }}
                             disabled={!canConfirm}
                             title={canConfirm ? "Confirm terms & ETA" : "Only for pending orders"}
                           >
@@ -332,7 +377,13 @@ export default function SupplierSupplyOrdersList() {
                           <button
                             className={btnBase}
                             style={{ background:"#fff", color:"#111827", borderColor: canChangeEta ? NAVY : BORDER, opacity: canChangeEta ? 1 : 0.6 }}
-                            onClick={() => setEtaModal({ open: true, order: r, eta: (r.supplierEtaDate ? String(r.supplierEtaDate).slice(0,10) : "") })}
+                            onClick={() => setEtaModal({
+                              open: true,
+                              order: r,
+                              eta: (r.supplierEtaDate ? String(r.supplierEtaDate).slice(0,10) : ""),
+                              minDate: toISODate(getPlacedDate(r)),
+                              maxDate: toISODate(r.needDate || r.needBy)
+                            })}
                             disabled={!canChangeEta}
                             title={canChangeEta ? "Change promised delivery date" : "ETA can be changed only when confirmed"}
                           >
@@ -358,7 +409,7 @@ export default function SupplierSupplyOrdersList() {
           </table>
         </div>
 
-        {/* Mobile cards (Veiw row + 2×2 grid) */}
+        {/* Mobile cards */}
         {!loading && filtered.length > 0 && (
           <div className="grid gap-3 md:hidden">
             {filtered.map((r) => {
@@ -389,30 +440,34 @@ export default function SupplierSupplyOrdersList() {
                     <Info label="Total" value={total != null ? fmtLKR(total) : "—"} />
                   </div>
 
-                  {/* Veiw row */}
                   <div className="mt-3">
                     <Link
                       className={btnBase}
                       style={{borderColor:TINTS.viewBrd, background:TINTS.viewBg, color:TINTS.viewText}}
                       to={`/supplier/supply-orders/${r._id}`}
                     >
-                      Veiw
+                      View
                     </Link>
                   </div>
 
-                  {/* 2×2 grid actions */}
                   <div className="mt-3 grid grid-cols-2 gap-2">
                     <button className={btnBase} style={{ background: canConfirm ? NAVY : TINTS.ash, color: canConfirm ? "#fff" : TINTS.ashText, borderColor: canConfirm ? NAVY : BORDER }} onClick={() => setConfirmModal({
                       open: true, order: r,
                       eta: (r.supplierEtaDate ? String(r.supplierEtaDate).slice(0,10) : ""),
-                      unitPrice: r.unitPrice ?? r.initialUnitPrice ?? "",
                       paymentMode: r.paymentMode || "advance",
                       advancePercent: r.advancePercent || 50,
+                      minDate: toISODate(getPlacedDate(r)),
+                      maxDate: toISODate(r.needDate || r.needBy),
                     })} disabled={!canConfirm}>Confirm</button>
 
                     <button className={btnBase} style={{ background: canDeliver ? INDIGO : TINTS.ash, color: canDeliver ? "#fff" : TINTS.ashText, borderColor: canDeliver ? INDIGO : BORDER }} onClick={() => doDeliver(r)} disabled={!canDeliver}>Deliver</button>
 
-                    <button className={btnBase} style={{ background:"#fff", color:"#111827", borderColor: canChangeEta ? NAVY : BORDER, opacity: canChangeEta ? 1 : 0.6 }} onClick={() => setEtaModal({ open: true, order: r, eta: (r.supplierEtaDate ? String(r.supplierEtaDate).slice(0,10) : "") })} disabled={!canChangeEta}>Change ETA</button>
+                    <button className={btnBase} style={{ background:"#fff", color:"#111827", borderColor: canChangeEta ? NAVY : BORDER, opacity: canChangeEta ? 1 : 0.6 }} onClick={() => setEtaModal({
+                      open: true, order: r,
+                      eta: (r.supplierEtaDate ? String(r.supplierEtaDate).slice(0,10) : ""),
+                      minDate: toISODate(getPlacedDate(r)),
+                      maxDate: toISODate(r.needDate || r.needBy),
+                    })} disabled={!canChangeEta}>Change ETA</button>
 
                     <button className={btnBase} style={{ background:TINTS.cancelBg, color:TINTS.cancelTx, borderColor:TINTS.cancelBr, opacity: canCancel ? 1 : 0.6 }} onClick={() => doCancel(r)} disabled={!canCancel}>Cancel</button>
                   </div>
@@ -426,20 +481,26 @@ export default function SupplierSupplyOrdersList() {
       {/* Confirm modal */}
       {confirmModal.open && (
         <Modal
-          onClose={() => setConfirmModal({ open:false, order:null, eta:"", unitPrice:"", paymentMode:"advance", advancePercent:50 })}
+          onClose={() => setConfirmModal({ open:false, order:null, eta:"", paymentMode:"advance", advancePercent:50 })}
           title="Confirm order"
         >
           <div className="space-y-3">
             <div>
               <label className="text-xs block mb-1">Promised delivery date (ETA)</label>
-              <input type="date" className="input input-bordered w-full rounded-xl" style={{borderColor:BORDER}}
-                     value={confirmModal.eta} onChange={(e)=>setConfirmModal(s=>({...s, eta:e.target.value}))}/>
-            </div>
-
-            <div>
-              <label className="text-xs block mb-1">Unit price</label>
-              <input type="number" min="0" className="input input-bordered w-full rounded-xl" style={{borderColor:BORDER}}
-                     value={confirmModal.unitPrice} onChange={(e)=>setConfirmModal(s=>({...s, unitPrice:e.target.value}))}/>
+              <input
+                type="date"
+                className="input input-bordered w-full rounded-xl"
+                style={{borderColor:BORDER}}
+                min={confirmModal.minDate || toISODate(new Date())}
+                max={confirmModal.maxDate || undefined}
+                value={confirmModal.eta}
+                onChange={(e)=>setConfirmModal(s=>({...s, eta:e.target.value}))}
+              />
+              {confirmModal.minDate && confirmModal.maxDate && (
+                <div className="text-[11px] text-gray-500 mt-1">
+                  Allowed: {confirmModal.minDate} → {confirmModal.maxDate}
+                </div>
+              )}
             </div>
 
             <div>
@@ -459,15 +520,17 @@ export default function SupplierSupplyOrdersList() {
               </div>
             )}
 
-            {confirmModal.order?.quantity && confirmModal.unitPrice !== "" && (
-              <div className="text-xs text-gray-600">
-                Preview total: <b>{fmtLKR(Number(confirmModal.order.quantity) * Number(confirmModal.unitPrice || 0))}</b>
-              </div>
-            )}
-
-            <div className="mt-2 flex justify-end gap-2">
-              <button className="btn btn-ghost" onClick={() => setConfirmModal({ open:false, order:null, eta:"", unitPrice:"", paymentMode:"advance", advancePercent:50 })}>Cancel</button>
-              <button className="btn btn-primary" style={{background:NAVY}} disabled={!confirmModal.eta || confirmModal.unitPrice === ""} onClick={doConfirm}>Confirm</button>
+            <div className="mt-2 flex flex-col sm:flex-row justify-end gap-2">
+              <button className="btn" onClick={() => setConfirmModal({ open:false, order:null, eta:"", paymentMode:"advance", advancePercent:50 })}>Cancel</button>
+              <button
+                className="btn btn-primary"
+                style={{background:NAVY, borderColor:NAVY}}
+                disabled={!confirmModal.eta}
+                onClick={doConfirm}
+                title="Confirm order"
+              >
+                Confirm
+              </button>
             </div>
           </div>
         </Modal>
@@ -476,11 +539,25 @@ export default function SupplierSupplyOrdersList() {
       {/* Change ETA modal */}
       {etaModal.open && (
         <Modal onClose={() => setEtaModal({ open:false, order:null, eta:"" })} title="Change delivery date">
-          <input type="date" className="input input-bordered w-full rounded-xl" style={{borderColor:BORDER}}
-                 value={etaModal.eta} onChange={(e)=>setEtaModal(s=>({...s, eta:e.target.value}))}/>
-          <div className="mt-4 flex justify-end gap-2">
-            <button className="btn btn-ghost" onClick={() => setEtaModal({ open:false, order:null, eta:"" })}>Cancel</button>
-            <button className="btn btn-primary" style={{background:NAVY}} onClick={() => doChangeEta(etaModal.order, etaModal.eta)} disabled={!etaModal.eta}>Update</button>
+          <div className="space-y-3">
+            <input
+              type="date"
+              className="input input-bordered w-full rounded-xl"
+              style={{borderColor:BORDER}}
+              min={etaModal.minDate || toISODate(new Date())}
+              max={etaModal.maxDate || undefined}
+              value={etaModal.eta}
+              onChange={(e)=>setEtaModal(s=>({...s, eta:e.target.value}))}
+            />
+            {etaModal.minDate && etaModal.maxDate && (
+              <div className="text-[11px] text-gray-500">
+                Allowed: {etaModal.minDate} → {etaModal.maxDate}
+              </div>
+            )}
+            <div className="mt-2 flex justify-end gap-2">
+              <button className="btn" onClick={() => setEtaModal({ open:false, order:null, eta:"" })}>Cancel</button>
+              <button className="btn btn-primary" style={{background:NAVY}} onClick={() => doChangeEta(etaModal.order, etaModal.eta)} disabled={!etaModal.eta}>Update</button>
+            </div>
           </div>
         </Modal>
       )}
