@@ -95,26 +95,28 @@ export default function OMOrderDetail() {
     if (!canSaveProgress) return;
 
     /// --- NEW: cancel flow guardrails ---
-if (nextStatus === "cancelled") {
-  // 1) Must have a reason
-  if (!note.trim()) {
-    alert("Please provide a Manager Note explaining the cancellation.");
-    return;
-  }
+    if (nextStatus === "cancelled") {
+      // 1) Must have a reason
+      if (!note.trim()) {
+        alert("Please provide a Manager Note explaining the cancellation.");
+        return;
+      }
 
-  // 2) Advance must be UNVERIFIED ("No") to cancel
-  if (adv.verified === true) {
-    alert("Advance payment is Verified. Please set it to Unverify before cancelling this order.");
-    return;
-  }
+      // 2) Advance must be UNVERIFIED ("No") to cancel
+      if (adv.verified === true) {
+        alert(
+          "Advance payment is Verified. Please set it to Unverify before cancelling this order."
+        );
+        return;
+      }
 
-  // 3) Final confirmation prompt
-  const msg =
-    o.status === "submitted"
-      ? "Are you sure you want to cancel this order BEFORE confirming? This cannot be undone."
-      : "Are you sure you want to cancel this CONFIRMED order? This cannot be undone.";
-  if (!window.confirm(msg)) return;
-}
+      // 3) Final confirmation prompt
+      const msg =
+        o.status === "submitted"
+          ? "Are you sure you want to cancel this order BEFORE confirming? This cannot be undone."
+          : "Are you sure you want to cancel this CONFIRMED order? This cannot be undone.";
+      if (!window.confirm(msg)) return;
+    }
 
     // -----------------------------------
 

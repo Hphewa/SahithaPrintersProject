@@ -178,10 +178,14 @@ export default function OrderDetail() {
     return cid && oCustomerId && String(oCustomerId) === String(cid);
   }, [o, cid]);
 
-  const canUploadFinal = useMemo(
-    () => isOwner && o && o.status === "ready" && !o?.payments?.final?.receiptUrl,
-    [isOwner, o]
-  );
+  // ✅ allow upload when READY and (no slip OR slip not verified)
+  const canUploadFinal = useMemo(() => {
+    if (!isOwner || !o) return false;
+    if (o.status !== "ready") return false;
+    const hasSlip = !!o?.payments?.final?.receiptUrl;
+    const isVerified = !!o?.payments?.final?.verified;
+    return !hasSlip || !isVerified;
+  }, [isOwner, o]);
 
   const onUpload = async (e) => {
     e.preventDefault();
@@ -512,7 +516,7 @@ export default function OrderDetail() {
           )}
         </Card>
 
-        {/* Upload final when ready (owner only) */}
+        {/* Upload / Replace final when READY & not verified (owner only) */}
         {canUploadFinal && (
           <form
             onSubmit={onUpload}
@@ -520,7 +524,7 @@ export default function OrderDetail() {
             style={{ background: WHITE }}
           >
             <div className="font-semibold" style={{ color: NAVY }}>
-              Upload Final Payment
+              {fin?.receiptUrl && !fin?.verified ? "Replace Final Payment Slip" : "Upload Final Payment"}
             </div>
             <div className="grid gap-3 md:grid-cols-3">
               <div>
@@ -538,13 +542,18 @@ export default function OrderDetail() {
               </div>
               <div className="md:col-span-2">
                 <label className="block text-sm font-medium mb-1" style={{ color: NAVY }}>
-                  Final Slip
+                  {fin?.receiptUrl && !fin?.verified ? "New Final Slip" : "Final Slip"}
                 </label>
                 <input
                   type="file"
                   accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.webp"
                   onChange={(e) => setFile(e.target.files?.[0] || null)}
                 />
+                {fin?.receiptUrl && !fin?.verified && (
+                  <div className="text-xs text-gray-500 mt-1">
+                    A previous slip exists but is <b>not verified</b>. Uploading will replace it.
+                  </div>
+                )}
               </div>
             </div>
             <div className="flex justify-end">
@@ -553,7 +562,7 @@ export default function OrderDetail() {
                 className="px-4 py-2 rounded-lg text-white hover:opacity-90 disabled:opacity-50"
                 style={{ background: NAVY }}
               >
-                {uploading ? "Uploading…" : "Submit Final Payment"}
+                {uploading ? "Uploading…" : (fin?.receiptUrl && !fin?.verified ? "Replace Slip" : "Submit Final Payment")}
               </button>
             </div>
           </form>
