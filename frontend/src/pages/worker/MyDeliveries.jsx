@@ -12,6 +12,9 @@ const NAVY = "#0B2A6B";
 const BG = "#F3F5F8";
 const btnStyle = { backgroundColor: NAVY, color: "#fff", borderColor: NAVY };
 
+/* 🔹 notes: max characters allowed */
+const NOTE_MAX = 500;
+
 /* 🔹 NEW: outline navy + danger red styles for specific action buttons */
 const btnOutlineNavy = {
   backgroundColor: "#ffffff",
@@ -205,23 +208,17 @@ function SuccessModal({ open, onClose, delivery, onSaved }) {
     setNote(delivery.note || "");
   }, [open, delivery]);
 
-  /* ---------- Distance (km) validation ----------
-     - Accept only digits and at most one dot
-     - Cap total length to 7 (e.g., 9999.99)
-     - Allow up to 4 digits before dot and up to 2 after
-     - Final validation with: /^\d{1,4}(\.\d{1,2})?$/
-  ------------------------------------------------ */
+  /* ---------- Distance (km) validation ---------- */
   const DIST_RE = /^\d{1,4}(\.\d{1,2})?$/;
 
   const sanitizeDistance = (val) => {
     let s = String(val).replace(/[^\d.]/g, "");     // keep digits + dots
     s = s.replace(/(\..*)\./g, "$1");               // keep only first dot
-    // Enforce 4 digits before dot and 2 after while typing
     const [int = "", frac] = s.split(".");
     let i = int.slice(0, 4);
     let f = typeof frac === "string" ? frac.slice(0, 2) : undefined;
     s = f !== undefined ? `${i}.${f}` : i;
-    if (s.length > 7) s = s.slice(0, 7);            // hard cap
+    if (s.length > 7) s = s.slice(0, 7);
     return s;
   };
 
@@ -230,9 +227,12 @@ function SuccessModal({ open, onClose, delivery, onSaved }) {
   async function onSubmit(e) {
     e.preventDefault();
 
-    // validation: allow empty → 0, else must match rule
     if (distanceKm && !isValidDistance(distanceKm)) {
       setErr("Distance must be up to 4 digits with 1–2 decimals (e.g., 12, 12.3, 9999.99).");
+      return;
+    }
+    if (note && note.length > NOTE_MAX) {
+      setErr(`Note must be ${NOTE_MAX} characters or fewer.`);
       return;
     }
 
@@ -311,7 +311,6 @@ function SuccessModal({ open, onClose, delivery, onSaved }) {
                 setDistanceKm(sanitizeDistance(text));
               }}
               onKeyDown={(e) => {
-                // allow control keys; block letters like 'e'
                 const allowed = [
                   "Backspace",
                   "Delete",
@@ -335,6 +334,7 @@ function SuccessModal({ open, onClose, delivery, onSaved }) {
               className="textarea textarea-bordered"
               rows={3}
               value={note}
+              maxLength={NOTE_MAX}
               onChange={(e) => setNote(e.target.value)}
             />
           </label>
@@ -380,6 +380,10 @@ function CancelModal({ open, onClose, delivery, onSaved }) {
 
   async function onSubmit(e) {
     e.preventDefault();
+    if (note && note.length > NOTE_MAX) {
+      setErr(`Note must be ${NOTE_MAX} characters or fewer.`);
+      return;
+    }
     try {
       setBusy(true);
       setErr("");
@@ -433,6 +437,7 @@ function CancelModal({ open, onClose, delivery, onSaved }) {
               className="textarea textarea-bordered"
               rows={3}
               value={note}
+              maxLength={NOTE_MAX}
               onChange={(e) => setNote(e.target.value)}
             />
           </label>
@@ -582,7 +587,10 @@ export default function MyDeliveries() {
                     <th style={{ color: NAVY }}>Delivery date</th>
                     <th style={{ color: NAVY }}>Status</th>
                     <th style={{ color: NAVY }}>Times</th>
-                    <th></th>
+                    {/* NEW Map column header */}
+                    <th style={{ color: NAVY }} className="text-center">Map</th>
+                    {/* 🔹 Header renamed */}
+                    <th style={{ color: NAVY }} className="text-center">Status/Cancel</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -607,7 +615,9 @@ export default function MyDeliveries() {
                         )}
                         {d.completedAt && <>delivered: {fmtDate(d.completedAt)}</>}
                       </td>
-                      <td className="flex flex-wrap gap-2">
+
+                      {/* NEW Map column cell */}
+                      <td className="text-center">
                         <a
                           className="btn btn-sm"
                           style={btnAction}
@@ -617,7 +627,9 @@ export default function MyDeliveries() {
                         >
                           Open Map
                         </a>
+                      </td>
 
+                      <td className="flex flex-wrap gap-2 justify-center">
                         {/* View details once finished (delivered/cancelled) */}
                         {["delivered", "cancelled"].includes(d.status) && (
                           <button
