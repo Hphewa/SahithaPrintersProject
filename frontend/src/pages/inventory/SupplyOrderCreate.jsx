@@ -9,7 +9,7 @@ import {
   snoozeAlert,
 } from "../../services/api";
 
-/* ---------- Palette (keeps your brand navy, adds calm accents) ---------- */
+/* ---------- Palette ---------- */
 const C = {
   bgSoft: "#F6F8FB",
   panel: "#FFFFFF",
@@ -25,13 +25,21 @@ const C = {
   roseSoft: "#FEF2F2",
   okText: "#065F46",
   lowText: "#991B1B",
-  accent: "#2563EB", // buttons/focus
+  accent: "#2563EB",
 };
 
 const fmtLKR = (n) =>
   typeof n === "number" && isFinite(n)
     ? new Intl.NumberFormat("en-LK", { style: "currency", currency: "LKR" }).format(n)
     : "—";
+
+// helper: Date -> "YYYY-MM-DD"
+const toYMD = (d) => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${dd}`;
+};
 
 export default function SupplyOrderCreate() {
   const navigate = useNavigate();
@@ -135,6 +143,21 @@ export default function SupplyOrderCreate() {
   const totalCost = unitPrice != null ? qtyNum * unitPrice : null;
   const advancePayment = totalCost != null ? totalCost / 2 : null;
 
+  // ---- DATE VALIDATION (min = max(today, today + leadTimeDays)) ----
+  const today = useMemo(() => {
+    const t = new Date();
+    return new Date(t.getFullYear(), t.getMonth(), t.getDate()); // midnight local
+  }, []);
+  const leadDays = selectedSupplier?.leadTimeDays ?? 0;
+  const minAllowedDateObj = useMemo(() => {
+    const base = new Date(today);
+    if (Number.isFinite(leadDays) && leadDays > 0) {
+      base.setDate(base.getDate() + leadDays);
+    }
+    return base; // already >= today
+  }, [today, leadDays]);
+  const minAllowedDate = toYMD(minAllowedDateObj);
+
   /* ---------- Submit ---------- */
   const onSubmit = async (e) => {
     e.preventDefault();
@@ -144,6 +167,15 @@ export default function SupplyOrderCreate() {
     if (!supplierId) return setErr("Please choose a supplier.");
     const qty = Number(quantity);
     if (!qty || qty < 1) return setErr("Quantity must be at least 1.");
+
+    // Validate needDate if provided (defensive check even with HTML min)
+    if (needDate && needDate < minAllowedDate) {
+      return setErr(
+        `Need date must be on or after ${minAllowedDate}${
+          leadDays > 0 ? ` (supplier lead time: ${leadDays} day${leadDays > 1 ? "s" : ""})` : ""
+        }.`
+      );
+    }
 
     try {
       setBusy(true);
@@ -169,7 +201,6 @@ export default function SupplyOrderCreate() {
 
   return (
     <div style={{ background: C.bgSoft, minHeight: "100vh" }}>
-      {/* Local styles for spacing/alignment and accents */}
       <style>{`
         .so-wrap { width: 98vw; max-width: 1200px; }
         .panel { background:${C.panel}; border:1px solid ${C.border}; border-radius:18px; }
@@ -209,7 +240,6 @@ export default function SupplyOrderCreate() {
                 Follow the three steps below: Material → Supplier → Quantity.
               </p>
             </div>
-            {/* removed Inventory/Orders pills */}
           </div>
         </div>
       </div>
@@ -427,8 +457,20 @@ export default function SupplyOrderCreate() {
                   type="date"
                   className="w-full field"
                   value={needDate}
+                  min={minAllowedDate}                 // HTML-level guard
                   onChange={(e) => setNeedDate(e.target.value)}
                 />
+                {needDate && needDate < minAllowedDate && (
+                  <div className="mt-1 text-xs" style={{ color: C.lowText }}>
+                    Date must be on or after <b>{minAllowedDate}</b>
+                    {leadDays > 0 ? ` (supplier lead time: ${leadDays} day${leadDays > 1 ? "s" : ""})` : ""}.
+                  </div>
+                )}
+                {!needDate && leadDays > 0 && (
+                  <div className="mt-1 text-xs" style={{ color: C.sub }}>
+                    Earliest possible date due to supplier lead time: <b>{minAllowedDate}</b>.
+                  </div>
+                )}
               </div>
 
               <div className="sm:col-span-2">

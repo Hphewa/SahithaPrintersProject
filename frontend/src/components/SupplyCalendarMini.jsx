@@ -1,3 +1,4 @@
+// frontend/src/components/SupplyCalendarMini.jsx
 import { useCallback, useState } from "react";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
@@ -12,7 +13,7 @@ const COLORS = {
   expected_delivery: "#8b5cf6",
   received: "#10b981",
   cancelled: "#ef4444",
-  holiday: "#f59e0b", // amber for holidays
+  holiday: "#f59e0b",
 };
 
 function sameYMD(a, b) {
@@ -43,7 +44,7 @@ export default function SupplyCalendarMini({ role = "inventory_manager" }) {
           role,
         });
 
-        // 2) holiday events (client-side merged; move to backend later if you like)
+        // 2) holiday events (client-side merged)
         const startYear = new Date(range.startStr).getFullYear();
         const holidayEvents =
           startYear === 2025
@@ -57,7 +58,7 @@ export default function SupplyCalendarMini({ role = "inventory_manager" }) {
               }))
             : [];
 
-        // keep only 4 types + holiday
+        // only keep our known types
         const keep = new Set([
           "order_placed",
           "expected_delivery",
@@ -65,9 +66,7 @@ export default function SupplyCalendarMini({ role = "inventory_manager" }) {
           "cancelled",
           "holiday",
         ]);
-        const filtered = (data || []).filter((e) =>
-          keep.has(e.extendedProps?.type)
-        );
+        const filtered = (data || []).filter((e) => keep.has(e.extendedProps?.type));
 
         setEvents([...filtered, ...holidayEvents]);
       } catch (e) {
@@ -82,10 +81,9 @@ export default function SupplyCalendarMini({ role = "inventory_manager" }) {
 
   // hide text inside events; we only want colored bars
   function renderEventContent() {
-    return { domNodes: [] }; // render nothing
+    return { domNodes: [] };
   }
 
-  // collect items for clicked date
   function onDateClick(arg) {
     const date = arg.date;
     const items = events.filter((ev) => sameYMD(ev.start, date));
@@ -94,43 +92,14 @@ export default function SupplyCalendarMini({ role = "inventory_manager" }) {
 
   return (
     <div className="mini-cal">
-      {/* Legend */}
-      <div className="flex flex-wrap items-center gap-3 mb-2">
-        <strong>Legend:</strong>
-        {[
-          { color: COLORS.order_placed, label: "Order Placed" },
-          { color: COLORS.expected_delivery, label: "Expected Delivery" },
-          { color: COLORS.received, label: "Received" },
-          { color: COLORS.cancelled, label: "Cancelled" },
-          { color: COLORS.holiday, label: "Poya/Public Holiday" },
-        ].map((l) => (
-          <span key={l.label} className="inline-flex items-center gap-2">
-            <span
-              style={{
-                background: l.color,
-                width: 12,
-                height: 12,
-                borderRadius: 2,
-                display: "inline-block",
-              }}
-            />
-            <span className="text-xs">{l.label}</span>
-          </span>
-        ))}
-      </div>
-
       {err && <div className="text-xs text-red-600 mb-2">{err}</div>}
 
       <div className="border rounded-lg overflow-hidden">
         <FullCalendar
           plugins={[dayGridPlugin, interactionPlugin]}
           initialView="dayGridMonth"
-          headerToolbar={{
-            left: "prev,next today",
-            center: "title",
-            right: "", // compact
-          }}
-          height={360} // SMALL height
+          headerToolbar={{ left: "prev,next today", center: "title", right: "" }}
+          height={360}
           contentHeight={320}
           aspectRatio={1.35}
           events={events}
@@ -183,9 +152,8 @@ export default function SupplyCalendarMini({ role = "inventory_manager" }) {
                     : "Holiday";
                 const supplier = ev.extendedProps?.supplierName;
                 const orderId = ev.extendedProps?.orderId;
-                const name = ev.extendedProps?.name; // holiday name
+                const name = ev.extendedProps?.name;
 
-                // Build correct detail URL based on role
                 const orderUrl =
                   role === "supplier"
                     ? `/supplier/supply-orders/${orderId}`
@@ -208,9 +176,7 @@ export default function SupplyCalendarMini({ role = "inventory_manager" }) {
                         {label}
                         {name ? ` • ${name}` : ""}
                       </div>
-                      {supplier && (
-                        <div className="opacity-70">Supplier: {supplier}</div>
-                      )}
+                      {supplier && <div className="opacity-70">Supplier: {supplier}</div>}
 
                       {orderId && (
                         <div className="mt-1">
@@ -228,7 +194,7 @@ export default function SupplyCalendarMini({ role = "inventory_manager" }) {
         </div>
       )}
 
-      {/* component-scoped CSS to make events as tiny colored bars */}
+      {/* component-scoped CSS to make events tiny colored bars */}
       <style>{`
         .mini-cal .fc { font-size: 12px; }
         .mini-cal .fc-toolbar { padding: 6px 8px; }

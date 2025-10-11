@@ -29,8 +29,10 @@ const SupplierSchema = new Schema(
     // New: uploaded file metadata (filled from req.file in controller)
     document:     FileMetaSchema,
 
-    // e.g. "Paper", "Ink" — must match your RawMaterial.category on create
-    supply_category: { type: String, trim: true },
+
+    
+    supply_categories: { type: [String], default: [] }, // NEW (multi)
+  supply_category: { type: String, trim: true },      // legacy single
   },
   { timestamps: true }
 );

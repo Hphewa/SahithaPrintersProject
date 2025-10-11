@@ -49,15 +49,18 @@ exports.createMine = async (req, res) => {
     const me = await Supplier.findOne({ person_id: personId });
     if (!me) return res.status(404).json({ message: "Supplier record not found" });
 
-    const { materialId, price, leadTimeDays, minOrderQty, active = true } = req.body;
-    if (!isId(materialId)) return res.status(400).json({ message: "Invalid material id" });
+    // accept either materialId or material from the client
+    const rawMatId = req.body.materialId || req.body.material;
+    if (!isId(rawMatId)) return res.status(400).json({ message: "Invalid material id" });
 
-    const dup = await SupplierMaterial.findOne({ supplier: me._id, material: materialId });
+    const { price, leadTimeDays, minOrderQty, active = true } = req.body;
+
+    const dup = await SupplierMaterial.findOne({ supplier: me._id, material: rawMatId });
     if (dup) return res.status(409).json({ message: "This material is already linked." });
 
     const doc = await SupplierMaterial.create({
       supplier: me._id,
-      material: materialId,
+      material: rawMatId,
       price: price != null ? Number(price) : undefined,
       leadTimeDays: leadTimeDays != null ? parseInt(leadTimeDays, 10) : undefined,
       minOrderQty: minOrderQty != null ? parseInt(minOrderQty, 10) : undefined,
@@ -70,6 +73,7 @@ exports.createMine = async (req, res) => {
     return res.status(500).json({ message: err.message });
   }
 };
+
 
 /* ========== supplier: update one of my links ========== */
 exports.updateMine = async (req, res) => {

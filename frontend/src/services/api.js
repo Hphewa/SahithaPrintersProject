@@ -674,24 +674,38 @@ export async function updateMySupplierProfile(body, docFile) {
 }
 
 /** Supplier ↔ RawMaterial links (mine) */
+// Keep both functions on the same base path: /my
 export async function listMySupplierMaterials() {
   const { data } = await api.get(`/api/supplier-materials/my`);
-  return data.data || data?.items || [];
-} 
+  // normalize various shapes
+  return Array.isArray(data) ? data
+       : Array.isArray(data?.items) ? data.items
+       : Array.isArray(data?.data) ? data.data
+       : Array.isArray(data?.data?.items) ? data.data.items
+       : [];
+}
+
 export async function createSupplierMaterialLink(payload) {
-  // body: { materialId, price?, leadTimeDays?, minOrderQty?, active? }
-  const { data } = await api.post(`/api/supplier-materials/mine`, payload);
+  // UI provides materialId; backend usually expects "material"
+  const body = {
+    material: payload.materialId,                      // 👈 map to "material"
+    ...(payload.price !== "" && payload.price != null ? { price: Number(payload.price) } : {}),
+    ...(payload.leadTimeDays !== "" && payload.leadTimeDays != null ? { leadTimeDays: parseInt(payload.leadTimeDays, 10) } : {}),
+    ...(payload.minOrderQty !== "" && payload.minOrderQty != null ? { minOrderQty: parseInt(payload.minOrderQty, 10) } : {}),
+    ...(payload.active != null ? { active: !!payload.active } : {}),
+  };
+
+  const { data } = await api.post(`/api/supplier-materials/my`, body);  // 👈 /my (not /mine)
   return data?.data || data;
 }
 export async function updateSupplierMaterialLink(linkId, payload) {
-  const { data } = await api.put(`/api/supplier-materials/${linkId}`, payload);
+  const { data } = await api.put(`/api/supplier-materials/my/${linkId}`, payload);
   return data?.data || data;
 }
 export async function deleteSupplierMaterialLink(linkId) {
-  const { data } = await api.delete(`/api/supplier-materials/${linkId}`);
+  const { data } = await api.delete(`/api/supplier-materials/my/${linkId}`);
   return data?.data || data;
 }
-
 /** Supplier supply orders */
 export async function listMySupplyOrders({
   page = 1,
