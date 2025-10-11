@@ -702,13 +702,7 @@ export default function ConfirmOrders() {
               Refresh
             </button>
 
-            <button
-              className="btn btn-sm"
-              style={btnOutlinedNavy}
-              onClick={() => navigate("/owner/tasks/all")}
-            >
-              All Tasks
-            </button>
+          
           </div>
         </div>
 
