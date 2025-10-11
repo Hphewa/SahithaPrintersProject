@@ -1,4 +1,3 @@
-// frontend/src/pages/owner/ConfirmOrders.jsx
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -446,24 +445,29 @@ export default function ConfirmOrders() {
 
       const data = await listOrdersOwner({ status: statusParam });
 
+      // ← NEW: never show cancelled orders in this page
+      const base = (data || []).filter(
+        (o) => String(o.status || "").toLowerCase() !== "cancelled"
+      );
+
       const filtered =
         filter === "in-progress"
-          ? data.filter((o) =>
+          ? base.filter((o) =>
               ["designing", "printing"].includes((o.status || "").toLowerCase())
             )
           : filter === "submitted+confirmed"
-          ? data.filter((o) =>
+          ? base.filter((o) =>
               ["submitted", "confirmed"].includes((o.status || "").toLowerCase())
             )
           : filter === "submitted"
-          ? data.filter((o) => (o.status || "").toLowerCase() === "submitted")
+          ? base.filter((o) => (o.status || "").toLowerCase() === "submitted")
           : filter === "confirmed"
-          ? data.filter((o) => (o.status || "").toLowerCase() === "confirmed")
+          ? base.filter((o) => (o.status || "").toLowerCase() === "confirmed")
           : filter === "ready"
-          ? data.filter((o) => (o.status || "").toLowerCase() === "ready")
+          ? base.filter((o) => (o.status || "").toLowerCase() === "ready")
           : filter === "completed"
-          ? data.filter((o) => (o.status || "").toLowerCase() === "completed")
-          : data;
+          ? base.filter((o) => (o.status || "").toLowerCase() === "completed")
+          : base;
 
       setRows(filtered);
     } catch (e) {
@@ -701,8 +705,6 @@ export default function ConfirmOrders() {
             <button className="btn text-white" style={btnFilledNavy} onClick={load}>
               Refresh
             </button>
-
-          
           </div>
         </div>
 
@@ -744,7 +746,7 @@ export default function ConfirmOrders() {
                     <th>Need date</th>
                     <th>Status</th>
                     <th>Task status</th>
-                    <th>Actions</th>{/* ← label added */}
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y" style={{ borderColor: SOFT }}>
