@@ -14,7 +14,9 @@ const NAVY = "#0B2A6B";
 const CLOUD = "#F3F5F8";
 const WHITE = "#FFFFFF";
 
-/** Order flow (left → right) */
+/** Order flow (left → right)
+ *  ⛔️ removed "cancelled" so it never appears on the timeline.
+ */
 const ORDER_FLOW = [
   "submitted",
   "confirmed",
@@ -22,7 +24,6 @@ const ORDER_FLOW = [
   "printing",
   "ready",
   "completed",
-  "cancelled",
 ];
 
 /** Delivery flow (left → right) */
@@ -231,6 +232,10 @@ export default function OrderDetail() {
   const adv = o.payments?.advance || {};
   const fin = o.payments?.final || {};
 
+  // ✨ Re-order deep link (same flow used in OrderList)
+  const qid = o.quotationId?._id || o.quotationId;
+  const reorderHref = qid ? `/customer/orders/new?quotationId=${qid}&reorder=1` : null;
+
   const statusPill = orderStatusTone(o.status);
 
   return (
@@ -262,6 +267,45 @@ export default function OrderDetail() {
           </div>
         </div>
 
+        {/* If cancelled, show a descriptive banner with reorder CTA */}
+        {o.status === "cancelled" && (
+          <div className="rounded-2xl border p-4 bg-red-50 border-red-200 text-red-800">
+            <div className="font-semibold">This order was cancelled.</div>
+            <div className="text-sm mt-1">
+              {o.managerNote?.trim() ? (
+                <>
+                  Reason from manager:{" "}
+                  <span className="font-medium whitespace-pre-wrap">
+                    {o.managerNote}
+                  </span>
+                </>
+              ) : (
+                "No reason was provided."
+              )}
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {/* ✅ Re-order deep link */}
+              {reorderHref && (
+                <Link
+                  to={reorderHref}
+                  className="px-3 py-1.5 rounded bg-red-600 text-white hover:opacity-90"
+                >
+                  Re-order
+                </Link>
+              )}
+              {/* Deep link to same product (if route exists) */}
+              {o.productId?._id && (
+                <Link
+                  to={`/products/${o.productId._id}`}
+                  className="px-3 py-1.5 rounded border border-red-300 text-red-700 hover:bg-red-100"
+                >
+                  View this product
+                </Link>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Summary + Payment */}
         <div className="grid gap-6 lg:grid-cols-2">
           <Card title="Order Summary">
@@ -280,6 +324,16 @@ export default function OrderDetail() {
               }
             />
             <Item label="Status" value={ORDER_LABEL[o.status] || o.status} />
+
+            {/* Manager note (show only when present) */}
+            {o.managerNote?.trim() && (
+              <div className="mt-3 p-3 rounded-lg bg-gray-50 border text-sm">
+                <div className="text-gray-600">Manager note</div>
+                <div className="mt-1 font-medium whitespace-pre-wrap">
+                  {o.managerNote}
+                </div>
+              </div>
+            )}
           </Card>
 
           <Card title="Payment">
@@ -332,18 +386,45 @@ export default function OrderDetail() {
                 )}
               </div>
             </div>
+
+            {/* Micro-hint when cancelled */}
+            {o.status === "cancelled" && (
+              <div className="mt-2 text-xs text-red-600">
+                Order is cancelled — payments can’t be verified.
+              </div>
+            )}
           </Card>
         </div>
 
-        {/* Order Timeline */}
-        <Card title="Order Timeline">
-          <FancyStepper
-            steps={ORDER_FLOW}
-            labels={ORDER_LABEL}
-            current={o.status}
-            color="blue"
-          />
-        </Card>
+        {/* Order Timeline (hide when cancelled) */}
+        {o.status !== "cancelled" ? (
+          <Card title="Order Timeline">
+            <FancyStepper
+              steps={ORDER_FLOW}
+              labels={ORDER_LABEL}
+              current={o.status}
+              color="blue"
+            />
+          </Card>
+        ) : (
+          <Card title="Order Status">
+            <div className="flex items-center gap-3 text-red-700">
+              <CrossIcon />
+              <div className="font-medium">Order is cancelled.</div>
+            </div>
+            <div className="mt-2 text-sm text-gray-700">
+              Need it again?{" "}
+              {reorderHref ? (
+                <Link to={reorderHref} className="text-blue-700 hover:underline">
+                  Re-order this job
+                </Link>
+              ) : (
+                <span className="text-gray-500">Re-order link unavailable</span>
+              )}
+              .
+            </div>
+          </Card>
+        )}
 
         {/* Delivery */}
         <Card title="Delivery">
@@ -551,23 +632,24 @@ function FancyStepper({ steps, labels, current, color = "blue" }) {
   const idx = steps.findIndex((s) => s === current);
   const activeIdx = idx < 0 ? -1 : idx;
 
-  const theme = color === "emerald"
-    ? {
-        bar: "bg-emerald-100",
-        barFill: "bg-emerald-500",
-        circleDone: "bg-emerald-600 text-white",
-        circleTodo: "bg-gray-200 text-gray-600",
-        circleCurrentRing: "ring-2 ring-emerald-300",
-        label: "text-emerald-800",
-      }
-    : {
-        bar: "bg-blue-100",
-        barFill: "bg-blue-600",
-        circleDone: "bg-blue-600 text-white",
-        circleTodo: "bg-gray-200 text-gray-600",
-        circleCurrentRing: "ring-2 ring-blue-300",
-        label: "text-blue-800",
-      };
+  const theme =
+    color === "emerald"
+      ? {
+          bar: "bg-emerald-100",
+          barFill: "bg-emerald-500",
+          circleDone: "bg-emerald-600 text-white",
+          circleTodo: "bg-gray-200 text-gray-600",
+          circleCurrentRing: "ring-2 ring-emerald-300",
+          label: "text-emerald-800",
+        }
+      : {
+          bar: "bg-blue-100",
+          barFill: "bg-blue-600",
+          circleDone: "bg-blue-600 text-white",
+          circleTodo: "bg-gray-200 text-gray-600",
+          circleCurrentRing: "ring-2 ring-blue-300",
+          label: "text-blue-800",
+        };
 
   const progress =
     activeIdx <= 0 ? 0 : Math.min(100, (activeIdx / (steps.length - 1)) * 100);
@@ -584,9 +666,8 @@ function FancyStepper({ steps, labels, current, color = "blue" }) {
       {/* steps */}
       <div className="relative flex items-center justify-between gap-2 overflow-x-auto pb-2">
         {steps.map((s, i) => {
-          const passed = activeIdx > i || (activeIdx === steps.length - 1 && steps[activeIdx] !== "cancelled" && i <= activeIdx);
+          const passed = activeIdx > i;
           const isCurrent = activeIdx === i;
-          const isCancelled = steps[i] === "cancelled" && activeIdx === i;
 
           return (
             <div key={s} className="flex flex-col items-center shrink-0 w-28">
@@ -594,21 +675,21 @@ function FancyStepper({ steps, labels, current, color = "blue" }) {
               <div
                 className={[
                   "w-10 h-10 rounded-full flex items-center justify-center transition",
-                  passed && !isCancelled ? theme.circleDone : theme.circleTodo,
+                  passed ? theme.circleDone : theme.circleTodo,
                   isCurrent ? theme.circleCurrentRing : "",
                 ].join(" ")}
                 title={labels[s] || s}
               >
-                {passed && !isCurrent && !isCancelled ? (
+                {passed && !isCurrent ? (
                   <CheckIcon />
-                ) : isCancelled ? (
-                  <CrossIcon />
                 ) : isCurrent ? (
                   <span className="relative flex h-2.5 w-2.5">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full opacity-75"
+                    <span
+                      className="animate-ping absolute inline-flex h-full w-full rounded-full opacity-75"
                       style={{ background: color === "emerald" ? "#059669" : "#2563eb" }}
                     />
-                    <span className="relative inline-flex rounded-full h-2.5 w-2.5"
+                    <span
+                      className="relative inline-flex rounded-full h-2.5 w-2.5"
                       style={{ background: color === "emerald" ? "#059669" : "#2563eb" }}
                     />
                   </span>

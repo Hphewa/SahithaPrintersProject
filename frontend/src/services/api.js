@@ -758,12 +758,11 @@ export async function receiveSupplyOrder(
   return data.data || data;
 }
 
-// Calendar: supply events
-export async function listSupplyCalendar(params = {}) {
-  const query = new URLSearchParams(params).toString();
-  const { data } = await api.get(`/api/calendar/supply?${query}`);
-  return data.events || [];
+export async function listSupplyCalendar({ from, to }) {
+  const { data } = await api.get("/api/calendar/supply", { params: { from, to } });
+  return data?.events || [];
 }
+
 
 // frontend/src/services/api.js  ✅ FIXED
 export async function getMySupplyOrder(id) {

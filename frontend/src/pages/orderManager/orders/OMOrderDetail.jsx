@@ -1,7 +1,12 @@
 // frontend/src/pages/orderManager/orders/OMOrderDetail.jsx
 import { useEffect, useState, useCallback } from "react";
 import { Link, useParams } from "react-router-dom";
-import { API_BASE, getOrder, updateOrderStatus, verifyOrderPayment } from "../../../services/api";
+import {
+  API_BASE,
+  getOrder,
+  updateOrderStatus,
+  verifyOrderPayment,
+} from "../../../services/api";
 
 const NAVY = "#0B2A6B";
 const CLOUD = "#F3F5F8";
@@ -9,15 +14,15 @@ const CLOUD = "#F3F5F8";
 const ALLOWED = {
   submitted: ["confirmed", "cancelled"],
   confirmed: ["designing", "cancelled"],
-  designing: ["printing", "cancelled"],
-  printing: ["ready", "cancelled"],
-  ready: ["completed", "cancelled"],
+  designing: ["printing"], // removed "cancelled"
+  printing: ["ready"], // removed "cancelled"
+  ready: ["completed"], // removed "cancelled"
   completed: [],
-  cancelled: ["submitted"],
+  cancelled: [], // freeze UI
 };
 
-// 🔒 Manager can save ONLY at: submitted, ready, cancelled
-const SAVE_ENABLED_AT = new Set(["submitted", "ready", "cancelled"]);
+// 🔒 Manager can save ONLY at: submitted, ready
+const SAVE_ENABLED_AT = new Set(["submitted", "ready"]); // removed "cancelled"
 
 function rehydrate(next, prev) {
   const out = { ...next };
@@ -63,12 +68,17 @@ export default function OMOrderDetail() {
   const isPickup = String(o.deliveryMode) === "pickup";
 
   const expectedAdvance = Number(adv?.amount || 0);
-  const expectedFinal = Math.max(0, Number(o.totalPrice || 0) - expectedAdvance);
+  const expectedFinal = Math.max(
+    0,
+    Number(o.totalPrice || 0) - expectedAdvance
+  );
 
   const canVerifyAdvance = o.status === "submitted";
-  const canVerifyFinal = o.status === "ready" && (isPickup || !!fin?.receiptUrl);
+  const canVerifyFinal =
+    o.status === "ready" && (isPickup || !!fin?.receiptUrl);
   const canSaveProgress =
-    SAVE_ENABLED_AT.has(String(o.status)) && (ALLOWED[o.status] || []).length > 0;
+    SAVE_ENABLED_AT.has(String(o.status)) &&
+    (ALLOWED[o.status] || []).length > 0;
   const lockProgressUI = !canSaveProgress;
 
   const tryingToConfirm = nextStatus === "confirmed";
@@ -84,12 +94,41 @@ export default function OMOrderDetail() {
   const onUpdate = async () => {
     if (!canSaveProgress) return;
 
+    /// --- NEW: cancel flow guardrails ---
+if (nextStatus === "cancelled") {
+  // 1) Must have a reason
+  if (!note.trim()) {
+    alert("Please provide a Manager Note explaining the cancellation.");
+    return;
+  }
+
+  // 2) Advance must be UNVERIFIED ("No") to cancel
+  if (adv.verified === true) {
+    alert("Advance payment is Verified. Please set it to Unverify before cancelling this order.");
+    return;
+  }
+
+  // 3) Final confirmation prompt
+  const msg =
+    o.status === "submitted"
+      ? "Are you sure you want to cancel this order BEFORE confirming? This cannot be undone."
+      : "Are you sure you want to cancel this CONFIRMED order? This cannot be undone.";
+  if (!window.confirm(msg)) return;
+}
+
+    // -----------------------------------
+
     if (tryingToConfirm) {
       if (!adv.verified) {
         alert("You must verify the ADVANCE payment before confirming.");
         return;
       }
-      if (!window.confirm("Confirm this order? This will lock advance verification.")) return;
+      if (
+        !window.confirm(
+          "Confirm this order? This will lock advance verification."
+        )
+      )
+        return;
     }
     if (tryingToComplete) {
       if (!fin.verified) {
@@ -108,7 +147,10 @@ export default function OMOrderDetail() {
     }
 
     try {
-      const updated = await updateOrderStatus(o._id, { nextStatus, managerNote: note });
+      const updated = await updateOrderStatus(o._id, {
+        nextStatus,
+        managerNote: note,
+      });
       const hydrated = rehydrate(updated, o);
       setO(hydrated);
       setNextStatus(ALLOWED[hydrated.status]?.[0] || "");
@@ -138,7 +180,10 @@ export default function OMOrderDetail() {
   };
 
   return (
-    <div className="min-h-[70vh] p-6" style={{ background: CLOUD, "--navy": NAVY }}>
+    <div
+      className="min-h-[70vh] p-6"
+      style={{ background: CLOUD, "--navy": NAVY }}
+    >
       <div className="mx-auto max-w-7xl space-y-5">
         {/* Header */}
         <div className="flex items-center justify-between">
@@ -272,6 +317,13 @@ export default function OMOrderDetail() {
                 </button>
               </div>
             </Section>
+
+            {/* 🔴 Show a clear notice when order is cancelled */}
+            {o.status === "cancelled" && (
+              <div className="mt-2 text-xs text-red-600">
+                Order is cancelled — payments can’t be verified.
+              </div>
+            )}
           </Card>
         </div>
 
@@ -282,7 +334,9 @@ export default function OMOrderDetail() {
               <label className="block text-sm mb-1">Next Status</label>
               <select
                 className={`w-full border rounded p-2 ${
-                  lockProgressUI ? "bg-gray-100 text-gray-500 cursor-not-allowed" : ""
+                  lockProgressUI
+                    ? "bg-gray-100 text-gray-500 cursor-not-allowed"
+                    : ""
                 }`}
                 value={nextStatus}
                 onChange={(e) => setNextStatus(e.target.value)}
@@ -310,8 +364,9 @@ export default function OMOrderDetail() {
               />
               {lockProgressUI && (
                 <div className="mt-2 text-xs text-gray-500">
-                  Status changes are disabled at this stage. Workers/Owner progress the job; you can
-                  complete it once it reaches <b>ready</b>.
+                  Status changes are disabled at this stage. Workers/Owner
+                  progress the job; you can complete it once it reaches{" "}
+                  <b>ready</b>.
                 </div>
               )}
             </div>
