@@ -205,8 +205,37 @@ function SuccessModal({ open, onClose, delivery, onSaved }) {
     setNote(delivery.note || "");
   }, [open, delivery]);
 
+  /* ---------- Distance (km) validation ----------
+     - Accept only digits and at most one dot
+     - Cap total length to 7 (e.g., 9999.99)
+     - Allow up to 4 digits before dot and up to 2 after
+     - Final validation with: /^\d{1,4}(\.\d{1,2})?$/
+  ------------------------------------------------ */
+  const DIST_RE = /^\d{1,4}(\.\d{1,2})?$/;
+
+  const sanitizeDistance = (val) => {
+    let s = String(val).replace(/[^\d.]/g, "");     // keep digits + dots
+    s = s.replace(/(\..*)\./g, "$1");               // keep only first dot
+    // Enforce 4 digits before dot and 2 after while typing
+    const [int = "", frac] = s.split(".");
+    let i = int.slice(0, 4);
+    let f = typeof frac === "string" ? frac.slice(0, 2) : undefined;
+    s = f !== undefined ? `${i}.${f}` : i;
+    if (s.length > 7) s = s.slice(0, 7);            // hard cap
+    return s;
+  };
+
+  const isValidDistance = (val) => DIST_RE.test(val);
+
   async function onSubmit(e) {
     e.preventDefault();
+
+    // validation: allow empty → 0, else must match rule
+    if (distanceKm && !isValidDistance(distanceKm)) {
+      setErr("Distance must be up to 4 digits with 1–2 decimals (e.g., 12, 12.3, 9999.99).");
+      return;
+    }
+
     try {
       setBusy(true);
       setErr("");
@@ -272,8 +301,31 @@ function SuccessModal({ open, onClose, delivery, onSaved }) {
             <input
               className="input input-bordered"
               value={distanceKm}
-              onChange={(e) => setDistanceKm(e.target.value)}
+              inputMode="decimal"
+              maxLength={7}
               placeholder="e.g. 12.5"
+              onChange={(e) => setDistanceKm(sanitizeDistance(e.target.value))}
+              onPaste={(e) => {
+                e.preventDefault();
+                const text = (e.clipboardData || window.clipboardData).getData("text");
+                setDistanceKm(sanitizeDistance(text));
+              }}
+              onKeyDown={(e) => {
+                // allow control keys; block letters like 'e'
+                const allowed = [
+                  "Backspace",
+                  "Delete",
+                  "Tab",
+                  "ArrowLeft",
+                  "ArrowRight",
+                  "Home",
+                  "End",
+                ];
+                if (allowed.includes(e.key)) return;
+                if (e.key === "." && !String(distanceKm).includes(".") && String(distanceKm).length < 6) return;
+                if (/^[0-9]$/.test(e.key)) return;
+                e.preventDefault();
+              }}
             />
           </label>
 
