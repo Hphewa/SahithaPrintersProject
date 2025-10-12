@@ -3,10 +3,6 @@ import { useEffect, useMemo, useState } from "react";
 
 /* ------------------ helpers: auth + base url ------------------ */
 const API_BASE = process.env.REACT_APP_API_BASE_URL || "http://localhost:5000";
-const NAVY = "#0B2A6B";
-const SOFT = "#F3F5F8";
-const WHITE = "#FFFFFF";
-const RED = "#DC2626";
 
 function getAuthToken() {
   return (
@@ -112,84 +108,21 @@ export default function TaskReportPage() {
 
   /* ---------------------------- UI ---------------------------- */
   return (
-    <div
-      style={{
-        minHeight: "100vh",
-        background: SOFT,
-        padding: "20px",
-      }}
-    >
-      <div
-        style={{
-          maxWidth: 1100,
-          margin: "0 auto",
-        }}
-      >
+    <div className="min-h-screen bg-[#F3F5F8] px-5 py-6">
+      <div className="mx-auto w-full max-w-6xl">
         {/* ======================= Header ======================= */}
-        <div
-          style={{
-            position: "sticky",
-            top: 0,
-            zIndex: 10,
-            marginBottom: 16,
-            background: WHITE,
-            border: `1px solid ${SOFT}`,
-            borderRadius: 16,
-            boxShadow: "0 2px 10px rgba(0,0,0,0.04)",
-          }}
-        >
-          <header
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              padding: "16px 18px",
-            }}
-          >
+        <div className="sticky top-0 z-10 mb-4 overflow-hidden rounded-2xl bg-white ring-1 ring-slate-200 shadow-md">
+          <header className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between px-5 py-4">
             <div>
-              <h2
-                style={{
-                  margin: 0,
-                  color: NAVY,
-                  letterSpacing: 0.2,
-                }}
-              >
+              <h2 className="m-0 text-2xl md:text-3xl font-semibold text-[#0B2A6B]">
                 Task Management Report
               </h2>
-              <div
-                style={{
-                  color: NAVY,
-                  opacity: 0.8,
-                  fontSize: 12,
-                  marginTop: 2,
-                }}
-              >
-                Sahitha Printers – Owner View
-              </div>
-              <div
-                style={{
-                  color: NAVY,
-                  opacity: 0.6,
-                  fontSize: 12,
-                  marginTop: 2,
-                }}
-              >
-                {nowString()}
-              </div>
+              <div className="text-sm text-slate-600">Sahitha Printers – Owner View</div>
+              <div className="text-xs text-slate-500">{nowString()}</div>
             </div>
 
-            <div
-              style={{
-                display: "flex",
-                gap: 8,
-                alignItems: "center",
-                flexWrap: "wrap",
-              }}
-            >
-              <Select
-                value={dateBy}
-                onChange={(e) => setDateBy(e.target.value)}
-              >
+            <div className="flex flex-wrap items-center gap-2">
+              <Select value={dateBy} onChange={(e) => setDateBy(e.target.value)}>
                 <option value="created">Created date</option>
                 <option value="due">Due date</option>
               </Select>
@@ -201,7 +134,6 @@ export default function TaskReportPage() {
                 {loading ? "Loading…" : "Refresh"}
               </Button>
 
-              {/* 🔴 Red download button */}
               <RedButton onClick={downloadPDF} disabled={!data}>
                 Download PDF
               </RedButton>
@@ -220,14 +152,8 @@ export default function TaskReportPage() {
         {data && (
           <>
             {/* Summary cards */}
-            <section style={{ marginTop: 6 }}>
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(5,1fr)",
-                  gap: 12,
-                }}
-              >
+            <section className="mt-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
                 <StatCard title="Total Tasks" value={data.totals.total} />
                 <StatCard
                   title={`Completed (${data.percentages.completed}%)`}
@@ -241,19 +167,16 @@ export default function TaskReportPage() {
                   title={`Pending (${data.percentages.pending}%)`}
                   value={data.totals.pending}
                 />
-                <StatCard
-                  title={`Late (${data.percentages.late}%)`}
-                  value={data.totals.late}
-                />
+                <StatCard title={`Late (${data.percentages.late}%)`} value={data.totals.late} />
               </div>
             </section>
 
             {/* Employee-wise Task Summary */}
             <Section title="Employee-wise Task Summary">
-              <div style={{ overflowX: "auto" }}>
-                <table style={table}>
+              <div className="overflow-x-auto">
+                <table className="w-full border-separate border-spacing-0 bg-white rounded-xl ring-1 ring-slate-200 overflow-hidden">
                   <thead>
-                    <tr>
+                    <tr className="bg-slate-50">
                       {[
                         "Employee Name",
                         "Role",
@@ -263,7 +186,10 @@ export default function TaskReportPage() {
                         "Pending",
                         "Late Tasks",
                       ].map((h) => (
-                        <th key={h} style={th}>
+                        <th
+                          key={h}
+                          className="text-left py-3 px-3 text-slate-700 text-sm font-medium border-b border-slate-200 whitespace-nowrap"
+                        >
                           {h}
                         </th>
                       ))}
@@ -271,19 +197,33 @@ export default function TaskReportPage() {
                   </thead>
                   <tbody>
                     {data.byEmployee.map((r) => (
-                      <tr key={r.employeeId} style={row}>
-                        <td style={td}>{r.employeeName}</td>
-                        <td style={td}>{r.role}</td>
-                        <td style={tdMono}>{r.total}</td>
-                        <td style={tdMono}>{r.completed}</td>
-                        <td style={tdMono}>{r.in_progress}</td>
-                        <td style={tdMono}>{r.pending}</td>
-                        <td style={tdMono}>{r.late}</td>
+                      <tr key={r.employeeId} className="bg-white">
+                        <td className="py-3 px-3 border-b border-slate-100 text-slate-800">
+                          {r.employeeName}
+                        </td>
+                        <td className="py-3 px-3 border-b border-slate-100 text-slate-700">
+                          {r.role}
+                        </td>
+                        <td className="py-3 px-3 border-b border-slate-100 text-slate-800 font-mono">
+                          {r.total}
+                        </td>
+                        <td className="py-3 px-3 border-b border-slate-100 text-slate-800 font-mono">
+                          {r.completed}
+                        </td>
+                        <td className="py-3 px-3 border-b border-slate-100 text-slate-800 font-mono">
+                          {r.in_progress}
+                        </td>
+                        <td className="py-3 px-3 border-b border-slate-100 text-slate-800 font-mono">
+                          {r.pending}
+                        </td>
+                        <td className="py-3 px-3 border-b border-slate-100 text-slate-800 font-mono">
+                          {r.late}
+                        </td>
                       </tr>
                     ))}
                     {!data.byEmployee.length && (
                       <tr>
-                        <td style={td} colSpan={7}>
+                        <td className="py-3 px-3 text-slate-600" colSpan={7}>
                           No tasks in this period.
                         </td>
                       </tr>
@@ -296,21 +236,27 @@ export default function TaskReportPage() {
             {/* Role Distribution (optional) */}
             {roleDistribution.length > 0 && (
               <Section title="Task Distribution by Role">
-                <div style={{ overflowX: "auto" }}>
-                  <table
-                    style={{ ...table, maxWidth: 520, marginLeft: 0 }}
-                  >
+                <div className="overflow-x-auto">
+                  <table className="w-full max-w-lg border-separate border-spacing-0 bg-white rounded-xl ring-1 ring-slate-200 overflow-hidden">
                     <thead>
-                      <tr>
-                        <th style={th}>Role</th>
-                        <th style={th}>Total Tasks</th>
+                      <tr className="bg-slate-50">
+                        <th className="text-left py-3 px-3 text-slate-700 text-sm font-medium border-b border-slate-200">
+                          Role
+                        </th>
+                        <th className="text-left py-3 px-3 text-slate-700 text-sm font-medium border-b border-slate-200">
+                          Total Tasks
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
                       {roleDistribution.map((r) => (
-                        <tr key={r.role} style={row}>
-                          <td style={td}>{r.role}</td>
-                          <td style={tdMono}>{r.total}</td>
+                        <tr key={r.role}>
+                          <td className="py-3 px-3 border-b border-slate-100 text-slate-800">
+                            {r.role}
+                          </td>
+                          <td className="py-3 px-3 border-b border-slate-100 text-slate-800 font-mono">
+                            {r.total}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -320,17 +266,8 @@ export default function TaskReportPage() {
             )}
 
             {/* Footer */}
-            <footer
-              style={{
-                marginTop: 24,
-                color: NAVY,
-                opacity: 0.7,
-                fontSize: 12,
-                textAlign: "center",
-              }}
-            >
-              Generated by: Owner Account – Sahitha Printers • For internal use
-              only
+            <footer className="mt-6 text-center text-xs text-slate-600">
+              Generated by: Owner Account – Sahitha Printers • For internal use only
             </footer>
           </>
         )}
@@ -343,26 +280,11 @@ export default function TaskReportPage() {
 
 function Section({ title, children }) {
   return (
-    <section
-      style={{
-        marginTop: 16,
-        background: WHITE,
-        border: `1px solid ${SOFT}`,
-        borderRadius: 16,
-        boxShadow: "0 2px 10px rgba(0,0,0,0.04)",
-      }}
-    >
-      <div
-        style={{
-          padding: "14px 18px",
-          borderBottom: `1px solid ${SOFT}`,
-          color: NAVY,
-          fontWeight: 600,
-        }}
-      >
+    <section className="mt-4 overflow-hidden rounded-2xl bg-white ring-1 ring-slate-200 shadow-md">
+      <div className="px-5 py-3 border-b border-slate-200 text-[#0B2A6B] font-medium">
         {title}
       </div>
-      <div style={{ padding: "14px 18px" }}>{children}</div>
+      <div className="px-5 py-4">{children}</div>
     </section>
   );
 }
@@ -371,16 +293,7 @@ function Button({ children, ...props }) {
   return (
     <button
       {...props}
-      style={{
-        background: NAVY,
-        color: WHITE,
-        border: `1px solid ${NAVY}`,
-        borderRadius: 10,
-        padding: "10px 14px",
-        fontWeight: 600,
-        cursor: "pointer",
-        opacity: props.disabled ? 0.6 : 1,
-      }}
+      className={`rounded-full bg-[#0B2A6B] px-4 py-2 text-white font-semibold shadow-sm hover:opacity-95 disabled:opacity-60`}
     >
       {children}
     </button>
@@ -391,16 +304,7 @@ function RedButton({ children, ...props }) {
   return (
     <button
       {...props}
-      style={{
-        background: RED,
-        color: WHITE,
-        border: `1px solid ${RED}`,
-        borderRadius: 10,
-        padding: "10px 14px",
-        fontWeight: 700,
-        cursor: "pointer",
-        opacity: props.disabled ? 0.6 : 1,
-      }}
+      className="rounded-full bg-[#DC2626] px-4 py-2 text-white font-semibold shadow-sm hover:opacity-95 disabled:opacity-60"
     >
       {children}
     </button>
@@ -411,14 +315,7 @@ function Select(props) {
   return (
     <select
       {...props}
-      style={{
-        background: WHITE,
-        color: NAVY,
-        border: `1px solid ${NAVY}`,
-        borderRadius: 10,
-        padding: "10px 12px",
-        fontWeight: 600,
-      }}
+      className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-800 outline-none focus:ring-2 focus:ring-[#0B2A6B]/30 focus:border-[#0B2A6B]"
     />
   );
 }
@@ -428,86 +325,25 @@ function InputDate(props) {
     <input
       type="date"
       {...props}
-      style={{
-        background: WHITE,
-        color: NAVY,
-        border: `1px solid ${NAVY}`,
-        borderRadius: 10,
-        padding: "10px 12px",
-        fontWeight: 600,
-      }}
+      className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-800 outline-none focus:ring-2 focus:ring-[#0B2A6B]/30 focus:border-[#0B2A6B]"
     />
   );
 }
 
 function StatCard({ title, value }) {
   return (
-    <div
-      style={{
-        background: WHITE,
-        border: `1px solid ${SOFT}`,
-        borderRadius: 16,
-        padding: "14px",
-        boxShadow: "0 2px 10px rgba(0,0,0,0.04)",
-      }}
-    >
-      <div style={{ fontSize: 12, color: NAVY, opacity: 0.7 }}>{title}</div>
-      <div style={{ fontSize: 24, fontWeight: 800, color: NAVY }}>{value}</div>
+    <div className="rounded-2xl bg-white px-4 py-4 ring-1 ring-slate-200 shadow-sm">
+      <div className="text-xs text-slate-600">{title}</div>
+      <div className="text-2xl font-semibold text-[#0B2A6B]">{value}</div>
     </div>
   );
 }
 
 function EmptyState({ label, hint }) {
   return (
-    <div
-      style={{
-        background: WHITE,
-        border: `1px solid ${SOFT}`,
-        borderRadius: 16,
-        padding: "24px",
-        textAlign: "center",
-        color: NAVY,
-      }}
-    >
-      <div style={{ fontWeight: 700 }}>{label}</div>
-      {hint ? <div style={{ opacity: 0.7, marginTop: 4 }}>{hint}</div> : null}
+    <div className="rounded-2xl bg-white px-6 py-6 text-center text-[#0B2A6B] ring-1 ring-slate-200 shadow-sm">
+      <div className="font-semibold">{label}</div>
+      {hint ? <div className="mt-1 text-slate-600">{hint}</div> : null}
     </div>
   );
 }
-
-/* --------------------------- table styles --------------------------- */
-const table = {
-  width: "100%",
-  borderCollapse: "separate",
-  borderSpacing: 0,
-  background: WHITE,
-  border: `1px solid ${SOFT}`,
-  borderRadius: 12,
-  overflow: "hidden",
-};
-
-const th = {
-  textAlign: "left",
-  padding: "10px 12px",
-  background: SOFT,
-  color: NAVY,
-  fontWeight: 700,
-  borderBottom: `1px solid ${SOFT}`,
-  whiteSpace: "nowrap",
-};
-
-const row = {
-  background: WHITE,
-};
-
-const td = {
-  padding: "10px 12px",
-  borderBottom: `1px solid ${SOFT}`,
-  color: NAVY,
-};
-
-const tdMono = {
-  ...td,
-  fontFamily:
-    'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
-};

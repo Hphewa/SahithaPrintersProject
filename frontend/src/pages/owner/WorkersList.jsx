@@ -3,11 +3,6 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import api from "../../services/api";
 
-/* -------- palette -------- */
-const NAVY = "#0B2A6B";
-const SOFT = "#F3F5F8";
-const WHITE = "#FFFFFF";
-
 export default function WorkersList() {
   const [rows, setRows] = useState([]);
   const [total, setTotal] = useState(0);
@@ -47,55 +42,38 @@ export default function WorkersList() {
     }
   };
 
+  /* --- ui atoms (match the new look) --- */
+  const btnPrimary =
+    "inline-flex items-center justify-center rounded-full bg-[#0B2A6B] px-4 py-2 text-white font-semibold shadow-sm hover:opacity-95";
+  const btnOutline =
+    "inline-flex items-center justify-center rounded-full px-4 py-2 font-semibold text-[#0B2A6B] ring-1 ring-inset ring-[#0B2A6B] bg-white hover:bg-slate-50";
+  const btnDanger =
+    "inline-flex items-center justify-center rounded-full px-4 py-2 font-semibold text-white bg-red-500 hover:bg-red-600";
+
+  const thClass =
+    "text-left py-3 px-3 text-slate-600 text-sm font-medium border-b border-slate-200 whitespace-nowrap";
+  const tdClass = "py-3 px-3 align-middle border-b border-slate-100";
+
   return (
-    <div style={{ maxWidth: 1200, margin: "0 auto", padding: "24px 16px" }}>
+    <div className="max-w-6xl mx-auto px-4 pt-6 pb-10">
       {/* Header */}
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          marginBottom: 16,
-        }}
-      >
-        <h2 style={{ fontSize: 22, fontWeight: 700, color: NAVY }}>
-          Workers ({total})
-        </h2>
-        <Link
-          to="/owner/workers/new"
-          style={{
-            background: NAVY,
-            color: WHITE,
-            padding: "10px 18px",
-            borderRadius: 10,
-            fontWeight: 700,
-            boxShadow: "0 4px 10px rgba(11,42,107,0.15)",
-            textDecoration: "none",
-          }}
-        >
+      <div className="mb-4 flex items-center justify-between">
+        <div>
+          <h2 className="text-3xl font-semibold text-[#0B2A6B]">Workers</h2>
+          <p className="mt-1 text-sm text-slate-500">
+            {total} total • search, view, edit, or remove team members
+          </p>
+        </div>
+        <Link to="/owner/workers/new" className={btnPrimary}>
           + Add Worker
         </Link>
       </div>
 
       {/* Search */}
-      <div
-        style={{
-          marginBottom: 20,
-          display: "flex",
-          gap: 8,
-          alignItems: "center",
-        }}
-      >
+      <div className="mb-5 flex items-center gap-2">
         <input
-          style={{
-            flex: 1,
-            maxWidth: 400,
-            padding: "10px 12px",
-            border: `1px solid ${NAVY}`,
-            borderRadius: 8,
-            outline: "none",
-          }}
-          placeholder="Search by name, role, phone..."
+          className="w-full max-w-md rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-800 placeholder:text-slate-400 outline-none focus:ring-2 focus:ring-[#0B2A6B]/30 focus:border-[#0B2A6B]"
+          placeholder="Search by name, role, phone…"
           defaultValue={q}
           onKeyDown={(e) => {
             if (e.key === "Enter") setParams({ q: e.currentTarget.value });
@@ -103,30 +81,36 @@ export default function WorkersList() {
         />
         <button
           onClick={() => setParams({ q })}
-          style={{
-            background: NAVY,
-            color: WHITE,
-            padding: "10px 16px",
-            borderRadius: 8,
-            fontWeight: 600,
-            cursor: "pointer",
-          }}
+          className={btnOutline}
+          type="button"
         >
           Search
         </button>
       </div>
 
       {/* Messages */}
-      {busy && <div>Loading…</div>}
-      {err && <div style={{ color: "red", marginBottom: 12 }}>{err}</div>}
-      {!busy && rows.length === 0 && <div>No workers found.</div>}
+      {busy && (
+        <div className="rounded-xl bg-slate-50 ring-1 ring-slate-200 px-3 py-2 text-slate-600">
+          Loading…
+        </div>
+      )}
+      {err && (
+        <div className="mb-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900">
+          {err}
+        </div>
+      )}
+      {!busy && rows.length === 0 && (
+        <div className="rounded-xl bg-slate-50 ring-1 ring-slate-200 px-3 py-2 text-slate-600">
+          No workers found.
+        </div>
+      )}
 
       {/* Table */}
       {!busy && rows.length > 0 && (
-        <div style={{ overflowX: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead>
-              <tr style={{ background: SOFT }}>
+        <div className="overflow-x-auto rounded-2xl bg-white ring-1 ring-slate-200 shadow-md">
+          <table className="w-full border-collapse">
+            <thead className="bg-slate-50">
+              <tr>
                 {[
                   "Photo",
                   "Name",
@@ -138,18 +122,7 @@ export default function WorkersList() {
                   "Tasks",
                   "Actions",
                 ].map((h) => (
-                  <th
-                    key={h}
-                    style={{
-                      textAlign: "left",
-                      padding: "12px 8px",
-                      color: NAVY,
-                      fontSize: 13,
-                      fontWeight: 700,
-                      borderBottom: `2px solid ${SOFT}`,
-                      whiteSpace: "nowrap",
-                    }}
-                  >
+                  <th key={h} className={thClass}>
                     {h}
                   </th>
                 ))}
@@ -157,80 +130,42 @@ export default function WorkersList() {
             </thead>
             <tbody>
               {rows.map((w) => (
-                <tr
-                  key={w._id}
-                  style={{
-                    borderBottom: `1px solid ${SOFT}`,
-                  }}
-                >
+                <tr key={w._id} className="hover:bg-slate-50/50">
                   {/* Photo */}
-                  <td style={{ padding: "10px 8px" }}>
+                  <td className={tdClass}>
                     {w.profile_image_path ? (
                       <img
                         src={`http://localhost:5000${w.profile_image_path}`}
                         alt=""
-                        style={{
-                          height: 40,
-                          width: 40,
-                          borderRadius: "50%",
-                          objectFit: "cover",
-                          border: `2px solid ${NAVY}`,
-                        }}
+                        className="h-10 w-10 rounded-full object-cover ring-2 ring-white shadow-[0_0_0_2px_rgba(11,42,107,0.6)]"
                       />
                     ) : (
-                      <div
-                        style={{
-                          height: 40,
-                          width: 40,
-                          borderRadius: "50%",
-                          background: SOFT,
-                          border: `2px solid ${NAVY}`,
-                        }}
-                      />
+                      <div className="h-10 w-10 rounded-full bg-slate-100 ring-2 ring-white shadow-[0_0_0_2px_rgba(11,42,107,0.4)]" />
                     )}
                   </td>
 
                   {/* Name */}
-                  <td style={{ padding: "10px 8px", fontWeight: 600, color: NAVY }}>
+                  <td className={`${tdClass} font-medium text-slate-800`}>
                     {w.name}
                   </td>
 
-                  <td style={{ padding: "10px 8px" }}>{w.worker_role}</td>
-                  <td style={{ padding: "10px 8px" }}>{w.person_id?.usermail}</td>
-                  <td style={{ padding: "10px 8px" }}>{w.phone_number || "-"}</td>
-                  <td style={{ padding: "10px 8px" }}>{w.nic || "-"}</td>
-                  <td style={{ padding: "10px 8px" }}>{w.address || "-"}</td>
-                  <td style={{ padding: "10px 8px" }}>{w.task_count ?? 0}</td>
+                  <td className={tdClass}>{w.worker_role}</td>
+                  <td className={tdClass}>{w.person_id?.usermail}</td>
+                  <td className={tdClass}>{w.phone_number || "-"}</td>
+                  <td className={tdClass}>{w.nic || "-"}</td>
+                  <td className={tdClass}>{w.address || "-"}</td>
+                  <td className={tdClass}>{w.task_count ?? 0}</td>
 
                   {/* Actions */}
-                  <td
-                    style={{
-                      padding: "10px 8px",
-                      whiteSpace: "nowrap",
-                      verticalAlign: "middle",
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: "flex",
-                        gap: 8,
-                        alignItems: "center",
-                        flexWrap: "nowrap",
-                      }}
-                    >
-                      <Link
-                        to={`/owner/workers/view/${w._id}`}
-                        style={btnSecondary}
-                      >
+                  <td className={`${tdClass} whitespace-nowrap`}>
+                    <div className="flex items-center gap-2">
+                      <Link to={`/owner/workers/view/${w._id}`} className={btnOutline}>
                         View
                       </Link>
-                      <Link to={`/owner/workers/${w._id}`} style={btnPrimary}>
+                      <Link to={`/owner/workers/${w._id}`} className={btnPrimary}>
                         Edit
                       </Link>
-                      <button
-                        onClick={() => onDelete(w._id)}
-                        style={btnDanger}
-                      >
+                      <button onClick={() => onDelete(w._id)} className={btnDanger}>
                         Delete
                       </button>
                     </div>
@@ -244,36 +179,3 @@ export default function WorkersList() {
     </div>
   );
 }
-
-/* -------- button styles -------- */
-const btnBase = {
-  padding: "6px 12px",
-  borderRadius: 8,
-  fontWeight: 600,
-  fontSize: 13,
-  cursor: "pointer",
-  border: "none",
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  textDecoration: "none",
-};
-
-const btnPrimary = {
-  ...btnBase,
-  background: NAVY,
-  color: WHITE,
-};
-
-const btnSecondary = {
-  ...btnBase,
-  background: SOFT,
-  color: NAVY,
-  border: `1px solid ${NAVY}`,
-};
-
-const btnDanger = {
-  ...btnBase,
-  background: "red",
-  color: WHITE,
-};

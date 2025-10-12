@@ -146,9 +146,25 @@ exports.listAssigneesByType = assigneesHandler; // alias
 exports.listByOrder = async (req, res) => {
   try {
     const items = await Task.find({ orderId: req.params.orderId })
+      .populate({
+        path: "orderId",
+        populate: [
+          {
+            path: "quotationId",
+            populate: [{ path: "sizeId", select: "size label name width height" }],
+          },
+        ],
+      })
       .populate("assignedTo", "name worker_role phone_number profile_image_path task_count_active")
       .sort({ createdAt: -1 })
       .lean();
+
+    // normalize size: ensure label is present for UI
+    for (const t of items) {
+      const s = t?.orderId?.quotationId?.sizeId;
+      if (s && s.size && !s.label && !s.name) s.label = s.size;
+    }
+
     res.json({ data: items });
   } catch (e) {
     res.status(500).json({ message: e.message });
@@ -459,11 +475,24 @@ exports.listForMe = async (req, res) => {
         path: "orderId",
         populate: [
           { path: "customerId" },
-          { path: "quotationId", populate: [{ path: "productId" }, { path: "sizeId" }, { path: "paperTypeId" }] },
+          {
+            path: "quotationId",
+            populate: [
+              { path: "productId",   select: "productName" },
+              { path: "sizeId",      select: "size label name width height" },
+              { path: "paperTypeId", select: "paperType" },
+            ],
+          },
         ],
       })
       .populate("assignedTo")
       .lean();
+
+    // normalize size for UI
+    for (const t of rows) {
+      const s = t?.orderId?.quotationId?.sizeId;
+      if (s && s.size && !s.label && !s.name) s.label = s.size;
+    }
 
     rows.sort((a, b) => {
       const ap = priorityOrder[a.priority] ?? 9;
@@ -601,13 +630,25 @@ exports.getOne = async (req, res) => {
         path: "orderId",
         populate: [
           { path: "customerId" },
-          { path: "quotationId", populate: [{ path: "productId" }, { path: "sizeId" }, { path: "paperTypeId" }] },
+          {
+            path: "quotationId",
+            populate: [
+              { path: "productId",   select: "productName" },
+              { path: "sizeId",      select: "size label name width height" },
+              { path: "paperTypeId", select: "paperType" },
+            ],
+          },
         ],
       })
       .populate("assignedTo")
       .lean();
 
     if (!row) return res.status(404).json({ message: "Task not found" });
+
+    // normalize size for UI
+    const s = row?.orderId?.quotationId?.sizeId;
+    if (s && s.size && !s.label && !s.name) s.label = s.size;
+
     res.json({ data: row });
   } catch (e) {
     res.status(500).json({ message: e.message });
@@ -682,20 +723,21 @@ exports.verifyUsage = async (req, res) => {
     res.status(500).json({ message: e.message });
   }
 };
-// GET /api/tasks (owner view)  ?q=&status=&priority=&type=&assignee=&dueFrom=&dueTo=&page=1&pageSize=20&sort=priority
+
+// GET /api/tasks (owner view)
 exports.listAll = async (req, res) => {
   try {
     const {
       q = "",
-      status = "",            // assigned|in_progress|done|blocked|cancelled (or empty = all)
-      priority = "",          // low|medium|high
-      type = "",              // designing|printing|delivery
-      assignee = "",          // workerId
-      dueFrom = "",           // ISO date (yyyy-mm-dd)
-      dueTo = "",             // ISO date (yyyy-mm-dd)
+      status = "",
+      priority = "",
+      type = "",
+      assignee = "",
+      dueFrom = "",
+      dueTo = "",
       page = 1,
       pageSize = 20,
-      sort = "priorityThenDue" // priorityThenDue | dueDate | created
+      sort = "priorityThenDue"
     } = req.query;
 
     const p = Math.max(1, Number(page) || 1);
@@ -707,41 +749,41 @@ exports.listAll = async (req, res) => {
     if (type)     query.type = type;
     if (assignee) query.assignedTo = assignee;
 
-    // free text search on title
     if (q) query.title = { $regex: String(q).trim(), $options: "i" };
 
-    // due date window
     if (dueFrom || dueTo) {
       query.dueDate = {};
       if (dueFrom) query.dueDate.$gte = new Date(dueFrom);
       if (dueTo)   query.dueDate.$lte = new Date(dueTo);
     }
 
-    // base find
     const cursor = Task.find(query)
       .populate({
         path: "orderId",
         select: "orderNo status customerId quotationId",
-        populate: [{ path: "customerId", select: "first_name last_name name" }]
+        populate: [
+          { path: "customerId", select: "first_name last_name name" },
+          { path: "quotationId", select: "sizeId", populate: [{ path: "sizeId", select: "size label name width height" }] }
+        ]
       })
       .populate({ path: "assignedTo", select: "name worker_role task_count_active" })
       .lean();
 
-    // sorting
     if (sort === "dueDate") cursor.sort({ dueDate: 1, createdAt: -1 });
     else if (sort === "created") cursor.sort({ createdAt: -1 });
-    else cursor.sort({          // priority high > med > low, then earliest due date
-      // priority map in memory later, but keep a stable dueDate then createdAt sort
-      dueDate: 1, createdAt: -1
-    });
+    else cursor.sort({ dueDate: 1, createdAt: -1 });
 
-    // pagination
     const [rows, total] = await Promise.all([
       cursor.skip((p - 1) * sz).limit(sz),
       Task.countDocuments(query),
     ]);
 
-    // decorate (workloadPct & priority weight)
+    // normalize size for UI
+    for (const t of rows) {
+      const s = t?.orderId?.quotationId?.sizeId;
+      if (s && s.size && !s.label && !s.name) s.label = s.size;
+    }
+
     const prioWeight = (v) => (v === "high" ? 0 : v === "medium" ? 1 : v === "low" ? 2 : 5);
     for (const t of rows) {
       const active = t?.assignedTo?.task_count_active || 0;

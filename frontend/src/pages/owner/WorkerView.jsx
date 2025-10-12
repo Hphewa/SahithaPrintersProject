@@ -3,11 +3,6 @@ import { useEffect, useState } from "react";
 import { Link, useParams, useNavigate } from "react-router-dom";
 import api from "../../services/api";
 
-/* -------- palette -------- */
-const NAVY = "#0B2A6B";
-const SOFT = "#F3F5F8";
-const WHITE = "#FFFFFF";
-
 export default function WorkerView() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -30,32 +25,64 @@ export default function WorkerView() {
     })();
   }, [id]);
 
-  if (busy) return <Wrap><div style={{ color: NAVY }}>Loading…</div></Wrap>;
-  if (err)  return <Wrap><div style={{ color: "crimson" }}>{err}</div></Wrap>;
-  if (!w)   return <Wrap><div style={{ color: NAVY }}>Not found</div></Wrap>;
+  if (busy) {
+    return (
+      <div className="max-w-4xl mx-auto px-4 pt-6 pb-10">
+        <div className="rounded-xl bg-slate-50 ring-1 ring-slate-200 px-3 py-2 text-[#0B2A6B]">
+          Loading…
+        </div>
+      </div>
+    );
+  }
+  if (err) {
+    return (
+      <div className="max-w-4xl mx-auto px-4 pt-6 pb-10">
+        <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900">
+          {err}
+        </div>
+      </div>
+    );
+  }
+  if (!w) {
+    return (
+      <div className="max-w-4xl mx-auto px-4 pt-6 pb-10">
+        <div className="rounded-xl bg-slate-50 ring-1 ring-slate-200 px-3 py-2 text-[#0B2A6B]">
+          Not found
+        </div>
+      </div>
+    );
+  }
 
   const photo = w.profile_image_path ? `http://localhost:5000${w.profile_image_path}` : "";
 
   return (
-    <Wrap>
+    <div className="max-w-4xl mx-auto px-4 pt-6 pb-10">
       {/* Header card */}
-      <div style={card}>
-        <div style={cardBody}>
-          <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
-            <div style={avatarWrap}>
+      <div className="rounded-2xl bg-white ring-1 ring-slate-200 shadow-md overflow-hidden">
+        <div className="p-6">
+          <div className="flex items-center gap-5">
+            <div className="h-24 w-24 rounded-full ring-4 ring-white shadow-[0_0_0_3px_rgba(11,42,107,0.7)] overflow-hidden bg-white">
               {photo ? (
-                <img src={photo} alt={w.name} style={avatarImg} />
+                <img src={photo} alt={w.name} className="h-full w-full object-cover" />
               ) : (
-                <div style={{ ...avatarImg, background: SOFT }} />
+                <div className="h-full w-full bg-slate-100" />
               )}
             </div>
+
             <div>
-              <h2 style={title}>{w.name}</h2>
-              <div style={subline}>
-                <span style={pill}>{(w.worker_role || "").toLowerCase()}</span>
+              <h2 className="m-0 text-3xl font-semibold text-[#0B2A6B]">{w.name}</h2>
+
+              <div className="mt-1">
+                <span className="inline-block rounded-full border border-[#0B2A6B] bg-slate-50 px-3 py-1 text-xs font-medium text-[#0B2A6B] capitalize">
+                  {String(w.worker_role || "").toLowerCase()}
+                </span>
               </div>
-              <div style={{ marginTop: 6, color: NAVY, opacity: 0.7, fontSize: 13 }}>
-                ID: <span style={{ fontFamily: "ui-monospace, Menlo, monospace" }}>{w._id.slice(-6)}</span>
+
+              <div className="mt-2 text-[13px] text-slate-600">
+                ID:{" "}
+                <span className="font-mono tracking-tight text-slate-700">
+                  {w._id?.slice(-6)}
+                </span>
               </div>
             </div>
           </div>
@@ -63,141 +90,56 @@ export default function WorkerView() {
       </div>
 
       {/* Details */}
-      <div style={{ ...card, marginTop: 14 }}>
-        <div style={cardHead}>Worker details</div>
-        <div style={cardBody}>
-          <div style={grid}>
-            <Info label="Email"   value={w.person_id?.usermail || "-"} />
-            <Info label="Phone"   value={w.phone_number || "-"} />
-            <Info label="NIC"     value={w.nic || "-"} />
+      <div className="rounded-2xl bg-white ring-1 ring-slate-200 shadow-md overflow-hidden mt-4">
+        <div className="bg-slate-50 px-6 py-3 border-b border-slate-200 text-[#0B2A6B] font-medium">
+          Worker details
+        </div>
+        <div className="p-6">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <Info label="Email" value={w.person_id?.usermail || "-"} />
+            <Info label="Phone" value={w.phone_number || "-"} />
+            <Info label="NIC" value={w.nic || "-"} />
             <Info label="Address" value={w.address || "-"} />
             <Info label="Task Count" value={w.task_count ?? 0} />
-            <Info label="Role" value={(w.worker_role || "-").toLowerCase()} />
-            <Info label="Created" value={new Date(w.createdAt).toLocaleString()} />
-            <Info label="Updated" value={new Date(w.updatedAt).toLocaleString()} />
+            <Info label="Role" value={String(w.worker_role || "-").toLowerCase()} />
+            <Info
+              label="Created"
+              value={w.createdAt ? new Date(w.createdAt).toLocaleString() : "-"}
+            />
+            <Info
+              label="Updated"
+              value={w.updatedAt ? new Date(w.updatedAt).toLocaleString() : "-"}
+            />
           </div>
         </div>
       </div>
 
       {/* Actions */}
-      <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 14 }}>
-        <Link to={`/owner/workers/${w._id}`} style={btnPrimary}>Edit</Link>
-        <button onClick={() => navigate(-1)} style={btnGhost}>Back</button>
+      <div className="mt-4 flex justify-end gap-3">
+        <Link
+          to={`/owner/workers/${w._id}`}
+          className="rounded-full bg-[#0B2A6B] px-5 py-2.5 text-white font-semibold shadow-sm hover:opacity-95"
+        >
+          Edit
+        </Link>
+        <button
+          onClick={() => navigate(-1)}
+          className="rounded-full px-5 py-2.5 font-semibold text-[#0B2A6B] ring-1 ring-inset ring-[#0B2A6B] bg-white hover:bg-slate-50"
+          type="button"
+        >
+          Back
+        </button>
       </div>
-    </Wrap>
-  );
-}
-
-/* ---------------- small pieces ---------------- */
-function Wrap({ children }) {
-  return (
-    <div style={{ maxWidth: 960, margin: "0 auto", padding: "18px 16px", background: SOFT }}>
-      {children}
     </div>
   );
 }
 
+/* -------- small piece -------- */
 function Info({ label, value }) {
   return (
-    <div style={infoBox}>
-      <div style={infoLabel}>{label}</div>
-      <div style={infoValue}>{value}</div>
+    <div className="rounded-xl bg-white ring-1 ring-slate-200 px-3 py-2">
+      <div className="mb-1 text-[11px] uppercase tracking-wide text-slate-600">{label}</div>
+      <div className="text-[15px] font-medium text-slate-800 break-words">{value}</div>
     </div>
   );
 }
-
-/* ---------------- styles ---------------- */
-const card = {
-  background: WHITE,
-  border: `1px solid ${SOFT}`,
-  borderRadius: 18,
-  boxShadow: "0 16px 44px rgba(11,42,107,0.12)",
-  overflow: "hidden",
-};
-
-const cardHead = {
-  background: SOFT,
-  borderBottom: `1px solid ${SOFT}`,
-  padding: "12px 16px",
-  color: NAVY,
-  fontWeight: 800,
-};
-
-const cardBody = { padding: 16, background: WHITE };
-
-const title = { margin: 0, fontSize: 24, fontWeight: 800, color: NAVY };
-
-const subline = { marginTop: 4 };
-
-const pill = {
-  display: "inline-block",
-  padding: "6px 10px",
-  borderRadius: 999,
-  background: SOFT,
-  color: NAVY,
-  fontWeight: 700,
-  textTransform: "capitalize",
-  border: `1px solid ${NAVY}`,
-  fontSize: 12,
-};
-
-const avatarWrap = {
-  height: 96,
-  width: 96,
-  borderRadius: "50%",
-  border: `3px solid ${NAVY}`,
-  overflow: "hidden",
-  background: WHITE,
-};
-
-const avatarImg = {
-  height: "100%",
-  width: "100%",
-  objectFit: "cover",
-  display: "block",
-};
-
-const grid = {
-  display: "grid",
-  gap: 12,
-  gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-};
-
-const infoBox = {
-  border: `1px solid ${SOFT}`,
-  borderRadius: 12,
-  padding: "10px 12px",
-  background: WHITE,
-};
-
-const infoLabel = {
-  fontSize: 11,
-  textTransform: "uppercase",
-  color: NAVY,
-  opacity: 0.7,
-  marginBottom: 6,
-  letterSpacing: 0.5,
-};
-
-const infoValue = {
-  color: NAVY,
-  fontSize: 15,
-  fontWeight: 700,
-  wordBreak: "break-word",
-};
-
-const btnBase = {
-  padding: "10px 14px",
-  borderRadius: 10,
-  fontWeight: 800,
-  fontSize: 14,
-  cursor: "pointer",
-  border: `1px solid ${NAVY}`,
-  textDecoration: "none",
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-};
-
-const btnPrimary = { ...btnBase, background: NAVY, color: WHITE };
-const btnGhost   = { ...btnBase, background: WHITE, color: NAVY };
