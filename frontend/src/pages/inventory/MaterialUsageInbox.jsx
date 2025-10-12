@@ -197,7 +197,6 @@ function ReviewModal({ open, row, onClose, onApprove, onReject }) {
             </div>
 
             <div className="mt-4 flex flex-wrap gap-2 justify-end">
-              {/* Approve/Reject outlined inside the review modal too */}
               <BtnOutline onClick={onApprove}>Approve</BtnOutline>
               <BtnDangerOutline onClick={onReject}>Reject</BtnDangerOutline>
             </div>
@@ -209,6 +208,8 @@ function ReviewModal({ open, row, onClose, onApprove, onReject }) {
 }
 
 /* ===== Page ===== */
+const ALL_STATUSES = ["pending", "approved", "rejected"];
+
 export default function MaterialUsageInbox() {
   // Table data (filtered) and all data (for KPIs)
   const [rows, setRows] = useState([]);
@@ -232,12 +233,29 @@ export default function MaterialUsageInbox() {
     setLoading(true);
     setErr("");
     try {
-      const [allList, filteredList] = await Promise.all([
-        listUsageInbox({}), // all for KPIs
-        listUsageInbox(status === "all" ? {} : { status }),
-      ]);
-      setAllRows(Array.isArray(allList) ? allList : []);
-      setRows(Array.isArray(filteredList) ? filteredList : []);
+      // Fetch each status explicitly to truly represent "all"
+      const lists = await Promise.all(
+        ALL_STATUSES.map((s) => listUsageInbox({ status: s }))
+      );
+
+      // Merge & de-dupe
+      const byId = new Map();
+      for (const arr of lists) {
+        (Array.isArray(arr) ? arr : []).forEach((r) => byId.set(r._id, r));
+      }
+      const mergedAll = Array.from(byId.values()).sort((a, b) => {
+        const ta = new Date(a.submittedAt).getTime() || 0;
+        const tb = new Date(b.submittedAt).getTime() || 0;
+        return tb - ta; // newest first
+        });
+
+      setAllRows(mergedAll);
+
+      // Table rows reflect the selected status
+      const tableRows =
+        status === "all" ? mergedAll : mergedAll.filter((r) => r.status === status);
+
+      setRows(tableRows);
     } catch (e) {
       setErr(e?.response?.data?.message || e.message);
     } finally {
@@ -300,7 +318,7 @@ export default function MaterialUsageInbox() {
     [allRows]
   );
 
-  /* ===== Table filtering (date range only, search removed) ===== */
+  /* ===== Table filtering (date range only) ===== */
   const filtered = useMemo(() => {
     return rows.filter((r) => {
       if (range === "today" && !isToday(r.submittedAt)) return false;
@@ -325,7 +343,6 @@ export default function MaterialUsageInbox() {
               Track new submissions, take decisions, and keep stock accurate.
             </p>
           </div>
-          
         </div>
 
         {/* KPI cards */}
@@ -354,7 +371,7 @@ export default function MaterialUsageInbox() {
           </div>
         )}
 
-        {/* Filters row (search removed) */}
+        {/* Filters row */}
         <div className="mt-4 bg-white rounded-2xl shadow p-3 border" style={{ borderColor: "#eef1f5" }}>
           <div className="flex flex-col lg:flex-row lg:items-center gap-3">
             <div className="flex items-center gap-2">
@@ -514,11 +531,9 @@ export default function MaterialUsageInbox() {
                         <td className="align-top text-right">
                           {r.status === "pending" ? (
                             <div className="flex gap-2 justify-end">
-                              {/* Review = solid primary */}
                               <Btn onClick={() => setReview({ open: true, row: r })}>
                                 Review
                               </Btn>
-                              {/* Approve/Reject = outlined */}
                               <BtnOutline
                                 onClick={() =>
                                   setVerify({
