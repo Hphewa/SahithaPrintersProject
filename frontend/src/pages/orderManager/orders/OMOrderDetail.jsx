@@ -263,7 +263,19 @@ export default function OMOrderDetail() {
 
             <Section title="Final">
               <Row k="Amount" v={`Rs. ${expectedFinal}`} />
-              <Row k="Verified" v={fin.verified ? "Yes" : "No"} />
+              <Row
+  k="Verified"
+  v={
+    fin.verified === true
+      ? "Yes"
+      : fin.verified === false
+      ? "No"
+      : fin?.receiptUrl
+      ? "Pending"
+      : "—"
+  }
+/>
+
               {fin.receiptUrl ? (
                 <a
                   className="text-[color:var(--navy)] hover:opacity-80"

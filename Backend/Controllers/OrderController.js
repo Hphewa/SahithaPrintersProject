@@ -248,6 +248,7 @@ async function updateStatus(req, res) {
   }
 }
 
+// Backend/Controllers/OrderController.js
 /* ---------- PUT /api/orders/:id/final-payment (customer) ---------- */
 // multipart field name: 'finalReceipt' — allowed when status is "ready"
 async function uploadFinalPayment(req, res) {
@@ -269,13 +270,21 @@ async function uploadFinalPayment(req, res) {
       }
     }
 
-    // ❗ Do not allow changing the slip once FINAL is verified
-    assert(!(o?.payments?.final?.verified === true), "Final payment is already verified");
-
     const finalReceiptUrl = req.file ? `/uploads/receipts/${req.file.filename}` : undefined;
     assert(finalReceiptUrl, "finalReceipt file is required");
 
-    // Allow creating or REPLACING the slip while NOT verified
+    // ----- Replacement rules -----
+    const cur = o.payments?.final;
+    if (cur?.receiptUrl) {
+      // Only allow replacement if manager explicitly set Unverified (false)
+      assert(
+        cur.verified === false,
+        "Final slip is pending review or already verified. Replacement is allowed only after the manager marks it Unverified."
+      );
+    }
+    // -----------------------------
+
+    // Set to PENDING (null) every time a new slip is uploaded
     o.payments = o.payments || {};
     o.payments.final = {
       amount:
@@ -285,7 +294,7 @@ async function uploadFinalPayment(req, res) {
               ? Number(o.payments.final.amount)
               : undefined),
       receiptUrl: finalReceiptUrl,
-      verified: false,   // stays false until OM verifies
+      verified: null,          // <- PENDING
       verifiedAt: undefined,
       verifiedBy: undefined,
     };
@@ -297,6 +306,7 @@ async function uploadFinalPayment(req, res) {
     res.status(e.status || 500).json({ message: e.message || "Server error" });
   }
 }
+
 
 
 /* ---------- PUT /api/orders/:id/verify-payment (manager) ---------- */

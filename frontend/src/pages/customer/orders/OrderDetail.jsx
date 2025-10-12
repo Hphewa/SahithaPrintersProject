@@ -143,7 +143,10 @@ export default function OrderDetail() {
 
         setO(data);
         setFinalAmt(
-          Math.max((data?.totalPrice || 0) - (data?.payments?.advance?.amount || 0), 0)
+          Math.max(
+            (data?.totalPrice || 0) - (data?.payments?.advance?.amount || 0),
+            0
+          )
         );
 
         // delivery (if applicable)
@@ -178,13 +181,13 @@ export default function OrderDetail() {
     return cid && oCustomerId && String(oCustomerId) === String(cid);
   }, [o, cid]);
 
-  // ✅ allow upload when READY and (no slip OR slip not verified)
+  // ✅ allow upload when READY and (no slip) OR (explicitly Unverified by manager)
   const canUploadFinal = useMemo(() => {
     if (!isOwner || !o) return false;
     if (o.status !== "ready") return false;
-    const hasSlip = !!o?.payments?.final?.receiptUrl;
-    const isVerified = !!o?.payments?.final?.verified;
-    return !hasSlip || !isVerified;
+    const fin = o.payments?.final || {};
+    if (!fin.receiptUrl) return true;         // first submission allowed
+    return fin.verified === false;            // replacement ONLY after manager unverified
   }, [isOwner, o]);
 
   const onUpload = async (e) => {
@@ -208,7 +211,9 @@ export default function OrderDetail() {
   if (!loading && noCustomer) {
     return (
       <div className="p-6 max-w-xl mx-auto">
-        <div className="text-red-600">Please sign in as a customer to view orders.</div>
+        <div className="text-red-600">
+          Please sign in as a customer to view orders.
+        </div>
         <div className="mt-2">
           <Link to="/login" className="text-blue-600 hover:underline">
             Go to login
@@ -222,7 +227,10 @@ export default function OrderDetail() {
       <div className="p-6 max-w-xl mx-auto">
         You do not have access to this order.
         <div className="mt-2">
-          <Link to="/customer/orders" className="text-blue-600 hover:underline">
+          <Link
+            to="/customer/orders"
+            className="text-blue-600 hover:underline"
+          >
             ← Back to orders
           </Link>
         </div>
@@ -238,7 +246,9 @@ export default function OrderDetail() {
 
   // ✨ Re-order deep link (same flow used in OrderList)
   const qid = o.quotationId?._id || o.quotationId;
-  const reorderHref = qid ? `/customer/orders/new?quotationId=${qid}&reorder=1` : null;
+  const reorderHref = qid
+    ? `/customer/orders/new?quotationId=${qid}&reorder=1`
+    : null;
 
   const statusPill = orderStatusTone(o.status);
 
@@ -246,7 +256,10 @@ export default function OrderDetail() {
     <div className="min-h-screen" style={{ background: CLOUD }}>
       <div className="max-w-6xl mx-auto px-4 py-8 space-y-6">
         {/* Header */}
-        <div className="rounded-2xl p-5 shadow-sm" style={{ background: WHITE }}>
+        <div
+          className="rounded-2xl p-5 shadow-sm"
+          style={{ background: WHITE }}
+        >
           <div className="flex items-center justify-between">
             <div>
               <h1 className="text-2xl font-semibold" style={{ color: NAVY }}>
@@ -345,7 +358,10 @@ export default function OrderDetail() {
               {/* Advance */}
               <div className="rounded-xl border p-4">
                 <SectionHeader>Advance</SectionHeader>
-                <KV label="Amount" value={`Rs. ${Number(adv.amount ?? 0).toLocaleString()}`} />
+                <KV
+                  label="Amount"
+                  value={`Rs. ${Number(adv.amount ?? 0).toLocaleString()}`}
+                />
                 <KV
                   label="Verified"
                   value={
@@ -369,12 +385,31 @@ export default function OrderDetail() {
               {/* Final */}
               <div className="rounded-xl border p-4">
                 <SectionHeader>Final</SectionHeader>
-                <KV label="Amount" value={`Rs. ${Number(fin.amount ?? 0).toLocaleString()}`} />
+                <KV
+                  label="Amount"
+                  value={`Rs. ${Number(fin.amount ?? 0).toLocaleString()}`}
+                />
                 <KV
                   label="Verified"
                   value={
-                    <Badge tone={fin.verified ? "ok" : "muted"}>
-                      {fin.verified ? "Yes" : "No"}
+                    <Badge
+                      tone={
+                        fin.verified === true
+                          ? "ok"
+                          : fin.verified === false
+                          ? "bad"
+                          : fin?.receiptUrl
+                          ? "warn" // pending
+                          : "muted" // no slip yet
+                      }
+                    >
+                      {fin.verified === true
+                        ? "Yes"
+                        : fin.verified === false
+                        ? "No"
+                        : fin?.receiptUrl
+                        ? "Pending"
+                        : "—"}
                     </Badge>
                   }
                 />
@@ -419,7 +454,10 @@ export default function OrderDetail() {
             <div className="mt-2 text-sm text-gray-700">
               Need it again?{" "}
               {reorderHref ? (
-                <Link to={reorderHref} className="text-blue-700 hover:underline">
+                <Link
+                  to={reorderHref}
+                  className="text-blue-700 hover:underline"
+                >
                   Re-order this job
                 </Link>
               ) : (
@@ -433,14 +471,21 @@ export default function OrderDetail() {
         {/* Delivery */}
         <Card title="Delivery">
           {(o.deliveryMode || "") !== "delivery" ? (
-            <div className="rounded-xl border p-4 bg-white" style={{ borderColor: CLOUD }}>
+            <div
+              className="rounded-xl border p-4 bg-white"
+              style={{ borderColor: CLOUD }}
+            >
               <div className="text-gray-700">
                 <span className="font-medium" style={{ color: NAVY }}>
                   Pickup at shop:
                 </span>{" "}
-                We’ll notify you once your order is ready. Bring your order number{" "}
-                <span className="font-mono">{o.orderNo || ""}</span> to collect it from{" "}
-                <span className="font-medium">Sahitha Printers (Pannipitiya)</span>.
+                We’ll notify you once your order is ready. Bring your order
+                number <span className="font-mono">{o.orderNo || ""}</span> to
+                collect it from{" "}
+                <span className="font-medium">
+                  Sahitha Printers (Pannipitiya)
+                </span>
+                .
               </div>
             </div>
           ) : loadingDelivery ? (
@@ -495,19 +540,25 @@ export default function OrderDetail() {
                 {delivery.note ? (
                   <div className="md:col-span-2">
                     <div className="text-gray-600">Note</div>
-                    <div className="mt-1 p-3 rounded-lg bg-gray-50">{delivery.note}</div>
+                    <div className="mt-1 p-3 rounded-lg bg-gray-50">
+                      {delivery.note}
+                    </div>
                   </div>
                 ) : null}
 
                 {delivery.status === "cancelled" && (
                   <div className="md:col-span-2">
-                    <div className="text-red-700 font-medium mb-1">Cancelled</div>
+                    <div className="text-red-700 font-medium mb-1">
+                      Cancelled
+                    </div>
                     <div className="p-3 rounded-lg bg-red-50">
                       <div>
                         <span className="font-medium">Reason:</span>{" "}
                         {delivery.cancelReason || "-"}
                       </div>
-                      {delivery.cancelNote && <div className="mt-1">{delivery.cancelNote}</div>}
+                      {delivery.cancelNote && (
+                        <div className="mt-1">{delivery.cancelNote}</div>
+                      )}
                     </div>
                   </div>
                 )}
@@ -516,7 +567,7 @@ export default function OrderDetail() {
           )}
         </Card>
 
-        {/* Upload / Replace final when READY & not verified (owner only) */}
+        {/* Upload / Replace final when READY & allowed */}
         {canUploadFinal && (
           <form
             onSubmit={onUpload}
@@ -524,11 +575,16 @@ export default function OrderDetail() {
             style={{ background: WHITE }}
           >
             <div className="font-semibold" style={{ color: NAVY }}>
-              {fin?.receiptUrl && !fin?.verified ? "Replace Final Payment Slip" : "Upload Final Payment"}
+              {fin?.receiptUrl && fin?.verified === false
+                ? "Replace Final Payment Slip"
+                : "Upload Final Payment"}
             </div>
             <div className="grid gap-3 md:grid-cols-3">
               <div>
-                <label className="block text-sm font-medium mb-1" style={{ color: NAVY }}>
+                <label
+                  className="block text-sm font-medium mb-1"
+                  style={{ color: NAVY }}
+                >
                   Final Amount
                 </label>
                 <input
@@ -541,17 +597,23 @@ export default function OrderDetail() {
                 />
               </div>
               <div className="md:col-span-2">
-                <label className="block text-sm font-medium mb-1" style={{ color: NAVY }}>
-                  {fin?.receiptUrl && !fin?.verified ? "New Final Slip" : "Final Slip"}
+                <label
+                  className="block text-sm font-medium mb-1"
+                  style={{ color: NAVY }}
+                >
+                  {fin?.receiptUrl && fin?.verified === false
+                    ? "New Final Slip"
+                    : "Final Slip"}
                 </label>
                 <input
                   type="file"
                   accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.webp"
                   onChange={(e) => setFile(e.target.files?.[0] || null)}
                 />
-                {fin?.receiptUrl && !fin?.verified && (
+                {fin?.receiptUrl && fin?.verified === false && (
                   <div className="text-xs text-gray-500 mt-1">
-                    A previous slip exists but is <b>not verified</b>. Uploading will replace it.
+                    The previous slip was <b>marked Unverified</b>. Uploading a
+                    new slip will set status to <b>Pending</b>.
                   </div>
                 )}
               </div>
@@ -562,7 +624,11 @@ export default function OrderDetail() {
                 className="px-4 py-2 rounded-lg text-white hover:opacity-90 disabled:opacity-50"
                 style={{ background: NAVY }}
               >
-                {uploading ? "Uploading…" : (fin?.receiptUrl && !fin?.verified ? "Replace Slip" : "Submit Final Payment")}
+                {uploading
+                  ? "Uploading…"
+                  : fin?.receiptUrl && fin?.verified === false
+                  ? "Replace Slip"
+                  : "Submit Final Payment"}
               </button>
             </div>
           </form>
@@ -620,10 +686,15 @@ function Badge({ tone = "ok", children }) {
   const map = {
     ok: "bg-emerald-50 text-emerald-700 ring-emerald-200",
     warn: "bg-amber-50 text-amber-700 ring-amber-200",
+    bad: "bg-red-50 text-red-700 ring-red-200",
     muted: "bg-gray-100 text-gray-700 ring-gray-200",
   };
   return (
-    <span className={`px-2 py-0.5 rounded-full text-xs ring-1 ${map[tone] || map.muted}`}>
+    <span
+      className={`px-2 py-0.5 rounded-full text-xs ring-1 ${
+        map[tone] || map.muted
+      }`}
+    >
       {children}
     </span>
   );
@@ -666,7 +737,9 @@ function FancyStepper({ steps, labels, current, color = "blue" }) {
   return (
     <div className="relative">
       {/* progress bar */}
-      <div className={`absolute left-0 right-0 top-5 h-1 rounded ${theme.bar}`} />
+      <div
+        className={`absolute left-0 right-0 top-5 h-1 rounded ${theme.bar}`}
+      />
       <div
         className={`absolute left-0 top-5 h-1 rounded ${theme.barFill}`}
         style={{ width: `${progress}%` }}
@@ -695,11 +768,15 @@ function FancyStepper({ steps, labels, current, color = "blue" }) {
                   <span className="relative flex h-2.5 w-2.5">
                     <span
                       className="animate-ping absolute inline-flex h-full w-full rounded-full opacity-75"
-                      style={{ background: color === "emerald" ? "#059669" : "#2563eb" }}
+                      style={{
+                        background: color === "emerald" ? "#059669" : "#2563eb",
+                      }}
                     />
                     <span
                       className="relative inline-flex rounded-full h-2.5 w-2.5"
-                      style={{ background: color === "emerald" ? "#059669" : "#2563eb" }}
+                      style={{
+                        background: color === "emerald" ? "#059669" : "#2563eb",
+                      }}
                     />
                   </span>
                 ) : (
@@ -707,7 +784,9 @@ function FancyStepper({ steps, labels, current, color = "blue" }) {
                 )}
               </div>
               {/* label */}
-              <div className={`mt-2 text-[11px] text-center font-medium ${theme.label}`}>
+              <div
+                className={`mt-2 text-[11px] text-center font-medium ${theme.label}`}
+              >
                 {labels[s] || s}
               </div>
             </div>
@@ -722,7 +801,12 @@ function FancyStepper({ steps, labels, current, color = "blue" }) {
 function CheckIcon() {
   return (
     <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor">
-      <path strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" d="M5 12l4 4L19 6" />
+      <path
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M5 12l4 4L19 6"
+      />
     </svg>
   );
 }
