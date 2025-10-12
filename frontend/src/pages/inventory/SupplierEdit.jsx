@@ -5,10 +5,15 @@ import api, { API_BASE, listRawMaterials } from "../../services/api";
 
 /** Theme */
 const THEME = {
-  bgSoft: "#F3F5F8",
+  pageBg: "#F1F5FB",
+  panel: "#FFFFFF",
   navy: "#0B1F44",
-  navySoft: "#102a5c",
-  border: "#E9EDF1",
+  navySoft: "#102A5C",
+  border: "#E4E9F1",
+  sub: "#64748B",
+  blueSoft: "#EDF4FF",
+  blueChip: "#DDEAFF",
+  graySoft: "#EEF2F7",
 };
 
 export default function SupplierEdit() {
@@ -84,7 +89,7 @@ export default function SupplierEdit() {
   /* ------------ derived ------------ */
   const categories = useMemo(() => {
     const s = new Set(
-      materials.map((m) => (m.category || "").trim()).filter((c) => c.length > 0)
+      materials.map((m) => (m.category || "").trim()).filter(Boolean)
     );
     return Array.from(s).sort();
   }, [materials]);
@@ -95,6 +100,8 @@ export default function SupplierEdit() {
       (m) => (m.category || "").trim() === form.supply_category.trim()
     );
   }, [materials, form.supply_category]);
+
+  const selectedCount = useMemo(() => Object.keys(selected).length, [selected]);
 
   /* ------------ handlers ------------ */
   const onChange = (e) => {
@@ -164,7 +171,7 @@ export default function SupplierEdit() {
 
   if (busy) {
     return (
-      <div className="min-h-[50vh] grid place-items-center" style={{ background: THEME.bgSoft }}>
+      <div className="min-h-[50vh] grid place-items-center" style={{ background: THEME.pageBg }}>
         <div className="animate-pulse text-gray-600">Loading…</div>
       </div>
     );
@@ -173,36 +180,46 @@ export default function SupplierEdit() {
   const absDocUrl = existingDocUrl ? `${API_BASE}${existingDocUrl}` : "";
 
   return (
-    <div style={{ backgroundColor: THEME.bgSoft }}>
-      {/* Page-scoped styles */}
+    <div style={{ backgroundColor: THEME.pageBg }}>
+      {/* Page styles */}
       <style>{`
-        .supplier-edit input.no-spin[type="number"]::-webkit-outer-spin-button,
-        .supplier-edit input.no-spin[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-        .supplier-edit input.no-spin[type="number"] { -moz-appearance: textfield; }
+        .supplier-edit input[type="number"]::-webkit-outer-spin-button,
+        .supplier-edit input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+        .supplier-edit input[type="number"] { -moz-appearance: textfield; }
 
-        .field-lg { height: 50px; font-size: 16.5px; }
-        .field-md { height: 46px; font-size: 15.5px; }
+        /* ONE consistent field size */
+        .field-std {
+          height: 44px;
+          line-height: 44px;   /* centers the caret/text vertically */
+          font-size: 15px;
+        }
 
         .adorn-wrap { position: relative; }
         .adorn-wrap .adorn {
           position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
-          padding: 4px 8px; border: 1px solid ${THEME.border};
-          background: ${THEME.bgSoft}; border-radius: 8px; font-size: 12px; font-weight: 600;
+          padding: 2px 8px; border: 1px solid ${THEME.border};
+          background: ${THEME.blueChip}; border-radius: 8px; font-size: 12px; font-weight: 700; color:${THEME.navy};
         }
-        .adorn-wrap input { padding-left: 60px; }
-
-        .card {
-          background: #fff;
-          border: 1px solid ${THEME.border};
-          border-radius: 18px;
+        /* Make the price input (with adorn) exactly the same vertical metrics */
+        .adorn-wrap input {
+          padding-left: 58px;
+          height: 44px;
+          line-height: 44px;
         }
 
-        /* sticky save bar */
+        .card { background:${THEME.panel}; border:1px solid ${THEME.border}; border-radius:18px; box-shadow:0 2px 10px rgba(11,31,68,.04); }
+        .mcard { background:${THEME.panel}; border:1px solid ${THEME.border}; border-radius:16px; }
+        .mcard.active { border-color:${THEME.navy}; background:${THEME.blueSoft}; box-shadow:0 4px 14px rgba(11,31,68,.12); }
+
+        .chip { padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; background:${THEME.blueChip}; color:${THEME.navy}; border:1px solid ${THEME.border}; }
+
         .savebar {
           position: sticky; bottom: 0; z-index: 30;
           backdrop-filter: blur(6px);
-          background: rgba(255,255,255,0.75);
+          background: rgba(255,255,255,0.9);
           border-top: 1px solid ${THEME.border};
+          border-bottom-left-radius: 18px;
+          border-bottom-right-radius: 18px;
         }
       `}</style>
 
@@ -215,16 +232,18 @@ export default function SupplierEdit() {
       >
         <div className="mx-auto px-6 py-6" style={{ width: "98vw", maxWidth: 1440 }}>
           <div className="flex items-center justify-between">
-            <h1 className="text-2xl font-semibold tracking-tight">Edit Supplier</h1>
+            <div>
+              <h1 className="text-2xl font-semibold tracking-tight">Edit Supplier</h1>
+              <p className="text-sm opacity-80 mt-1">Update supplier details and link materials.</p>
+            </div>
             <Link
               to="/inventory/suppliers"
-              className="rounded-lg px-4 py-2 text-sm font-medium"
+              className="rounded-lg px-4 py-2 text-sm font-semibold"
               style={{ backgroundColor: "rgba(255,255,255,0.15)" }}
             >
               Back to list
             </Link>
           </div>
-          <p className="text-sm opacity-80 mt-1">Update supplier details and their material links.</p>
         </div>
       </div>
 
@@ -233,20 +252,19 @@ export default function SupplierEdit() {
         {err && (
           <div
             className="mb-5 rounded-lg px-4 py-3 text-sm"
-            style={{ background: "#fff1f2", border: "1px solid #fecdd3", color: "#881337" }}
+            style={{ background: "#FEF2F2", border: "1px solid #FECACA", color: "#991B1B" }}
           >
             {err}
           </div>
         )}
 
-        {/* 12-col: xl = 4/8 split (more room to the right) */}
         <form onSubmit={onSave} className="grid grid-cols-12 gap-6">
           {/* LEFT: Account */}
           <section className="col-span-12 xl:col-span-4 card">
             <div className="p-5 border-b" style={{ borderColor: THEME.border }}>
               <h2 className="font-semibold">Account & Company</h2>
-              <p className="text-sm text-gray-500 mt-1">
-                Keep the email up to date—this is the login for the supplier.
+              <p className="text-sm" style={{ color: THEME.sub }}>
+                Keep the email up to date — this is the supplier’s login.
               </p>
             </div>
 
@@ -269,7 +287,7 @@ export default function SupplierEdit() {
                 <label
                   htmlFor="docInput"
                   className="flex items-center justify-between gap-3 rounded-xl px-4 py-3 cursor-pointer"
-                  style={{ border: `1px dashed ${THEME.border}`, background: THEME.bgSoft }}
+                  style={{ border: `1px dashed ${THEME.border}`, background: THEME.graySoft }}
                 >
                   <div className="text-sm">
                     <div className="font-medium">Choose a file or drag &amp; drop</div>
@@ -303,18 +321,22 @@ export default function SupplierEdit() {
 
           {/* RIGHT: Materials */}
           <section className="col-span-12 xl:col-span-8 card">
-            <div className="p-5 border-b flex items-center justify-between gap-4" style={{ borderColor: THEME.border }}>
+            <div
+              className="p-5 border-b flex flex-wrap items-center justify-between gap-3"
+              style={{ borderColor: THEME.border, background: THEME.blueSoft, borderTopLeftRadius: 18, borderTopRightRadius: 18 }}
+            >
               <div>
                 <h2 className="font-semibold">Supply Category & Materials</h2>
-                <p className="text-sm text-gray-500 mt-1">
+                <p className="text-sm" style={{ color: THEME.sub }}>
                   Only materials in the selected category can be linked to this supplier.
                 </p>
               </div>
-              {/* sticky mini filter on wide screens */}
-              <div className="hidden md:block w-64">
+
+              <div className="flex items-center gap-3">
+                <span className="chip">Selected: {selectedCount}</span>
                 <select
-                  className="w-full rounded-lg px-3 py-2 border focus:outline-none"
-                  style={{ borderColor: THEME.border }}
+                  className="w-64 rounded-lg px-3 py-2 border focus:outline-none"
+                  style={{ borderColor: THEME.border, background: "#fff" }}
                   name="supply_category"
                   value={form.supply_category}
                   onChange={onChange}
@@ -329,71 +351,42 @@ export default function SupplierEdit() {
             </div>
 
             <div className="p-5">
-              {/* mobile category select */}
-              <div className="md:hidden mb-4">
-                <label className="block text-sm font-medium mb-1">Category</label>
-                <select
-                  className="w-full rounded-lg px-3 py-2 border focus:outline-none"
-                  style={{ borderColor: THEME.border }}
-                  name="supply_category"
-                  value={form.supply_category}
-                  onChange={onChange}
-                  required
-                >
-                  <option value="">— Select category —</option>
-                  {categories.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
-              </div>
-
               {!form.supply_category ? (
-                <div
-                  className="rounded-xl p-4 text-sm text-gray-600"
-                  style={{ background: THEME.bgSoft, border: `1px solid ${THEME.border}` }}
-                >
-                  Choose a category to view materials.
-                </div>
+                <Hint>Choose a category to view materials.</Hint>
               ) : filteredMaterials.length === 0 ? (
-                <div
-                  className="rounded-xl p-4 text-sm text-gray-600"
-                  style={{ background: THEME.bgSoft, border: `1px solid ${THEME.border}` }}
-                >
-                  No raw materials found in “{form.supply_category}”.
-                </div>
+                <Hint>No raw materials found in “{form.supply_category}”.</Hint>
               ) : (
-                // modern card grid (no horizontal scroll, uses width)
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {filteredMaterials.map((m) => {
                     const sel = selected[m._id];
-                    const disabled = !sel;
+                    const active = !!sel;
                     return (
-                      <div
-                        key={m._id}
-                        className="rounded-xl p-4"
-                        style={{ background: THEME.bgSoft, border: `1px solid ${THEME.border}` }}
-                      >
-                        <div className="flex items-start gap-3">
-                          <input
-                            type="checkbox"
-                            className="mt-1 h-4 w-4"
-                            checked={!!sel}
-                            onChange={() => toggleMaterial(m)}
-                            aria-label={`Use ${m.name}`}
-                          />
-                          <div className="flex-1 min-w-0">
-                            <div className="font-semibold">{m.name}</div>
-                            {m.description && (
-                              <div className="text-xs text-gray-500">{m.description}</div>
-                            )}
+                      <div key={m._id} className={`mcard ${active ? "active" : ""}`}>
+                        {/* header */}
+                        <div className="flex items-center justify-between gap-3 px-4 pt-3">
+                          <div className="flex items-start gap-3 min-w-0">
+                            <input
+                              type="checkbox"
+                              className="mt-1 h-4 w-4"
+                              checked={active}
+                              onChange={() => toggleMaterial(m)}
+                              aria-label={`Use ${m.name}`}
+                            />
+                            <div className="min-w-0">
+                              <div className="font-semibold truncate">{m.name}</div>
+                              <div className="text-[11px]" style={{ color: THEME.sub }}>
+                                {m.category || "—"}
+                              </div>
+                            </div>
                           </div>
+                          {m.uom ? <span className="chip">UoM: {m.uom}</span> : null}
                         </div>
 
-                        {/* fields row */}
-                        <div className="grid grid-cols-3 gap-3 mt-3 items-end">
+                        {/* fields row – everything shares .field-std and the row is items-center */}
+                        <div className="grid grid-cols-3 gap-3 px-4 pb-4 pt-3 items-center">
                           {/* PRICE */}
-                          <label className="block col-span-3 sm:col-span-3 lg:col-span-1">
-                            <span className="block text-xs text-gray-600 mb-1">Price</span>
+                          <label className="block">
+                            <span className="block text-xs" style={{ color: THEME.sub }}>Price</span>
                             <div className="adorn-wrap">
                               <div className="adorn">LKR</div>
                               <input
@@ -402,49 +395,49 @@ export default function SupplierEdit() {
                                 min="0"
                                 step="any"
                                 placeholder="e.g. 250.00"
-                                className="w-full rounded-lg border no-spin field-lg focus:outline-none focus:ring-2 focus:ring-[rgba(11,31,68,0.15)]"
-                                style={{ borderColor: THEME.border, background: disabled ? "#eef2f7" : "#fff" }}
+                                className="w-full rounded-lg border field-std focus:outline-none focus:ring-2 focus:ring-[rgba(11,31,68,0.15)]"
+                                style={{ borderColor: THEME.border, background: active ? "#fff" : THEME.graySoft }}
                                 value={sel?.price ?? ""}
                                 onChange={(e) => onItemField(m._id, "price", e.target.value)}
-                                disabled={disabled}
+                                disabled={!active}
                               />
                             </div>
                           </label>
 
                           {/* LEAD TIME */}
-                          <label className="block col-span-3 sm:col-span-1">
-                            <span className="block text-xs text-gray-600 mb-1">Lead Time (days)</span>
+                          <label className="block">
+                            <span className="block text-xs" style={{ color: THEME.sub }}>Lead time (days)</span>
                             <input
                               type="number"
                               min="0"
                               step="1"
                               placeholder="7"
-                              className="w-full rounded-lg border no-spin field-md focus:outline-none focus:ring-2 focus:ring-[rgba(11,31,68,0.15)]"
-                              style={{ borderColor: THEME.border, background: disabled ? "#eef2f7" : "#fff" }}
+                              className="w-full rounded-lg border field-std focus:outline-none focus:ring-2 focus:ring-[rgba(11,31,68,0.15)]"
+                              style={{ borderColor: THEME.border, background: active ? "#fff" : THEME.graySoft }}
                               value={sel?.leadTimeDays ?? ""}
                               onChange={(e) => onItemField(m._id, "leadTimeDays", e.target.value)}
-                              disabled={disabled}
+                              disabled={!active}
                             />
                           </label>
 
                           {/* MIN ORDER QTY */}
-                          <label className="block col-span-3 sm:col-span-1">
-                            <span className="block text-xs text-gray-600 mb-1">Min Order Qty</span>
+                          <label className="block">
+                            <span className="block text-xs" style={{ color: THEME.sub }}>Min order qty</span>
                             <input
                               type="number"
                               min="0"
                               step="1"
                               placeholder="100"
-                              className="w-full rounded-lg border no-spin field-md focus:outline-none focus:ring-2 focus:ring-[rgba(11,31,68,0.15)]"
-                              style={{ borderColor: THEME.border, background: disabled ? "#eef2f7" : "#fff" }}
+                              className="w-full rounded-lg border field-std focus:outline-none focus:ring-2 focus:ring-[rgba(11,31,68,0.15)]"
+                              style={{ borderColor: THEME.border, background: active ? "#fff" : THEME.graySoft }}
                               value={sel?.minOrderQty ?? ""}
                               onChange={(e) => onItemField(m._id, "minOrderQty", e.target.value)}
-                              disabled={disabled}
+                              disabled={!active}
                             />
                           </label>
                         </div>
 
-                        <div className="text-[11px] text-gray-500 mt-2">
+                        <div className="text-[11px] px-4 pb-3" style={{ color: THEME.sub }}>
                           Leave blank if unknown — values will be omitted.
                         </div>
                       </div>
@@ -454,8 +447,8 @@ export default function SupplierEdit() {
               )}
             </div>
 
-            {/* sticky bottom actions for the whole page */}
-            <div className="savebar px-5 py-3 rounded-b-2xl flex items-center justify-end gap-3">
+            {/* actions */}
+            <div className="savebar px-5 py-3 flex items-center justify-end gap-3">
               <Link
                 to="/inventory/suppliers"
                 className="rounded-xl px-4 py-2 text-sm font-medium"
@@ -494,6 +487,17 @@ function Input({ label, className = "", ...props }) {
   );
 }
 
+function Hint({ children }) {
+  return (
+    <div
+      className="rounded-xl p-4 text-sm"
+      style={{ background: THEME.blueSoft, border: `1px solid ${THEME.border}`, color: THEME.navy }}
+    >
+      {children}
+    </div>
+  );
+}
+
 function DocumentCard({ url }) {
   const name = fileNameFromUrl(url);
   return (
@@ -504,16 +508,11 @@ function DocumentCard({ url }) {
       <div className="flex items-center gap-3 min-w-0">
         <div
           className="h-10 w-10 rounded-lg grid place-items-center"
-          style={{ background: THEME.bgSoft, border: `1px solid ${THEME.border}` }}
+          style={{ background: THEME.blueSoft, border: `1px solid ${THEME.border}`, color: THEME.navy }}
         >
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-            <path
-              d="M21.44 11.05l-8.49 8.49a6 6 0 11-8.49-8.49l9.9-9.9a4 4 0 015.66 5.66l-9.9 9.9a2 2 0 11-2.83-2.83l8.49-8.49"
-              stroke={THEME.navy}
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" stroke="currentColor" strokeWidth="1.6" />
+            <path d="M14 2v6h6M8 10h8M8 14h8M8 18h6" stroke="currentColor" strokeWidth="1.6" />
           </svg>
         </div>
         <div className="min-w-0">
@@ -529,7 +528,7 @@ function DocumentCard({ url }) {
           className="px-3 py-1.5 rounded-lg text-sm font-medium"
           style={{ background: THEME.navy, color: "#fff" }}
         >
-          View document
+          View
         </a>
         <a
           href={url}

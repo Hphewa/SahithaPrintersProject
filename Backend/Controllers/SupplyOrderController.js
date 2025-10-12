@@ -486,9 +486,7 @@ exports.uploadAdvancePayment = async (req, res) => {
 
     const snap = pricingSnapshot(order);
     if (snap.total == null || !(snap.total > 0)) {
-      return res
-        .status(400)
-        .json({ message: "Cannot determine total; ensure unitPrice is set at confirm." });
+      return res.status(400).json({ message: "Cannot determine total; ensure unitPrice is set at confirm." });
     }
 
     let amount = req.body?.amount != null ? Number(req.body.amount) : NaN;
@@ -498,15 +496,10 @@ exports.uploadAdvancePayment = async (req, res) => {
 
     const f = req.file;
     const receipt = f
-      ? {
-          url: `/uploads/receipts/${f.filename}`,
-          filename: f.filename,
-          mimetype: f.mimetype,
-          size: f.size,
-          originalname: f.originalname,
-        }
+      ? { url: `/uploads/receipts/${f.filename}`, filename: f.filename, mimetype: f.mimetype, size: f.size, originalname: f.originalname }
       : undefined;
 
+    // Reset verify/reject; mark for supplier review
     order.advancePayment = {
       amount,
       receipt,
@@ -514,6 +507,10 @@ exports.uploadAdvancePayment = async (req, res) => {
       uploadedAt: new Date(),
       verified: false,
       verifiedAt: null,
+      rejected: false,
+      rejectedAt: null,
+      rejectionNote: "",
+      needsReview: true,
     };
 
     await order.save();
@@ -522,6 +519,12 @@ exports.uploadAdvancePayment = async (req, res) => {
       .populate("material", "materialId name category uom")
       .populate("supplier", "name company_name")
       .populate("orderedBy", "usermail");
+
+    // optional socket notify
+    try {
+      const io = req.app.get("io");
+      if (io) io.to(String(order.supplier)).emit("supply_payment_uploaded", { orderId: String(order._id), kind: "advance" });
+    } catch (_) {}
 
     return res.json({ ok: true, data: decorate(populated) });
   } catch (err) {
@@ -550,21 +553,15 @@ exports.uploadFinalPayment = async (req, res) => {
 
     let amount = req.body?.amount != null ? Number(req.body.amount) : NaN;
     if (!(amount > 0)) amount = due;
-
     if (!(amount > 0)) return res.status(400).json({ message: "Final amount must be greater than 0" });
     if (amount > due) return res.status(400).json({ message: "Final amount cannot exceed remaining due" });
 
     const f = req.file;
     const receipt = f
-      ? {
-          url: `/uploads/receipts/${f.filename}`,
-          filename: f.filename,
-          mimetype: f.mimetype,
-          size: f.size,
-          originalname: f.originalname,
-        }
+      ? { url: `/uploads/receipts/${f.filename}`, filename: f.filename, mimetype: f.mimetype, size: f.size, originalname: f.originalname }
       : undefined;
 
+    // Reset verify/reject; mark for supplier review
     order.finalPayment = {
       amount,
       receipt,
@@ -572,6 +569,10 @@ exports.uploadFinalPayment = async (req, res) => {
       uploadedAt: new Date(),
       verified: false,
       verifiedAt: null,
+      rejected: false,
+      rejectedAt: null,
+      rejectionNote: "",
+      needsReview: true,
     };
 
     await order.save();
@@ -581,20 +582,29 @@ exports.uploadFinalPayment = async (req, res) => {
       .populate("supplier", "name company_name")
       .populate("orderedBy", "usermail");
 
+    try {
+      const io = req.app.get("io");
+      if (io) io.to(String(order.supplier)).emit("supply_payment_uploaded", { orderId: String(order._id), kind: "final" });
+    } catch (_) {}
+
     return res.json({ ok: true, data: decorate(populated) });
   } catch (err) {
     return res.status(500).json({ message: err.message });
   }
 };
 
-/** PUT /api/supply-orders/:id/payments/:kind/verify  (supplier) body { verified: boolean } */
+/**
+ * PUT /api/supply-orders/:id/payments/:kind/verify
+ * body: { verified: boolean, reason?: string }
+ * - verified === false ⇒ rejected + reason (and clears needsReview)
+ * - verified === true  ⇒ verified (clears rejection + needsReview)
+ */
 exports.verifyPayment = async (req, res) => {
   try {
     const id = req.params.id;
     const kind = (req.params.kind || "").toLowerCase(); // 'advance' | 'final'
     if (!isId(id)) return res.status(400).json({ message: "Invalid id" });
-    if (!["advance", "final"].includes(kind))
-      return res.status(400).json({ message: "Invalid payment kind" });
+    if (!["advance", "final"].includes(kind)) return res.status(400).json({ message: "Invalid payment kind" });
 
     const supplierId = await getSupplierIdFromReq(req);
     if (!supplierId) return res.status(401).json({ message: "Unauthorized" });
@@ -603,15 +613,23 @@ exports.verifyPayment = async (req, res) => {
     if (!order) return res.status(404).json({ message: "Order not found for this supplier" });
 
     const verified = !!req.body?.verified;
+    const reason = (req.body?.reason || "").toString().trim();
 
-    if (kind === "advance") {
-      if (!order.advancePayment) return res.status(400).json({ message: "No advance payment uploaded" });
-      order.advancePayment.verified = verified;
-      order.advancePayment.verifiedAt = new Date();
+    const target = kind === "advance" ? "advancePayment" : "finalPayment";
+    if (!order[target]) return res.status(400).json({ message: `No ${kind} payment uploaded` });
+
+    order[target].verified = verified;
+    order[target].verifiedAt = new Date();
+    order[target].needsReview = false;
+
+    if (!verified) {
+      order[target].rejected = true;
+      order[target].rejectedAt = new Date();
+      order[target].rejectionNote = reason;
     } else {
-      if (!order.finalPayment) return res.status(400).json({ message: "No final payment uploaded" });
-      order.finalPayment.verified = verified;
-      order.finalPayment.verifiedAt = new Date();
+      order[target].rejected = false;
+      order[target].rejectedAt = null;
+      order[target].rejectionNote = "";
     }
 
     await order.save();
@@ -620,6 +638,12 @@ exports.verifyPayment = async (req, res) => {
       .populate("material", "materialId name category uom")
       .populate("supplier", "name company_name")
       .populate("orderedBy", "usermail");
+
+    // optional socket notify IM
+    try {
+      const io = req.app.get("io");
+      if (io) io.to("inventory-managers").emit("supply_payment_reviewed", { orderId: String(order._id), kind, verified, reason });
+    } catch (_) {}
 
     return res.json({ ok: true, data: decorate(populated) });
   } catch (err) {

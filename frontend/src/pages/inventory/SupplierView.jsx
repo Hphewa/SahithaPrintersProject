@@ -39,19 +39,32 @@ function InfoCell({ label, value }) {
   );
 }
 
-/* --- file-card helpers --- */
+/* --- file helpers --- */
 const absolutize = (raw) => {
   if (!raw) return "";
   try {
-    // already absolute?
-    // eslint-disable-next-line no-new
-    new URL(raw);
+    new URL(raw); // already absolute
     return raw;
   } catch {
     const base = (API_BASE || "").replace(/\/$/, "");
     return `${base}${raw.startsWith("/") ? "" : "/"}${raw}`;
   }
 };
+
+const apiPathFromAbsolute = (u) => {
+  if (!u) return "";
+  if (u.startsWith(API_BASE)) return u.slice(API_BASE.length) || "/";
+  try {
+    const parsed = new URL(u, API_BASE);
+    const base = new URL(API_BASE);
+    if (parsed.origin === base.origin) {
+      return parsed.pathname + parsed.search;
+    }
+  } catch {}
+  // if it's already a path (e.g. "/uploads/x.pdf"), just return it
+  return u;
+};
+
 const fileNameFromUrl = (u) => {
   try {
     const url = new URL(u);
@@ -61,6 +74,7 @@ const fileNameFromUrl = (u) => {
     return decodeURIComponent(p.split("/").pop() || "");
   }
 };
+
 const fmtBytes = (b) => {
   if (!b || !Number.isFinite(b)) return "";
   const units = ["B", "KB", "MB", "GB"];
@@ -103,7 +117,53 @@ export default function SupplierView() {
   const rawDocUrl = docMeta?.url || data?.document_url || "";
   const docUrl = useMemo(() => absolutize(rawDocUrl), [rawDocUrl]);
   const docName = docUrl ? fileNameFromUrl(docUrl) : "";
-  const docSize = docMeta?.size; // if your backend provides it
+  const docSize = docMeta?.size;
+
+  // ---- View / Download with auth (blob) ----
+  const fetchDocBlob = async () => {
+    if (!docUrl) throw new Error("No document URL");
+    const path = apiPathFromAbsolute(docUrl);
+    const res = await api.get(path, { responseType: "blob" });
+    const mime =
+      res.headers?.["content-type"] ||
+      (docName.toLowerCase().endsWith(".pdf") ? "application/pdf" : "application/octet-stream");
+    return new Blob([res.data], { type: mime });
+  };
+
+  const handleOpen = async () => {
+    try {
+      const blob = await fetchDocBlob();
+      const url = URL.createObjectURL(blob);
+      window.open(url, "_blank", "noopener,noreferrer");
+      // revoke later so the new tab can load it fully
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (e) {
+      console.error("Open failed; falling back to direct URL", e);
+      window.open(docUrl, "_blank", "noopener,noreferrer");
+    }
+  };
+
+  const handleDownload = async () => {
+    try {
+      const blob = await fetchDocBlob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = docName || "document";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      console.error("Download failed; falling back to direct download", e);
+      const a = document.createElement("a");
+      a.href = docUrl;
+      a.download = docName || "document";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+  };
 
   if (busy) {
     return (
@@ -160,7 +220,7 @@ export default function SupplierView() {
               </div>
             </div>
 
-            {/* SINGLE Back button here */}
+            {/* SINGLE Back + Edit buttons here */}
             <div className="flex shrink-0 gap-2">
               <Link
                 to="/inventory/suppliers"
@@ -193,7 +253,7 @@ export default function SupplierView() {
           <InfoCell label="Supply category" value={data.supply_category || "—"} />
         </div>
 
-        {/* Document (modern file card, no raw link shown) */}
+        {/* Document (file card with View/Download using auth) */}
         <div className="rounded-2xl border bg-white" style={{ borderColor: THEME.border }}>
           <div
             className="flex items-center justify-between gap-3 border-b px-4 py-3"
@@ -202,22 +262,21 @@ export default function SupplierView() {
             <div className="font-medium">Document</div>
             {docUrl ? (
               <div className="flex items-center gap-2">
-                <a
-                  href={docUrl}
-                  target="_blank"
-                  rel="noreferrer"
+                <button
+                  type="button"
+                  onClick={handleOpen}
                   className="rounded-lg bg-[#0B1F44] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95"
                 >
                   Open
-                </a>
-                <a
-                  href={docUrl}
-                  download
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownload}
                   className="rounded-lg border px-3 py-1.5 text-xs font-semibold"
                   style={{ borderColor: THEME.border }}
                 >
                   Download
-                </a>
+                </button>
               </div>
             ) : (
               <span className="text-xs text-gray-500">No document uploaded</span>
@@ -228,7 +287,6 @@ export default function SupplierView() {
             <div className="px-4 py-3">
               <div className="flex items-center gap-3">
                 <div className="grid h-10 w-10 place-items-center rounded-lg bg-gray-100 text-gray-700">
-                  {/* file icon */}
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
                     <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" opacity=".2"></path>
                     <path d="M14 2v6h6M8 13h8M8 17h8M8 9h4"></path>

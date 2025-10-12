@@ -1,3 +1,4 @@
+// frontend/src/pages/supplier/SupplierSupplyOrdersList.jsx
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   listMySupplyOrders,
@@ -12,7 +13,7 @@ const INDIGO = "#4338ca";
 const BG = "#F3F5F8";
 const BORDER = "#E9EDF1";
 
-/* soft tints used across UI (blue/white/ash palette) */
+/* soft tints used across UI */
 const TINTS = {
   header:   "#EEF2F7",
   viewBg:   "#E0F2FE",
@@ -52,6 +53,12 @@ const toISODate = (d) => {
     const y = new Date(Date.UTC(x.getFullYear(), x.getMonth(), x.getDate()));
     return y.toISOString().slice(0,10);
   } catch { return ""; }
+};
+const getOrderUnit = (o) => Number(o?.unitPrice ?? o?.initialUnitPrice);
+const getOrderTotal = (o) => {
+  const unit = getOrderUnit(o);
+  const qty = Number(o?.quantity || 0);
+  return Number.isFinite(unit) ? unit * qty : NaN;
 };
 
 /* ---------- UI atoms ---------- */
@@ -174,22 +181,37 @@ export default function SupplierSupplyOrdersList() {
       alert(`Pick a date between ${min} and ${max}.`);
       return;
     }
-    const pct = Number(confirmModal.advancePercent || 50);
+
+    const pct = Number(confirmModal.advancePercent || 0);
     if (confirmModal.paymentMode === "advance" && !(pct >= 1 && pct <= 100)) {
       alert("Advance percent must be between 1 and 100.");
+      return;
+    }
+
+    const unit = getOrderUnit(o);
+    if (!Number.isFinite(unit)) {
+      alert("Unit price is missing on this order.");
       return;
     }
 
     const payload = {
       status: "confirmed",
       etaDate: confirmModal.eta,
+      unitPrice: unit, // keep sending unit price so backend won't 400
       paymentMode: confirmModal.paymentMode,
-      advancePercent: confirmModal.paymentMode === "advance" ? pct : undefined,
+      ...(confirmModal.paymentMode === "advance" ? { advancePercent: pct } : {}),
     };
-    await supplierUpdateSupplyOrderStatus(o._id, payload);
-    setConfirmModal({ open:false, order:null, eta:"", paymentMode:"advance", advancePercent:50 });
-    await load();
+
+    try {
+      await supplierUpdateSupplyOrderStatus(o._id, payload);
+      setConfirmModal({ open:false, order:null, eta:"", paymentMode:"advance", advancePercent:50 });
+      await load();
+    } catch (e) {
+      const msg = e?.response?.data?.message || e.message || "Request failed";
+      alert(msg);
+    }
   }
+
   async function doDeliver(order) {
     if (isLocked(order.status) || order.status !== "confirmed") return;
     await supplierUpdateSupplyOrderStatus(order._id, { status: "delivered" });
@@ -289,7 +311,7 @@ export default function SupplierSupplyOrdersList() {
                 <th className="px-4 py-3">Qty</th>
                 <th className="px-4 py-3">Need by</th>
                 <th className="px-4 py-3">ETA</th>
-                <th className="px-4 py-3">Price</th>
+                <th className="px-4 py-3">Total</th>
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3">View Order</th>
                 <th className="px-4 py-3 w-[28rem]" align="right">Actions</th>
@@ -302,14 +324,13 @@ export default function SupplierSupplyOrdersList() {
                 <tr><td colSpan={8} className="px-4 py-8 text-gray-500">No orders found.</td></tr>
               ) : (
                 filtered.map((r) => {
-                  const unit  = r.unitPrice ?? r.initialUnitPrice ?? null;
-                  const total = unit != null ? Number(r.quantity || 0) * unit : null;
+                  const total = getOrderTotal(r);
                   const s = (r.status || "").toLowerCase();
 
-                  const canConfirm = s === "pending";
-                  const canDeliver = s === "confirmed";
+                  const canConfirm   = s === "pending";
+                  const canDeliver   = s === "confirmed";
                   const canChangeEta = s === "confirmed";
-                  const canCancel = s === "pending";
+                  const canCancel    = s === "pending";
 
                   const btnBase = "rounded-lg px-3 text-sm font-medium border w-full h-9";
                   return (
@@ -321,13 +342,11 @@ export default function SupplierSupplyOrdersList() {
                       <td className="px-4 py-3">{r.quantity}</td>
                       <td className="px-4 py-3">{fmtDate(r.needDate)}</td>
                       <td className="px-4 py-3">{fmtDate(r.supplierEtaDate)}</td>
-                      <td className="px-4 py-3">
-                        <div>{unit != null ? fmtLKR(unit) : "—"}</div>
-                        <div className="text-xs text-gray-500">{total != null ? <>Total {fmtLKR(total)}</> : "—"}</div>
-                      </td>
+                      {/* TOTAL ONLY */}
+                      <td className="px-4 py-3">{Number.isFinite(total) ? fmtLKR(total) : "—"}</td>
                       <td className="px-4 py-3"><StatusPill value={r.status} /></td>
 
-                      {/* View Order column */}
+                      {/* View Order */}
                       <td className="px-4 py-3">
                         <Link
                           className={btnBase}
@@ -413,13 +432,12 @@ export default function SupplierSupplyOrdersList() {
         {!loading && filtered.length > 0 && (
           <div className="grid gap-3 md:hidden">
             {filtered.map((r) => {
-              const unit  = r.unitPrice ?? r.initialUnitPrice ?? null;
-              const total = unit != null ? Number(r.quantity || 0) * unit : null;
+              const total = getOrderTotal(r);
               const s = (r.status || "").toLowerCase();
-              const canConfirm = s === "pending";
-              const canDeliver = s === "confirmed";
+              const canConfirm   = s === "pending";
+              const canDeliver   = s === "confirmed";
               const canChangeEta = s === "confirmed";
-              const canCancel = s === "pending";
+              const canCancel    = s === "pending";
 
               const btnBase = "rounded-lg px-3 text-sm font-medium border w-full h-10";
               return (
@@ -436,8 +454,8 @@ export default function SupplierSupplyOrdersList() {
                     <Info label="Qty" value={r.quantity} />
                     <Info label="Need by" value={fmtDate(r.needDate)} />
                     <Info label="ETA" value={fmtDate(r.supplierEtaDate)} />
-                    <Info label="Unit price" value={unit != null ? fmtLKR(unit) : "—"} />
-                    <Info label="Total" value={total != null ? fmtLKR(total) : "—"} />
+                    {/* Total only */}
+                    <Info label="Total" value={Number.isFinite(total) ? fmtLKR(total) : "—"} />
                   </div>
 
                   <div className="mt-3">
@@ -478,65 +496,181 @@ export default function SupplierSupplyOrdersList() {
         )}
       </div>
 
-      {/* Confirm modal */}
+      {/* Confirm modal (with advance amount preview) */}
       {confirmModal.open && (
         <Modal
           onClose={() => setConfirmModal({ open:false, order:null, eta:"", paymentMode:"advance", advancePercent:50 })}
           title="Confirm order"
         >
-          <div className="space-y-3">
-            <div>
-              <label className="text-xs block mb-1">Promised delivery date (ETA)</label>
-              <input
-                type="date"
-                className="input input-bordered w-full rounded-xl"
-                style={{borderColor:BORDER}}
-                min={confirmModal.minDate || toISODate(new Date())}
-                max={confirmModal.maxDate || undefined}
-                value={confirmModal.eta}
-                onChange={(e)=>setConfirmModal(s=>({...s, eta:e.target.value}))}
-              />
-              {confirmModal.minDate && confirmModal.maxDate && (
-                <div className="text-[11px] text-gray-500 mt-1">
-                  Allowed: {confirmModal.minDate} → {confirmModal.maxDate}
-                </div>
-              )}
-            </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const pct = Number(confirmModal.advancePercent || 0);
+              if (!confirmModal.eta) return;
+              if (confirmModal.paymentMode === "advance" && !(pct >= 1 && pct <= 100)) return;
+              doConfirm();
+            }}
+          >
+            <div className="space-y-3">
+              {/* Quick totals */}
+              {(() => {
+                const total = getOrderTotal(confirmModal.order);
+                return (
+                  <div className="rounded-xl p-3 border" style={{borderColor:BORDER, background:"#FAFAFF"}}>
+                    <div className="text-xs text-gray-500">Order total</div>
+                    <div className="font-semibold">{Number.isFinite(total) ? fmtLKR(total) : "—"}</div>
+                  </div>
+                );
+              })()}
 
-            <div>
-              <label className="text-xs block mb-1">Payment mode</label>
-              <select className="select select-bordered w-full rounded-xl" style={{borderColor:BORDER}}
-                      value={confirmModal.paymentMode} onChange={(e)=>setConfirmModal(s=>({...s, paymentMode:e.target.value}))}>
-                <option value="advance">Advance ({confirmModal.advancePercent || 50}%)</option>
-                <option value="full">Full (up-front)</option>
-              </select>
-            </div>
-
-            {confirmModal.paymentMode === "advance" && (
               <div>
-                <label className="text-xs block mb-1">Advance percent</label>
-                <input type="number" min="1" max="100" className="input input-bordered w-full rounded-xl" style={{borderColor:BORDER}}
-                       value={confirmModal.advancePercent} onChange={(e)=>setConfirmModal(s=>({...s, advancePercent:e.target.value}))}/>
+                <label className="text-xs block mb-1">Promised delivery date (ETA)</label>
+                <input
+                  type="date"
+                  className="input input-bordered w-full rounded-xl"
+                  style={{borderColor:BORDER}}
+                  min={confirmModal.minDate || toISODate(new Date())}
+                  max={confirmModal.maxDate || undefined}
+                  value={confirmModal.eta}
+                  onChange={(e)=>setConfirmModal(s=>({...s, eta:e.target.value}))}
+                />
+                {confirmModal.minDate && confirmModal.maxDate && (
+                  <div className="text-[11px] text-gray-500 mt-1">
+                    Allowed: {confirmModal.minDate} → {confirmModal.maxDate}
+                  </div>
+                )}
               </div>
-            )}
 
-            <div className="mt-2 flex flex-col sm:flex-row justify-end gap-2">
-              <button className="btn" onClick={() => setConfirmModal({ open:false, order:null, eta:"", paymentMode:"advance", advancePercent:50 })}>Cancel</button>
-              <button
-                className="btn btn-primary"
-                style={{background:NAVY, borderColor:NAVY}}
-                disabled={!confirmModal.eta}
-                onClick={doConfirm}
-                title="Confirm order"
-              >
-                Confirm
-              </button>
+              <div>
+                <label className="text-xs block mb-1">Payment mode</label>
+                <select
+                  className="select select-bordered w-full rounded-xl"
+                  style={{borderColor:BORDER}}
+                  value={confirmModal.paymentMode}
+                  onChange={(e)=>setConfirmModal(s=>({...s, paymentMode:e.target.value}))}
+                >
+                  <option value="advance">Advance</option>
+                  <option value="full">Full (up-front)</option>
+                </select>
+              </div>
+
+              {confirmModal.paymentMode === "advance" && (
+                <>
+                  <div>
+                    <label className="text-xs block mb-1">Advance percent</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="100"
+                      className="input input-bordered w-full rounded-xl"
+                      style={{borderColor:BORDER}}
+                      value={confirmModal.advancePercent}
+                      onChange={(e)=>setConfirmModal(s=>({...s, advancePercent: Number(e.target.value) }))}
+                    />
+                  </div>
+
+                  {/* Live amount preview */}
+                  {(() => {
+                    const total = getOrderTotal(confirmModal.order);
+                    const pct = Number(confirmModal.advancePercent || 0);
+                    const valid = Number.isFinite(total) && pct >= 1 && pct <= 100;
+                    const adv = valid ? (total * pct) / 100 : NaN;
+                    const remain = valid ? (total - adv) : NaN;
+                    return (
+                      <div className="rounded-xl p-3 border text-sm" style={{borderColor:BORDER, background:"#F0F9FF", color:"#0C4A6E"}}>
+                        <div className="flex items-center justify-between">
+                          <span>Advance amount ({pct || 0}%):</span>
+                          <b>{valid ? fmtLKR(adv) : "—"}</b>
+                        </div>
+                        <div className="flex items-center justify-between mt-1 text-gray-600">
+                          <span>Remaining after advance:</span>
+                          <b>{valid ? fmtLKR(remain) : "—"}</b>
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </>
+              )}
+
+              {confirmModal.paymentMode === "full" && (
+                (() => {
+                  const total = getOrderTotal(confirmModal.order);
+                  return (
+                    <div className="rounded-xl p-3 border text-sm" style={{borderColor:BORDER, background:"#ECFDF5", color:"#065F46"}}>
+                      <div className="flex items-center justify-between">
+                        <span>Full amount to be paid:</span>
+                        <b>{Number.isFinite(total) ? fmtLKR(total) : "—"}</b>
+                      </div>
+                    </div>
+                  );
+                })()
+              )}
+
+              {/* Footer (Confirm) */}
+              {(() => {
+                const pct = Number(confirmModal.advancePercent || 0);
+                const isPctInvalid =
+                  confirmModal.paymentMode === "advance" &&
+                  !(pct >= 1 && pct <= 100);
+                const isConfirmDisabled = !confirmModal.eta || isPctInvalid;
+
+                const enabledStyle = {
+                  background: NAVY,
+                  color: "#fff",
+                  border: `1px solid ${NAVY}`,
+                  boxShadow: "0 8px 20px rgba(11,42,107,.25)",
+                };
+                const disabledStyle = {
+                  background: "#94a3b8",
+                  color: "#ffffff",
+                  border: "1px solid #94a3b8",
+                  boxShadow: "none",
+                  opacity: 0.95,
+                };
+
+                return (
+                  <div className="mt-4 flex flex-col sm:flex-row sm:justify-end gap-2">
+                    <button
+                      type="button"
+                      className="rounded-xl h-11 px-5 font-semibold border transition hover:bg-gray-50 active:scale-[0.99]"
+                      style={{ borderColor: BORDER, background: "#fff", color: "#111827" }}
+                      onClick={() =>
+                        setConfirmModal({
+                          open: false,
+                          order: null,
+                          eta: "",
+                          paymentMode: "advance",
+                          advancePercent: 50,
+                        })
+                      }
+                    >
+                      Cancel
+                    </button>
+
+                    <button
+                      type="submit"
+                      aria-label="Confirm order"
+                      className="rounded-xl h-11 px-6 font-semibold tracking-wide transition shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 active:scale-[0.99]"
+                      style={isConfirmDisabled ? disabledStyle : enabledStyle}
+                      disabled={isConfirmDisabled}
+                      title="Confirm order"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                          <path d="M20 6L9 17l-5-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                        Confirm
+                      </span>
+                    </button>
+                  </div>
+                );
+              })()}
             </div>
-          </div>
+          </form>
         </Modal>
       )}
 
-      {/* Change ETA modal */}
+      {/* Change ETA modal – CLEARER UPDATE BUTTON */}
       {etaModal.open && (
         <Modal onClose={() => setEtaModal({ open:false, order:null, eta:"" })} title="Change delivery date">
           <div className="space-y-3">
@@ -554,10 +688,43 @@ export default function SupplierSupplyOrdersList() {
                 Allowed: {etaModal.minDate} → {etaModal.maxDate}
               </div>
             )}
-            <div className="mt-2 flex justify-end gap-2">
-              <button className="btn" onClick={() => setEtaModal({ open:false, order:null, eta:"" })}>Cancel</button>
-              <button className="btn btn-primary" style={{background:NAVY}} onClick={() => doChangeEta(etaModal.order, etaModal.eta)} disabled={!etaModal.eta}>Update</button>
-            </div>
+
+            {(() => {
+              const disabled = !etaModal.eta;
+              const enabledStyle = {
+                background: NAVY,
+                color: "#fff",
+                border: `1px solid ${NAVY}`,
+                boxShadow: "0 8px 20px rgba(11,42,107,.25)",
+              };
+              const disabledStyle = {
+                background: "#94a3b8",
+                color: "#ffffff",
+                border: "1px solid #94a3b8",
+                boxShadow: "none",
+                opacity: 0.95,
+              };
+              return (
+                <div className="mt-2 flex justify-end gap-2">
+                  <button
+                    className="rounded-xl h-11 px-5 font-semibold border transition hover:bg-gray-50 active:scale-[0.99]"
+                    style={{ borderColor: BORDER, background: "#fff", color: "#111827" }}
+                    onClick={() => setEtaModal({ open:false, order:null, eta:"" })}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    className="rounded-xl h-11 px-6 font-semibold tracking-wide transition shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 active:scale-[0.99]"
+                    style={disabled ? disabledStyle : enabledStyle}
+                    onClick={() => doChangeEta(etaModal.order, etaModal.eta)}
+                    disabled={disabled}
+                    title="Update delivery date"
+                  >
+                    Update
+                  </button>
+                </div>
+              );
+            })()}
           </div>
         </Modal>
       )}

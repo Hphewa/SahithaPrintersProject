@@ -4,7 +4,6 @@ import api, { API_BASE, changeMyPassword } from "../services/api";
 import { useAuth } from "../context/AuthContext";
 import { Link } from "react-router-dom";
 
-
 // supplier helpers
 import {
   fetchMySupplierProfile,
@@ -16,6 +15,12 @@ import {
   deleteSupplierMaterialLink,
 } from "../services/api";
 
+/* ---------- Tiny palette (supplier-only UI uses these) ---------- */
+const NAVY = "#0B2A6B";
+const CLOUD = "#F3F5F8";
+const BORDER = "#E9EDF1";
+const DANGER = "#DC2626";
+const OK = "#16A34A";
 
 export default function AccountProfile() {
   const { user, login } = useAuth();
@@ -46,13 +51,15 @@ export default function AccountProfile() {
   // Supplier-only fields
   const [companyName, setCompanyName] = useState("");
   const [address, setAddress] = useState("");
-  const [supplyCategory, setSupplyCategory] = useState("");
+
+  // ✅ Multi-category (supplier-specific)
+  const [supplyCategories, setSupplyCategories] = useState([]);
   const [docFile, setDocFile] = useState(null);
 
   // Supplier: materials
-  const [materials, setMaterials] = useState([]);      // all raw materials
-  const [myMaterials, setMyMaterials] = useState([]);  // linked rows
-  const [rowChanges, setRowChanges] = useState({});    // staged edits per link id
+  const [materials, setMaterials] = useState([]);
+  const [myMaterials, setMyMaterials] = useState([]);
+  const [rowChanges, setRowChanges] = useState({});
   const [adding, setAdding] = useState({
     materialId: "",
     price: "",
@@ -111,9 +118,16 @@ export default function AccountProfile() {
           setPhone(me.phone_number || "");
           setCompanyName(me.company_name || "");
           setAddress(me.address || "");
-          setSupplyCategory(me.supply_category || "");
 
-          // load list for dropdown + my current links
+          // ✅ read multi (new) or fallback to single (legacy)
+          const effCats =
+            Array.isArray(me.supply_categories) && me.supply_categories.length
+              ? me.supply_categories
+              : me.supply_category
+              ? [me.supply_category]
+              : [];
+          setSupplyCategories(effCats);
+
           const mats = await listRawMaterials();
           const rows = mats?.data || mats?.items || mats || [];
           setMaterials(Array.isArray(rows) ? rows : []);
@@ -147,7 +161,14 @@ export default function AccountProfile() {
     setLoadingMaterials(true);
     try {
       const mine = await listMySupplierMaterials();
-      setMyMaterials(mine || []);
+      // accept [], {items:[]}, {data:[]}, {data:{items:[]}}
+      const rows =
+        Array.isArray(mine) ? mine :
+        Array.isArray(mine?.items) ? mine.items :
+        Array.isArray(mine?.data) ? mine.data :
+        Array.isArray(mine?.data?.items) ? mine.data.items :
+        [];
+      setMyMaterials(rows);
       setRowChanges({});
     } finally {
       setLoadingMaterials(false);
@@ -163,20 +184,17 @@ export default function AccountProfile() {
   // Sets for “already linked” & “available to add”
   const existingMaterialIds = useMemo(
     () =>
-      new Set(
-        (myMaterials || []).map((l) => l?.material?._id || l?.materialId || l?.material)
-      ),
+      new Set((myMaterials || []).map((l) => l?.material?._id || l?.materialId || l?.material)),
     [myMaterials]
   );
 
-  // Only show materials that match the supplier's chosen category
-  const availableMaterials = useMemo(
-    () =>
-      (materials || [])
-        .filter((m) => !existingMaterialIds.has(m?._id || m?.id))
-        .filter((m) => !supplyCategory || m.category === supplyCategory),
-    [materials, existingMaterialIds, supplyCategory]
-  );
+  // ✅ Show materials that match ANY chosen category
+  const availableMaterials = useMemo(() => {
+    if (!supplyCategories.length) return [];
+    return (materials || [])
+      .filter((m) => !existingMaterialIds.has(m?._id || m?.id))
+      .filter((m) => supplyCategories.includes(m.category));
+  }, [materials, existingMaterialIds, supplyCategories]);
 
   const supplierDocUrl =
     roleDoc?.document?.url
@@ -193,7 +211,7 @@ export default function AccountProfile() {
     );
   }
 
-  // ----- save helpers -----
+  // ----- save helpers (common code unchanged) -----
   const saveCustomer = async () => {
     const personPayload = {};
     const custPayload = {};
@@ -226,8 +244,7 @@ export default function AccountProfile() {
     }
   };
 
-
-  
+  // ✅ supplier-specific: save multi categories (and keep legacy in sync)
   const saveSupplier = async () => {
     await updateMySupplierProfile(
       {
@@ -235,7 +252,8 @@ export default function AccountProfile() {
         phone_number: phone,
         address,
         company_name: companyName,
-        supply_category: supplyCategory,
+        supply_categories: supplyCategories,           // new multi
+        supply_category: supplyCategories[0] || "",    // legacy string (first)
       },
       docFile || undefined
     );
@@ -266,8 +284,9 @@ export default function AccountProfile() {
   };
 
   async function onChangePassword(e) {
-  e.preventDefault();
-    setErr(""); setOk("");
+    e.preventDefault();
+    setErr("");
+    setOk("");
     if (!newPass || newPass.length < 6) {
       setErr("New password must be at least 6 characters");
       return;
@@ -280,14 +299,15 @@ export default function AccountProfile() {
     try {
       await changeMyPassword({ currentPassword: curPass, newPassword: newPass });
       setOk("Password updated.");
-      setCurPass(""); setNewPass(""); setConfPass("");
+      setCurPass("");
+      setNewPass("");
+      setConfPass("");
     } catch (e2) {
       setErr(e2?.response?.data?.message || e2.message);
     } finally {
       setSavingPwd(false);
     }
   }
-  
 
   // ---------- Supplier materials: row helpers ----------
   const setRow = (id, field, value) =>
@@ -326,6 +346,7 @@ export default function AccountProfile() {
     }
   };
 
+  // ✅ supplier-specific: send materialId (backend also accepts 'material', but this is correct)
   const addMaterial = async () => {
     if (!adding.materialId) return;
     try {
@@ -361,7 +382,7 @@ export default function AccountProfile() {
         <>
           {/* Edit form */}
           <form onSubmit={onSave} className="grid gap-4 mt-6 mb-8">
-            {/* EMAIL */}
+            {/* EMAIL (common) */}
             <div className="grid gap-2">
               <label className="text-sm font-medium">Email</label>
               {primary === "customer" ? (
@@ -380,7 +401,7 @@ export default function AccountProfile() {
               )}
             </div>
 
-            {/* NAME fields */}
+            {/* NAME fields (common) */}
             {primary === "customer" ? (
               <div className="grid md:grid-cols-2 gap-4">
                 <div>
@@ -399,7 +420,7 @@ export default function AccountProfile() {
               </div>
             )}
 
-            {/* PHONE */}
+            {/* PHONE (common) */}
             <div>
               <label className="text-sm font-medium">Phone</label>
               <input className="input input-bordered w-full" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="07X-XXXXXXX" />
@@ -416,47 +437,59 @@ export default function AccountProfile() {
                   <label className="text-sm font-medium">Address</label>
                   <input className="input input-bordered w-full" value={address} onChange={(e) => setAddress(e.target.value)} />
                 </div>
+
+                {/* ✅ Multi-category chip picker (supplier-specific) */}
                 <div>
-                  <label className="text-sm font-medium">Supply category</label>
-                  <select className="select select-bordered w-full" value={supplyCategory} onChange={(e) => setSupplyCategory(e.target.value)}>
-                    <option value="">-- Select category --</option>
-                    {categories.map((c) => (
-                      <option key={c} value={c}>{c}</option>
-                    ))}
-                  </select>
-                  <p className="text-xs text-gray-500 mt-1">The “Add material” list below is filtered by this category.</p>
+                  <label className="text-sm font-medium">Supply categories</label>
+                  <div className="flex flex-wrap gap-2 mt-2">
+                    {categories.map((c) => {
+                      const on = supplyCategories.includes(c);
+                      return (
+                        <button
+                          type="button"
+                          key={c}
+                          onClick={() =>
+                            setSupplyCategories((prev) =>
+                              on ? prev.filter((x) => x !== c) : [...prev, c]
+                            )
+                          }
+                          className="px-3 py-1 rounded-full text-sm border"
+                          style={{
+                            borderColor: on ? NAVY : BORDER,
+                            background: on ? CLOUD : "#fff",
+                            color: on ? NAVY : "#111827",
+                          }}
+                          title={c}
+                        >
+                          {on ? "✓ " : ""}{c}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-xs text-gray-500 mt-1">
+                    The “Add material” list below is filtered by the categories you select.
+                  </p>
                 </div>
 
-                <div>
-                  <label className="text-sm font-medium">Supplier document</label>
-                  {supplierDocUrl ? (
-                    <div className="text-xs mb-1">
-                      Current:{" "}
-                      <a className="link" href={supplierDocUrl} target="_blank" rel="noreferrer">
-                        Open current file
-                      </a>
-                    </div>
-                  ) : null}
-                  <input
-                    type="file"
-                    accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
-                    className="file-input file-input-bordered w-full"
-                    onChange={(e) => setDocFile(e.target.files?.[0] || null)}
-                  />
-                  <div className="text-xs text-gray-500 mt-1">Leave empty to keep the current file. Max 15MB.</div>
-                </div>
+                {/* ==== Supplier Document (unchanged common layout) ==== */}
+                <SupplierDocumentField
+                  supplierDocUrl={supplierDocUrl}
+                  docFile={docFile}
+                  setDocFile={setDocFile}
+                />
               </>
             )}
 
             <div className="flex gap-2">
-              <button className="btn" disabled={saving}>{saving ? "Saving…" : "Save changes"}</button>
+              <button className="btn" style={{ backgroundColor: NAVY, color: "#fff", borderColor: NAVY }} disabled={saving}>
+                {saving ? "Saving…" : "Save changes"}
+              </button>
               <Link className="btn btn-ghost" to={isSupplier ? "/supplier" : "/"}>Back</Link>
             </div>
           </form>
 
-
-          {/* Change password (all roles) */}
-          <div className="rounded border p-4 bg-gray-50 mt-2">
+          {/* Change password (all roles; common) */}
+          <div className="rounded border p-4 bg-gray-50 mt-8 mb-10">
             <h3 className="font-semibold mb-3 text-sm">Change password</h3>
             <form className="grid gap-3" onSubmit={onChangePassword}>
               <div>
@@ -504,173 +537,28 @@ export default function AccountProfile() {
             </form>
           </div>
 
-
-
-
-
-          {/* Supplier materials editor */}
+          {/* Supplier materials editor (supplier-specific props) */}
           {isSupplier && (
-            <div className="space-y-4">
-              <h3 className="font-semibold text-sm">Materials you supply</h3>
-
-              {loadingMaterials ? (
-                <div className="text-sm">Loading…</div>
-              ) : (
-                <>
-                  {/* Add new material */}
-                  <div className="rounded border p-3 bg-white">
-                    <div className="text-sm font-medium mb-2">Add a material</div>
-                    <div className="grid md:grid-cols-5 gap-2">
-                      <select
-                        className="select select-bordered w-full"
-                        value={adding.materialId}
-                        onChange={(e) => setAdding((s) => ({ ...s, materialId: e.target.value }))}
-                        disabled={!supplyCategory}
-                      >
-                        {!supplyCategory && <option value="">Select a supply category first…</option>}
-                        {supplyCategory && <option value="">Select material…</option>}
-                        {supplyCategory &&
-                          availableMaterials.map((m) => (
-                            <option key={m._id} value={m._id}>
-                              {m.name} ({m.category})
-                            </option>
-                          ))}
-                      </select>
-                      <input
-                        type="number"
-                        placeholder="Unit price"
-                        className="input input-bordered w-full"
-                        value={adding.price}
-                        onChange={(e) => setAdding((s) => ({ ...s, price: e.target.value }))}
-                      />
-                      <input
-                        type="number"
-                        placeholder="Lead time (days)"
-                        className="input input-bordered w-full"
-                        value={adding.leadTimeDays}
-                        onChange={(e) => setAdding((s) => ({ ...s, leadTimeDays: e.target.value }))}
-                      />
-                      <input
-                        type="number"
-                        placeholder="Min order"
-                        className="input input-bordered w-full"
-                        value={adding.minOrderQty}
-                        onChange={(e) => setAdding((s) => ({ ...s, minOrderQty: e.target.value }))}
-                      />
-                      <div className="flex items-center gap-3">
-                        <label className="label cursor-pointer gap-2">
-                          <span className="label-text text-sm">Active</span>
-                          <input
-                            type="checkbox"
-                            className="checkbox"
-                            checked={adding.active}
-                            onChange={(e) => setAdding((s) => ({ ...s, active: e.target.checked }))}
-                          />
-                        </label>
-                        <button className="btn btn-sm" onClick={addMaterial} disabled={!adding.materialId}>
-                          Add
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Edit existing links */}
-                  {myMaterials.length === 0 ? (
-                    <div className="text-sm text-gray-600">No linked raw materials yet.</div>
-                  ) : (
-                    <div className="overflow-auto rounded border bg-white">
-                      <table className="min-w-full text-sm">
-                        <thead className="bg-gray-100">
-                          <tr className="text-left">
-                            <th className="px-3 py-2">Material</th>
-                            <th className="px-3 py-2">UOM</th>
-                            <th className="px-3 py-2">Unit price</th>
-                            <th className="px-3 py-2">Lead time (days)</th>
-                            <th className="px-3 py-2">Min order</th>
-                            <th className="px-3 py-2">Active</th>
-                            <th className="px-3 py-2 w-44">Actions</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {myMaterials.map((link) => {
-                            const id = link._id;
-                            const draft = rowChanges[id] || {};
-                            const val = (key, fallback = "") =>
-                              draft[key] !== undefined ? draft[key] : (link[key] ?? fallback);
-
-                            return (
-                              <tr key={id} className="border-t">
-                                <td className="px-3 py-2">
-                                  <div className="font-medium">{link.material?.name}</div>
-                                  <div className="text-xs text-gray-500">{link.material?.category}</div>
-                                </td>
-                                <td className="px-3 py-2">{link.material?.uom}</td>
-                                <td className="px-3 py-2">
-                                  <input
-                                    type="number"
-                                    className="input input-bordered input-xs w-32"
-                                    value={val("price", "")}
-                                    onChange={(e) => setRow(id, "price", e.target.value)}
-                                  />
-                                </td>
-                                <td className="px-3 py-2">
-                                  <input
-                                    type="number"
-                                    className="input input-bordered input-xs w-28"
-                                    value={val("leadTimeDays", "")}
-                                    onChange={(e) => setRow(id, "leadTimeDays", e.target.value)}
-                                  />
-                                </td>
-                                <td className="px-3 py-2">
-                                  <input
-                                    type="number"
-                                    className="input input-bordered input-xs w-24"
-                                    value={val("minOrderQty", "")}
-                                    onChange={(e) => setRow(id, "minOrderQty", e.target.value)}
-                                  />
-                                </td>
-                                <td className="px-3 py-2">
-                                  <input
-                                    type="checkbox"
-                                    className="checkbox checkbox-sm"
-                                    checked={!!val("active", link.active)}
-                                    onChange={(e) => setRow(id, "active", e.target.checked)}
-                                  />
-                                </td>
-                                <td className="px-3 py-2">
-                                  <button className="btn btn-xs" disabled={!rowDirty(id)} onClick={() => saveRow(id)}>
-                                    Save
-                                  </button>
-                                  <button
-                                    className="btn btn-ghost btn-xs ml-2"
-                                    disabled={!rowDirty(id)}
-                                    onClick={() =>
-                                      setRowChanges((r) => {
-                                        const n = { ...r };
-                                        delete n[id];
-                                        return n;
-                                      })
-                                    }
-                                  >
-                                    Reset
-                                  </button>
-                                  <button className="btn btn-error btn-xs ml-2" onClick={() => removeRow(id)}>
-                                    Delete
-                                  </button>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </>
-              )}
+            <div className="mt-6 md:mt-10">
+              <SupplierMaterialsEditor
+                loadingMaterials={loadingMaterials}
+                supplyCategories={supplyCategories}   
+                availableMaterials={availableMaterials}
+                adding={adding}
+                setAdding={setAdding}
+                addMaterial={addMaterial}
+                myMaterials={myMaterials}
+                rowChanges={rowChanges}
+                setRowChanges={setRowChanges}
+                setRow={setRow}
+                rowDirty={rowDirty}
+                saveRow={saveRow}
+                removeRow={removeRow}
+              />
             </div>
           )}
 
-          {/* Details card only for non-suppliers */}
+          {/* Details card only for non-suppliers (common) */}
           {!isSupplier && (
             <div className="rounded border p-4 bg-gray-50 mt-6">
               <h3 className="font-semibold mb-3 text-sm">Details</h3>
@@ -705,6 +593,346 @@ export default function AccountProfile() {
       )}
     </div>
   );
+}
+
+/* =========================================
+   Supplier-only subcomponents (local only)
+   ========================================= */
+
+function SupplierDocumentField({ supplierDocUrl, docFile, setDocFile }) {
+  const fileInfo = fileInfoFromUrl(supplierDocUrl);
+
+  // turn absolute URL back into API path for axios (so auth header is sent)
+  const toApiPath = (u) => {
+    if (!u) return "";
+    if (u.startsWith(API_BASE)) return u.slice(API_BASE.length);
+    try {
+      const parsed = new URL(u, API_BASE);
+      const api = new URL(API_BASE);
+      // if same origin, use the path so axios adds Authorization
+      if (parsed.origin === api.origin) return parsed.pathname + parsed.search;
+    } catch {}
+    // fallback (works if already a /path)
+    return u;
+  };
+
+  const fetchBlob = async () => {
+    const path = toApiPath(supplierDocUrl);
+    // use the authenticated axios instance
+    const res = await api.get(path, { responseType: "blob" });
+    // try to keep server-provided MIME; default to PDF so it renders correctly
+    const mime = res.headers?.["content-type"] || (fileInfo.ext === "pdf" ? "application/pdf" : "application/octet-stream");
+    return new Blob([res.data], { type: mime });
+  };
+
+  const onView = async () => {
+    try {
+      const blob = await fetchBlob();
+      const url = window.URL.createObjectURL(blob);
+      window.open(url, "_blank", "noopener,noreferrer");
+      // do not revoke immediately; let the new tab read it
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (e) {
+      console.error("View failed; falling back to direct URL", e);
+      // last-resort fallback
+      window.open(supplierDocUrl, "_blank", "noopener,noreferrer");
+    }
+  };
+
+  const onDownload = async () => {
+  try {
+    const blob = await fetchBlob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;                             // <- clean line (no stray characters)
+    a.download = fileInfo.name || "document";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    console.error("Download failed; falling back to direct download", e);
+    // fallback direct download
+    const a = document.createElement("a");
+    a.href = supplierDocUrl;
+    a.download = fileInfo.name || "document";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+};
+
+  return (
+    <div className="grid gap-2">
+      <label className="text-sm font-medium">Supplier document</label>
+
+      {supplierDocUrl ? (
+        <div
+          className="flex items-center justify-between rounded-lg border p-3"
+          style={{ backgroundColor: "#F3F5F8", borderColor: "#E9EDF1" }}
+        >
+          <div className="truncate text-sm font-medium" title={fileInfo.name}>
+            {fileInfo.name}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={{ backgroundColor: "#0B2A6B", color: "#fff", borderColor: "#0B2A6B" }}
+              onClick={onView}
+            >
+              View
+            </button>
+            <button type="button" className="btn btn-sm btn-ghost" onClick={onDownload}>
+              Download
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="text-xs text-gray-600">No document uploaded yet.</div>
+      )}
+
+      <input
+        type="file"
+        accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
+        className="file-input file-input-bordered w-full"
+        onChange={(e) => setDocFile(e.target.files?.[0] || null)}
+      />
+      <div className="text-xs text-gray-500 mt-1">Max 15MB. Upload to replace the current file.</div>
+    </div>
+  );
+}
+
+function SupplierMaterialsEditor({
+  loadingMaterials,
+  supplyCategories,       // ← array of selected categories
+  availableMaterials,
+  adding,
+  setAdding,
+  addMaterial,
+  myMaterials,
+  rowChanges,
+  setRowChanges,
+  setRow,
+  rowDirty,
+  saveRow,
+  removeRow,
+}) {
+  return (
+    <div className="space-y-4">
+      <h3 className="font-semibold text-sm">Materials you supply</h3>
+
+      {loadingMaterials ? (
+        <div className="text-sm">Loading…</div>
+      ) : (
+        <>
+          {/* Add new material */}
+          <div className="rounded-lg border p-3" style={{ backgroundColor: "#ffffff", borderColor: BORDER }}>
+            <div className="flex items-center justify-between mb-2">
+              <div className="text-sm font-medium">Add a material</div>
+              <div className="text-xs px-2 py-1 rounded-full" style={{ backgroundColor: CLOUD }}>
+                Category filter:{" "}
+                <span className="font-semibold">
+                  {supplyCategories.length ? supplyCategories.join(", ") : "—"}
+                </span>
+              </div>
+            </div>
+
+            <div className="grid md:grid-cols-5 gap-2">
+              <select
+                className="select select-bordered w-full"
+                value={adding.materialId}
+                onChange={(e) => setAdding((s) => ({ ...s, materialId: e.target.value }))}
+                disabled={!supplyCategories.length}
+              >
+                {!supplyCategories.length && <option value="">Select supply categories first…</option>}
+                {supplyCategories.length > 0 && <option value="">Select material…</option>}
+                {supplyCategories.length > 0 &&
+                  availableMaterials.map((m) => (
+                    <option key={m._id} value={m._id}>
+                      {m.name} ({m.category})
+                    </option>
+                  ))}
+              </select>
+              <input
+                type="number"
+                placeholder="Unit price"
+                className="input input-bordered w-full"
+                value={adding.price}
+                onChange={(e) => setAdding((s) => ({ ...s, price: e.target.value }))}
+              />
+              <input
+                type="number"
+                placeholder="Lead time (days)"
+                className="input input-bordered w-full"
+                value={adding.leadTimeDays}
+                onChange={(e) => setAdding((s) => ({ ...s, leadTimeDays: e.target.value }))}
+              />
+              <input
+                type="number"
+                placeholder="Min order"
+                className="input input-bordered w-full"
+                value={adding.minOrderQty}
+                onChange={(e) => setAdding((s) => ({ ...s, minOrderQty: e.target.value }))}
+              />
+              <div className="flex items-center gap-3">
+                <label className="label cursor-pointer gap-2">
+                  <span className="label-text text-sm">Active</span>
+                  <input
+                    type="checkbox"
+                    className="checkbox"
+                    checked={adding.active}
+                    onChange={(e) => setAdding((s) => ({ ...s, active: e.target.checked }))}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  style={{ backgroundColor: NAVY, color: "#fff", borderColor: NAVY }}
+                  onClick={addMaterial}
+                  disabled={!adding.materialId}
+                >
+                  Add
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Edit existing links */}
+          {myMaterials.length === 0 ? (
+            <div className="text-sm text-gray-600">No linked raw materials yet.</div>
+          ) : (
+            <div className="overflow-auto rounded-lg border" style={{ borderColor: BORDER }}>
+              <table className="min-w-full text-sm">
+                <thead className="sticky top-0 z-10" style={{ backgroundColor: CLOUD }}>
+                  <tr className="text-left">
+                    <th className="px-3 py-2">Material</th>
+                    <th className="px-3 py-2">UOM</th>
+                    <th className="px-3 py-2">Unit price</th>
+                    <th className="px-3 py-2">Lead time (days)</th>
+                    <th className="px-3 py-2">Min order</th>
+                    <th className="px-3 py-2">Status</th>
+                    <th className="px-3 py-2 w-48">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {myMaterials.map((link, idx) => {
+                    const id = link._id;
+                    const draft = rowChanges[id] || {};
+                    const val = (key, fallback = "") =>
+                      draft[key] !== undefined ? draft[key] : (link[key] ?? fallback);
+                    const rowBg = idx % 2 === 0 ? "#ffffff" : "#FBFCFE";
+
+                    return (
+                      <tr key={id} className="border-t" style={{ backgroundColor: rowBg, borderColor: BORDER }}>
+                        <td className="px-3 py-2">
+                          <div className="font-medium">{link.material?.name}</div>
+                          <div className="text-xs text-gray-500">{link.material?.category}</div>
+                        </td>
+                        <td className="px-3 py-2">{link.material?.uom}</td>
+                        <td className="px-3 py-2">
+                          <input
+                            type="number"
+                            className="input input-bordered input-xs w-32"
+                            value={val("price", "")}
+                            onChange={(e) => setRow(id, "price", e.target.value)}
+                          />
+                        </td>
+                        <td className="px-3 py-2">
+                          <input
+                            type="number"
+                            className="input input-bordered input-xs w-28"
+                            value={val("leadTimeDays", "")}
+                            onChange={(e) => setRow(id, "leadTimeDays", e.target.value)}
+                          />
+                        </td>
+                        <td className="px-3 py-2">
+                          <input
+                            type="number"
+                            className="input input-bordered input-xs w-24"
+                            value={val("minOrderQty", "")}
+                            onChange={(e) => setRow(id, "minOrderQty", e.target.value)}
+                          />
+                        </td>
+                        <td className="px-3 py-2">
+                          <span
+                            className="px-2 py-1 rounded-full text-xs font-medium"
+                            style={{
+                              backgroundColor: val("active", link.active) ? "#ECFDF5" : "#F3F4F6",
+                              color: val("active", link.active) ? OK : "#6B7280",
+                            }}
+                          >
+                            {val("active", link.active) ? "Active" : "Inactive"}
+                          </span>
+                          <label className="label cursor-pointer ml-3">
+                            <input
+                              type="checkbox"
+                              className="checkbox checkbox-sm"
+                              checked={!!val("active", link.active)}
+                              onChange={(e) => setRow(id, "active", e.target.checked)}
+                            />
+                          </label>
+                        </td>
+                        <td className="px-3 py-2">
+                          <button
+                            type="button"
+                            className="btn btn-xs"
+                            style={{ backgroundColor: NAVY, color: "#fff", borderColor: NAVY }}
+                            disabled={!rowDirty(id)}
+                            onClick={() => saveRow(id)}
+                          >
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-xs ml-2"
+                            disabled={!rowDirty(id)}
+                            onClick={() =>
+                              setRowChanges((r) => {
+                                const n = { ...r };
+                                delete n[id];
+                                return n;
+                              })
+                            }
+                          >
+                            Reset
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-xs ml-2"
+                            style={{ backgroundColor: DANGER, color: "#fff", borderColor: DANGER }}
+                            onClick={() => removeRow(id)}
+                          >
+                            Delete
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/* ---------- tiny helpers ---------- */
+function fileInfoFromUrl(url) {
+  if (!url) return { name: "—", ext: "" };
+  try {
+    const u = new URL(url, API_BASE);
+    const name = decodeURIComponent(u.pathname.split("/").pop() || "file");
+    const ext = (name.split(".").pop() || "").toLowerCase();
+    return { name, ext };
+  } catch {
+    const name = url.split("/").pop() || "file";
+    const ext = (name.split(".").pop() || "").toLowerCase();
+    return { name, ext };
+  }
 }
 
 function InfoRow({ label, value }) {
