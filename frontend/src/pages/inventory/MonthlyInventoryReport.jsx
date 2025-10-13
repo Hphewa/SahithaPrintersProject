@@ -1,26 +1,29 @@
 // frontend/src/pages/inventory/MonthlyInventoryReport.jsx
+//Bring in React hooks for state, side-effects, and memoized calculations.
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { fetchInventoryMonthly } from "../../services/api";
-import { exportInventoryMonthlyPDF } from "../../reports/inventoryMonthlyPdf";
+import { fetchInventoryMonthly } from "../../services/api";//Your API call that fetches the monthly report JSON from the backend.
+import { exportInventoryMonthlyPDF } from "../../reports/inventoryMonthlyPdf";//Function that turns the loaded report into a nicely formatted PDF.
 
 import {
   ResponsiveContainer,
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
-} from "recharts";
+} from "recharts";//Recharts components for drawing the “Alerts by Category” bar chart.
 
+//Re-usable colors for consistent styling.
 const NAVY = "#0B2A6B";
 const SLATE = "#64748B";
-
+//Pulls ?month=YYYY-MM (or other params) from the current URL.
 function useQuery() {
   const { search } = useLocation();
   return new URLSearchParams(search);
-}
+}//uery to read params, navigate to push/replace URL, loc to know current path & search.
 
 export default function MonthlyInventoryReport() {
   const query = useQuery();
   const navigate = useNavigate();
   const loc = useLocation();
+  //query to read params, navigate to push/replace URL, loc to know current path & search.
 
   const [month, setMonth] = useState(() => {
     const q = query.get("month");
@@ -44,7 +47,7 @@ export default function MonthlyInventoryReport() {
     navigate({ pathname: loc.pathname, search: s.toString() }, { replace: true });
   }, [month, loc.pathname, loc.search, navigate]);
 
-  // load report
+  // load report//on mount whenever month changes
   useEffect(() => {
     (async () => {
       setLoading(true);
@@ -60,6 +63,9 @@ export default function MonthlyInventoryReport() {
     })();
   }, [month]);
 
+  //If a report is loaded, pass it to your PDF builder.
+
+//Show a spinner state and catch errors.
   async function onDownload() {
     if (!report) return;
     try {
@@ -74,7 +80,7 @@ export default function MonthlyInventoryReport() {
       setDownloading(false);
     }
   }
-
+//Data for the Recharts bar chart
   const barData = useMemo(
     () =>
       Object.entries(report?.alertsByCategory || {}).map(([k, v]) => ({
@@ -262,7 +268,7 @@ export default function MonthlyInventoryReport() {
                 </tbody>
               </table>
             </div>
-          </SectionCard>
+          </SectionCard>//Search box filters the snapshot rows.Sticky header; scrollable body.Severity shown as colored badges (critical/red, low/amber, ok/green).
 
           {/* Risk & Predictions */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
@@ -313,7 +319,7 @@ export default function MonthlyInventoryReport() {
 }
 
 /* ---------- small UI helpers ---------- */
-
+//A consistent white card with a title and content area.
 function SectionCard({ title, children }) {
   return (
     <section
@@ -329,7 +335,7 @@ function SectionCard({ title, children }) {
     </section>
   );
 }
-
+//A small card showing one metric; has an emoji icon, label, and value.
 function KpiCard({ label, value, icon }) {
   return (
     <div
@@ -347,6 +353,7 @@ function KpiCard({ label, value, icon }) {
   );
 }
 
+//Generic table with a colored header row.Accepts columns (head) and row arrays (rows), so you can reuse it.
 function SimpleTable({ title, head, rows, accent = SLATE }) {
   return (
     <section

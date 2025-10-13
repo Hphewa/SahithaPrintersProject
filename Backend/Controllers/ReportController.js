@@ -1,11 +1,12 @@
+//Gathers all the data for a given month (alerts opened/resolved, category summaries, top at-risk items, predicted stockouts, current snapshot, etc.) and returns a single structured JSON payload for the UI and for the PDF.
 const dayjs = require("dayjs");
 const mongoose = require("mongoose");
-
 const RawMaterial = require("../Model/RawMaterial");
 const StockAlert = require("../Model/StockAlert");
 const StockTransaction = require("../Model/StockTransaction");
 
 // Parse ?month=YYYY-MM (defaults to current month)
+//If a valid YYYY-MM is provided, use that month; otherwise use the current month.
 function monthRange(monthStr) {
   const start = monthStr && /^\d{4}-\d{2}$/.test(monthStr)
     ? dayjs(`${monthStr}-01`)
@@ -42,19 +43,29 @@ async function avgDailyUsageLast30() {
 exports.inventoryMonthly = async (req, res) => {
   try {
     const { month } = req.query;
-    const { start, end, label, daysInMonth } = monthRange(month);
+    const { start, end, label, daysInMonth } = monthRange(month);//Resolve the month window and some helpers.
 
     // 1) Snapshot of all materials
+    //Load every SKU (for category summaries, risk lists, and snapshot).
+
+//Build a quick map by _id to join with alerts.
     const materials = await RawMaterial.find().lean();
     const matsById = new Map(materials.map(m => [String(m._id), m]));
 
     // 2) Alerts opened/closed in the month
+    //opened: any alert created during the month.
+
+//resolved: any alert that became “resolved” during the month.
+
     const [opened, resolved] = await Promise.all([
       StockAlert.find({ createdAt: { $gte: start, $lte: end } }).lean(),
       StockAlert.find({ status: "resolved", updatedAt: { $gte: start, $lte: end } }).lean(),
     ]);
 
     // 3) Counts for charts
+    //Bucket “opened” alerts by category (for the bar chart).
+
+      //Also count severities if you need that KPI.
     const severityCounts = { critical: 0, low: 0, atRisk: 0 };
     const alertsByCategory = {};
     for (const a of opened) {
@@ -68,6 +79,7 @@ exports.inventoryMonthly = async (req, res) => {
     }
 
     // 4) Daily trend within the month
+    //Two arrays sized to the month: how many alerts opened vs resolved each day.
     const labels = Array.from({ length: daysInMonth }, (_, i) => String(i + 1));
     const created = Array.from({ length: daysInMonth }, () => 0);
     const resolvedPerDay = Array.from({ length: daysInMonth }, () => 0);
@@ -75,6 +87,7 @@ exports.inventoryMonthly = async (req, res) => {
     for (const a of resolved) resolvedPerDay[dayjs(a.updatedAt).date() - 1] += 1;
 
     // 5) Category summary from snapshot
+    //For each category: count SKUs, sum qty, count how many are below min and critical, compute % below min.
     const catMap = {};
     for (const m of materials) {
       const cat = m.category || "Other";
@@ -154,6 +167,7 @@ exports.inventoryMonthly = async (req, res) => {
       .sort((a, b) => a.daysOfCover - b.daysOfCover);
 
     // 9) KPIs
+    //Key numbers for the header.
     const kpis = {
       totalSkus: materials.length,
       alertsOpened: opened.length,
@@ -162,6 +176,7 @@ exports.inventoryMonthly = async (req, res) => {
     };
 
     // 10) Current raw-material snapshot
+    //Flattens SKUs into simple rows with computed severity for the UI/PDF.
     const materialsSnapshot = materials.map(m => {
       const min = Number(m.reorderLevel || 0);
       const qty = Number(m.quantity || 0);
@@ -177,7 +192,7 @@ exports.inventoryMonthly = async (req, res) => {
         severity,
       };
     });
-
+    //A clean, single payload the frontend can render (and pass into the PDF maker).
     return res.json({
       ok: true,
       data: {

@@ -24,7 +24,7 @@ const GRID = "#E5E7EB";        // Grid/axis
 const CARD = "#F8FAFC";        // Card bg
 
 // Same bar width everywhere
-const BAR_SIZE = 28;
+const BAR_SIZE = 20;
 
 // When a category has more than this, split into two charts
 const MAX_PER_CHART = 12;
@@ -40,7 +40,7 @@ function splitIfLong(arr) {
 }
 
 export default function StockCategoryCharts() {
-  const socket = useSocket();
+  const socket = useSocket(); 
   const [materials, setMaterials] = useState([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
