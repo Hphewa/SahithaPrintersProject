@@ -1,6 +1,10 @@
+//React hooks (from React) - features provided by the React library.
 import { useEffect, useMemo, useRef, useState } from "react";
+// smooth SPA navigation, use it to go back to the dashboard
 import { Link } from "react-router-dom";
+// your own file that wraps API calls
 import { getMonthlyReport } from "../../../services/api";
+// Recharts components (chart library)
 import {
   BarChart,
   Bar,
@@ -17,11 +21,14 @@ import {
   Legend,
 } from "recharts";  //popular charting library
 
+//jsPDF – library to create PDFs in the browser (start pages, draw text, lines, images).
 import { jsPDF } from "jspdf";
+//jspdf-autotable – a plugin that adds nice tables to jsPDF (auto column widths, headers, etc.).
 import autoTable from "jspdf-autotable";
 
 /* === Brand / theme (UI-only) === */
-const NAVY = [31, 58, 138]; // #1f3a8a
+const NAVY = [31, 58, 138]; //  RGB numbers [R, G, B] - #1f3a8a
+//Used to color bars/slices/lines in Recharts
 const COLORS = [
   "#2563eb",
   "#10b981",
@@ -33,24 +40,42 @@ const COLORS = [
 ];
 const BG = "#F3F5F8";
 
+
+// show these statuses in this exact order (even if the count is 0)
+const ORDER_STATUS_ORDER = [
+  "submitted",
+  "confirmed",
+  "designing",
+  "printing",
+  "ready",
+  "completed",
+  "cancelled",
+];
+
+
 /* === Month helpers === */
 //string like "2025-09"
+//turns a date into text like "YYYY-MM"
 function ymString(d = new Date()) {
-  const y = d.getFullYear();
+  const y = d.getFullYear();  
   const m = String(d.getMonth() + 1).padStart(2, "0");
   return `${y}-${m}`;
 }
 
 //splits that into { year, month }.
 function parseYM(ym) {
-  const [y, m] = ym.split("-").map(Number);
+  const [y, m] = ym.split("-").map(Number); //// ["2025","10"] → [2025, 10]
   return { year: y, month: m };
 }
 
 /* === SVG→PNG for PDF (unchanged logic) === */
+//Pixel–millimetre helpers (for PDF images)
+//convert millimetres → pixels --- SVG charts to PNG for the PDF
 const PX_PER_MM = 96 / 25.4;
 const px = (mm) => Math.round(mm * PX_PER_MM);
 
+
+//Recharts draws charts as SVG - jsPDF is happier if we give it a bitmap image (PNG/JPEG).
 function svgToPngDataUrl(svgEl, outWpx, outHpx) {
   return new Promise((resolve, reject) => {
     try {
@@ -74,6 +99,8 @@ function svgToPngDataUrl(svgEl, outWpx, outHpx) {
       const blob = new Blob([xml], { type: "image/svg+xml;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const img = new Image();
+      //Load that SVG as an Image
+      //Canvas is the exact pixel size we asked for
       img.onload = () => {
         try {
           const canvas = document.createElement("canvas");
@@ -102,13 +129,20 @@ function svgToPngDataUrl(svgEl, outWpx, outHpx) {
   });
 }
 
-/* === narrative for pie (unchanged logic) === */
+/* === narrative for pie - summarizes the pie data into a clean, readable paragraph  === */
+
 function describePie(counts) {
+  //Add everything up
   const total = Object.values(counts).reduce((a, b) => a + b, 0) || 0;
+  //If there’s no data, return a short message
   if (!total) return "No quotations were created this month.";
+  //Sort categories by biggest first
   const pairs = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  //Pick the top category
   const [topName, topVal] = pairs[0];
+  //Helper to compute percentages
   const pct = (n) => Math.round((n / total) * 100);
+  //Build “k v%” parts for each slice
   const parts = pairs.map(([k, v]) => `${k} ${pct(v)}%`);
   const top2 = pairs[1]
     ? `; next was ${pairs[1][0]} (${pct(pairs[1][1])}%)`
@@ -119,12 +153,13 @@ function describePie(counts) {
 }
 
 export default function OMMonthlyReport() {
-  const [ym, setYm] = useState(ymString());
-  const { year, month } = useMemo(() => parseYM(ym), [ym]);
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const exportRef = useRef(null);
+  const [ym, setYm] = useState(ymString()); // selected month (text).
+  const { year, month } = useMemo(() => parseYM(ym), [ym]); // 
+  const [data, setData] = useState(null);  // // report from the backend
+  const [loading, setLoading] = useState(true);  // show "Loading..."
+  const exportRef = useRef(null);  // lets us find hidden charts in the DOM when creating the PDF.
 
+  //Load data from backend - year or month changes, we call the API getMonthlyReport
   async function load() {
     setLoading(true);
     try {
@@ -142,10 +177,17 @@ export default function OMMonthlyReport() {
     load(); /* eslint-disable-next-line */
   }, [year, month]);
 
-  const ordersStatus = useMemo(() => {
-    const s = data?.orders?.byStatus || {};
-    return Object.entries(s).map(([k, v]) => ({ name: k, value: v }));
-  }, [data]);
+  //Prepare chart data (convert object → array)
+  //Recharts wants arrays like [{name:'confirmed', value:5}]
+  //useMemos build those arrays when data changes.
+const ordersStatus = useMemo(() => {
+  const s = data?.orders?.byStatus || {};
+  return ORDER_STATUS_ORDER.map((name) => ({
+    name,
+    value: Number(s[name] || 0), // default 0 if backend omitted it
+  }));
+}, [data]);
+
 
   const quotesStatus = useMemo(() => {
     const s = data?.quotations?.byStatus || {};
@@ -153,19 +195,23 @@ export default function OMMonthlyReport() {
   }, [data]);
 
   /* === PDF (A4 portrait) — logic preserved === */
+  //Create the PDF when user clicks “Download PDF”
   const onDownloadPdf = async () => {
     try {
+      //Wait 150ms so the hidden charts finish rendering.
       await new Promise((r) => setTimeout(r, 150));
 
+      //Start an A4, portrait jsPDF; set page width W, margins M, gaps.
       const pdf = new jsPDF({ orientation: "p", unit: "mm", format: "a4" });
       const W = pdf.internal.pageSize.getWidth();
       const M = 10;
       const GAP = 8;
 
       // Header
+      //Header: logo, shop name, address, “Monthly Summary — {Month Year}”, a divider line.
       const SHOP_NAME = "Sahitha Printers";
       const ADDRESS =
-        "No. 123, Main Street, Maharagama, Sri Lanka • +94 77 000 0000";
+        "No.175, High Level Road, Pannipitiya, Sri Lanka • +94 77 782 5703";
       try {
         const img = new Image();
         // file lives in: frontend/public/sahithLogo.jpg
@@ -197,7 +243,9 @@ export default function OMMonthlyReport() {
       pdf.setLineWidth(0.7);
       pdf.line(M, M + 24, W - M, M + 24);
 
+
       // KPIs
+      //KPIs row: draw 4 small boxes (New Orders, New Quotations, New Customers, Revenue).
       const kpiY = M + 30;
       const kpiBoxW = (W - M * 2 - GAP * 3) / 4;
       const kpiBoxH = 26;
@@ -234,6 +282,7 @@ export default function OMMonthlyReport() {
       });
 
       // Row 1: card with description + pie
+      //write a paragraph that explains quotation distribution, then add a pie chart image.
       const row1Y = kpiY + kpiBoxH + GAP;
       const cardPad = 6;
       const cardW = W - 2 * M;
@@ -307,6 +356,7 @@ export default function OMMonthlyReport() {
       }
 
       // Row 2: big centered bar
+      //Row 2 title + bar chart image: “Order process status of the month”, then add the bar chart image (SVG→PNG).
       const row2Y = row1Y + cardH + GAP;
       pdf.setTextColor(17, 24, 39);
       pdf.setFont("helvetica", "bold");
@@ -336,6 +386,7 @@ export default function OMMonthlyReport() {
       }
 
       // Page 2
+      //Page 2: three tables (Customers, Orders, Quotations) using autoTable.
       pdf.addPage();
       pdf.setTextColor(...NAVY);
       pdf.setFont("helvetica", "bold");
@@ -434,9 +485,11 @@ export default function OMMonthlyReport() {
         columnStyles: { 1: { halign: "right" } },
       });
 
+      //Finally pdf.save("Monthly_Summary_{Month Year}.pdf").
       pdf.save(`Monthly_Summary_${label}.pdf`);
     } catch (err) {
       console.error("[PDF]", err);
+      //Any error → show alert.
       alert(`Failed to generate PDF: ${err?.message || err}`);
     }
   };
@@ -454,6 +507,7 @@ export default function OMMonthlyReport() {
               Charts and KPIs for the selected month.
             </p>
           </div>
+    
           <div className="flex items-center gap-2 no-print">
             <input
               type="month"
@@ -486,6 +540,7 @@ export default function OMMonthlyReport() {
       </div>
 
       {/* Content */}
+      {/* Content area we also use for export (ref) */}
       <div
         className="max-w-6xl mx-auto px-4 py-6 space-y-6"
         id="export-root"
@@ -501,7 +556,7 @@ export default function OMMonthlyReport() {
           </div>
         ) : (
           <>
-            {/* KPIs */}
+            {/* KPIs - key (most important)*/}
             <div className="grid gap-4 md:grid-cols-4">
               <KPI title="New Orders" value={data.monthNew?.orders ?? 0} />
               <KPI
@@ -521,13 +576,16 @@ export default function OMMonthlyReport() {
             </div>
 
             {/* Row 1: Bar + Pie */}
+            {/*  2) Row with:
+           - Bar chart: Orders by Status (this month)
+           - Pie chart: Quotations by Status (this month) */}
             <div className="grid gap-6 lg:grid-cols-2">
               <Card title="Orders by Status (this month)">
                 <div data-chart="orders-status">
                   <ResponsiveContainer width="100%" height={300}>
                     <BarChart data={ordersStatus}>
                       <CartesianGrid strokeDasharray="3 3" />
-                      <XAxis dataKey="name" />
+                     <XAxis dataKey="name" interval={0} angle={-10} textAnchor="end" />
                       <YAxis allowDecimals={false} />
                       <Tooltip />
                       <Bar dataKey="value" name="Orders">
@@ -564,6 +622,9 @@ export default function OMMonthlyReport() {
             </div>
 
             {/* Row 2: Lines */}
+            {/*   3) Row with:
+           - Line chart: Orders Created (daily)
+           - Line chart: Quotations Created (daily) */}
             <div className="grid gap-6 lg:grid-cols-2">
               <Card title="Orders Created (daily)">
                 <ResponsiveContainer width="100%" height={280}>
@@ -591,6 +652,7 @@ export default function OMMonthlyReport() {
             </div>
 
             {/* Totals */}
+            {/*   4) Totals row (3 subtle KPI cards) */}
             <div className="grid gap-4 md:grid-cols-3">
               <KPI
                 subtle
@@ -610,6 +672,9 @@ export default function OMMonthlyReport() {
             </div>
 
             {/* Hidden export-only fixed charts (unchanged) */}
+            {/*  - Off-screen fixed-size PieChart (no animation)
+        - Off-screen fixed-size BarChart (no animation)
+        (These are the SVGs we snapshot for the PDF.) */}
             <div
               style={{
                 position: "absolute",
@@ -659,6 +724,7 @@ export default function OMMonthlyReport() {
 }
 
 /* === Presentational components only (no logic changes) === */
+//a small card that shows one Key Performance Indicator number.
 function KPI({ title, value, subtle = false }) {
   return (
     <div
@@ -673,6 +739,9 @@ function KPI({ title, value, subtle = false }) {
     </div>
   );
 }
+
+//a generic container card with a title bar. You put any content inside it (charts, tables, etc.)
+
 function Card({ title, children }) {
   return (
     <div className="bg-white shadow rounded-2xl p-4 md:p-5">

@@ -261,7 +261,7 @@ export default function OrderManagerDashboard() {
           {/* Quick Actions (no "Go to dashboard") */}
           <Board title="⚙️ Quick Actions">
             <div className="grid sm:grid-cols-2 gap-3">
-              <ActionCard title="Create new quotation" to="/order-manager/quotations" desc="Start with a customer request" />
+              <ActionCard title="View all quotations" to="/order-manager/quotations" desc="Start with a customer request" />
               <ActionCard title="View all orders" to="/order-manager/orders" desc="Update stages & verify payments" />
               <ActionCard title="Monthly reports" to="/order-manager/reports/monthly" desc="Charts & KPIs" />
             </div>

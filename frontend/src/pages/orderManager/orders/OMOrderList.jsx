@@ -22,11 +22,21 @@ const titleCase = (s) => (s || "").replace(/(^|_)\w/g, (m) => m.toUpperCase());
 /* ---------- badges ---------- */
 function StatusPill({ s }) {
   const st = String(s || "-").toLowerCase();
+
+  // default grey
   let cls = "bg-gray-100 text-gray-700 border-gray-200";
+
+  // keep existing colors
   if (st === "completed") cls = "bg-emerald-100 text-emerald-700 border-emerald-200";
   else if (st === "ready") cls = "bg-amber-100 text-amber-700 border-amber-200";
-  else if (["printing","designing","confirmed","submitted"].includes(st)) cls = "bg-slate-100 text-slate-700 border-slate-200";
   else if (st === "cancelled") cls = "bg-rose-100 text-rose-700 border-rose-200";
+  else if (st === "submitted") cls = "bg-slate-100 text-slate-700 border-slate-200";
+
+  // 👇 requested changes:
+  else if (st === "confirmed") cls = "bg-sky-100 text-sky-700 border-sky-200";        // light blue
+  else if (st === "designing") cls = "bg-pink-100 text-pink-700 border-pink-200";     // light pink
+  else if (st === "printing")  cls = "bg-violet-100 text-violet-700 border-violet-200"; // light purple
+
   return (
     <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-xs font-medium ${cls}`}>
       <span className="h-1.5 w-1.5 rounded-full bg-current opacity-75" />
