@@ -1,4 +1,3 @@
-// frontend/src/pages/work/MyTasks.jsx
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { listMyTasks, updateTask, getCurrentUser } from "../../services/api";
@@ -79,7 +78,7 @@ function PriorityChip({ p }) {
   return <Chip title="Priority">{text}</Chip>;
 }
 
-/* Buttons: primary, soft, outline navy, outline danger */
+/* Buttons */
 function Btn({ children, onClick, disabled, variant="primary", size="md", icon }) {
   const sizes = {
     sm: "h-8 px-3 text-sm",
@@ -106,13 +105,13 @@ function Btn({ children, onClick, disabled, variant="primary", size="md", icon }
   );
 }
 
-/* Segmented tabs like screenshot */
+/* Segmented tabs — Assigned, In progress, Done, Cancel, All */
 const tabs = [
-  { key: "active", label: "Active" },
-  { key: "blocked", label: "Blocked" },
-  { key: "overdue", label: "Overdue" }, // derived in UI only
-  { key: "done", label: "Done" },
-  { key: "all", label: "All" },
+  { key: "assigned",    label: "Assigned" },
+  { key: "in_progress", label: "In progress" },
+  { key: "done",        label: "Done" },
+  { key: "cancel",      label: "Cancel" },   // maps to status "cancelled"
+  { key: "all",         label: "All" },
 ];
 function Segments({ value, onChange }) {
   return (
@@ -148,7 +147,7 @@ export default function MyTasks() {
 
   const [sp, setSP] = useSearchParams();
   const [q, _setQ] = useState(sp.get("q") || "");
-  const [filter, _setFilter] = useState(sp.get("filter") || "active");
+  const [filter, _setFilter] = useState(sp.get("filter") || "all"); // default to All
 
   const searchRef = useRef(null);
   const debounceRef = useRef(null);
@@ -164,9 +163,6 @@ export default function MyTasks() {
   // keyboard shortcuts
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key === "/" && !e.metaKey && !e.ctrlKey) {
-        e.preventDefault(); searchRef.current?.focus();
-      }
       if ((e.key === "r" || e.key === "R") && !e.metaKey && !e.ctrlKey) load();
     };
     window.addEventListener("keydown", onKey);
@@ -181,17 +177,20 @@ export default function MyTasks() {
     return "Assigned Tasks";
   }, [rows]);
 
-  // derived list, including “overdue” tab
+  // derived list based on new tabs
   const data = useMemo(() => {
     let f = rows;
-    if (filter === "active")
-      f = rows.filter((t) => !["done", "cancelled"].includes(t.status) && t.status !== "blocked");
-    else if (filter === "blocked")
-      f = rows.filter((t) => t.status === "blocked");
-    else if (filter === "done")
+
+    if (filter === "assigned") {
+      f = rows.filter((t) => t.status === "assigned");
+    } else if (filter === "in_progress") {
+      f = rows.filter((t) => t.status === "in_progress");
+    } else if (filter === "done") {
       f = rows.filter((t) => t.status === "done");
-    else if (filter === "overdue")
-      f = rows.filter((t) => (daysLeft(t.dueDate) ?? 99999) < 0);
+    } else if (filter === "cancel") {
+      f = rows.filter((t) => t.status === "cancelled");
+    }
+    // "all" shows everything
 
     if (q) {
       f = f.filter((t) => {
@@ -243,32 +242,13 @@ export default function MyTasks() {
               <h2 className="text-xl md:text-2xl font-semibold text-[var(--navy)]">{heading}</h2>
               <p className="text-sm text-slate-500">Quick overview and shortcuts to keep work moving.</p>
             </div>
-            <Btn variant="primary" size="lg" onClick={() => setFilter("active")}>
-              View my tasks
-            </Btn>
+            {/* (no extra buttons) */}
           </div>
 
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
             <Segments value={filter} onChange={setFilter} />
             <div className="flex items-center gap-2">
-              <div className="relative">
-                <input
-                  ref={searchRef}
-                  className="h-10 w-80 rounded-xl border border-slate-200 bg-white px-3 pr-8 text-sm text-slate-700 placeholder:text-slate-400 outline-none focus:ring-4 focus:ring-[rgba(11,42,107,.14)]"
-                  placeholder="Search order / product / customer   ( / to focus )"
-                  value={q}
-                  onChange={(e) => setQ(e.target.value)}
-                />
-                {q && (
-                  <button
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                    onClick={() => setQ("")}
-                    title="Clear"
-                  >
-                    ×
-                  </button>
-                )}
-              </div>
+              {/* (search removed) */}
               <Btn variant="soft" size="lg" onClick={load}>Refresh</Btn>
             </div>
           </div>
@@ -309,6 +289,11 @@ export default function MyTasks() {
                 ? "#F39C12"
                 : NAVY;
 
+            const isAssigned = t.status === "assigned";
+            const isInProgress = t.status === "in_progress";
+            const isDone = t.status === "done";
+            const cancelDisabled = isInProgress || isDone;
+
             return (
               <div
                 key={t._id}
@@ -344,9 +329,6 @@ export default function MyTasks() {
                     <Btn
                       variant="primary"
                       onClick={() => { setActiveTask(t); setOpen(true); }}
-                      icon={<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
-                        <path d="M5 12h14M12 5l7 7-7 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                      </svg>}
                     >
                       View
                     </Btn>
@@ -357,19 +339,23 @@ export default function MyTasks() {
                       </Btn>
                     )}
 
-                    {t.status !== "blocked" && (
-                      <Btn variant="outlineDanger" onClick={() => setStatus(t, "blocked")}>
-                        Block
-                      </Btn>
-                    )}
-                    {t.status === "blocked" && (
+                    {/* Start / Mark done / Cancel with disable logic */}
+                    {isAssigned && (
                       <Btn variant="outlineNavy" onClick={() => setStatus(t, "in_progress")}>
-                        Unblock
+                        Start
                       </Btn>
                     )}
-
+                    {isInProgress && (
+                      <Btn variant="primary" onClick={() => setStatus(t, "done")}>
+                        Mark done
+                      </Btn>
+                    )}
                     {t.status !== "cancelled" && (
-                      <Btn variant="outlineNavy" onClick={() => setStatus(t, "cancelled")}>
+                      <Btn
+                        variant="outlineNavy"
+                        onClick={() => !cancelDisabled && setStatus(t, "cancelled")}
+                        disabled={cancelDisabled}
+                      >
                         Cancel
                       </Btn>
                     )}

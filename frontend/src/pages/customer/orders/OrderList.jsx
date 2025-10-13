@@ -57,11 +57,15 @@ const PILL_BASE =
 function StatusPill({ status }) {
   const s = String(status || "-").toLowerCase();
   let cls = "bg-gray-100 text-gray-700 border-gray-200";
-  if (s === "completed") cls = "bg-emerald-100 text-emerald-700 border-emerald-200";
+
+  // 🎨 requested colors
+  if (s === "cancelled") cls = "bg-red-100 text-red-700 border-red-200";
+  else if (s === "confirmed") cls = "bg-sky-100 text-sky-700 border-sky-200";
+  else if (s === "printing") cls = "bg-purple-100 text-purple-700 border-purple-200";
+  else if (s === "designing") cls = "bg-pink-100 text-pink-700 border-pink-200";
   else if (ORDER_READY_MATCHERS.some((k) => s.includes(k)))
-    cls = "bg-amber-100 text-amber-700 border-amber-200";
-  else if (s === "printing" || s === "designing" || s === "confirmed")
-    cls = "bg-slate-100 text-slate-700 border-slate-200";
+    cls = "bg-amber-100 text-amber-700 border-amber-200"; // ready
+  else if (s === "completed") cls = "bg-emerald-100 text-emerald-700 border-emerald-200";
 
   return (
     <span className={`${PILL_BASE} ${cls}`}>

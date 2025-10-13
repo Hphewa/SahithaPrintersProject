@@ -37,24 +37,17 @@ const fmtLKR = (n) =>
       }).format(n)
     : "—";
 
-/* ---------- Theme (light background, vivid cards) ---------- */
+/* ---------- Theme ---------- */
 const T = {
-  // page + header
   bgPage: "#F5F7FB",
   headerA: "#0B1F44",
   headerB: "#0E2A66",
-
-  // borders/ink
   border: "#D8E0EA",
-
-  // card tints
   blueSoft:   "#E8F1FF",
   indigoSoft: "#EBEDFF",
   greenSoft:  "#E6FBF2",
   amberSoft:  "#FFEBD6",
   purpleSoft: "#F1ECFF",
-
-  // subtle shadow
   shadow:
     "0 1px 1px rgba(16,24,40,0.02), 0 4px 10px rgba(16,24,40,0.06), inset 0 0 0 1px rgba(255,255,255,0.6)",
 };
@@ -170,27 +163,6 @@ function Timeline({ status }) {
   );
 }
 
-function MetaItem({ icon, label, primary, secondary }) {
-  return (
-    <div className="flex gap-3 items-start min-w-0">
-      <div
-        className="h-9 w-9 rounded-lg grid place-items-center shrink-0"
-        style={{
-          background: "rgba(255,255,255,0.14)",
-          border: "1px solid rgba(255,255,255,0.25)",
-        }}
-      >
-        {icon}
-      </div>
-      <div className="min-w-0">
-        <div className="text-[11px] uppercase tracking-wide opacity-80">{label}</div>
-        <div className="font-semibold truncate">{primary || "—"}</div>
-        {secondary ? <div className="text-sm opacity-90 truncate">{secondary}</div> : null}
-      </div>
-    </div>
-  );
-}
-
 function Info({ label, value }) {
   return (
     <div
@@ -207,46 +179,34 @@ function Info({ label, value }) {
   );
 }
 
-/* ---------- Single combined payment progress ---------- */
-function PaymentProgress({ total, advance = 0, finalAmt = 0 }) {
+//* ---------- Single combined payment progress (VERIFIED ONLY) ---------- */
+function PaymentProgress({ total, advVerified = 0, finVerified = 0 }) {
   if (!(total > 0)) return null;
-
-  const paid = Math.max(0, (advance || 0) + (finalAmt || 0));
+  const paid = Math.max(0, (advVerified || 0) + (finVerified || 0));
   const pct = Math.max(0, Math.min(100, Math.round((paid / total) * 100)));
-
   return (
-    <Card tint={T.greenSoft} border={T.border} title="Payment progress" sub="Advance + Final">
+    <Card tint={T.greenSoft} border={T.border} title="Payment progress" sub="Counts only verified receipts">
       <div className="flex items-center justify-between text-[12px] text-gray-800 mb-2">
-        <span>
-          Paid {fmtLKR(paid)} / {fmtLKR(total)}
-        </span>
+        <span>Paid {fmtLKR(paid)} / {fmtLKR(total)}</span>
         <span>{pct}%</span>
       </div>
-
-      <div
-        className="h-3 w-full rounded-full overflow-hidden"
-        style={{ background: "#E7F3ED", border: `1px solid ${T.border}` }}
-      >
-        <div
-          className="h-3"
-          style={{
-            width: `${pct}%`,
-            background: "linear-gradient(90deg,#0EA5A1,#047857)",
-          }}
-        />
+      <div className="h-3 w-full rounded-full overflow-hidden" style={{ background: "#E7F3ED", border: `1px solid ${T.border}` }}>
+        <div className="h-3" style={{ width: `${pct}%`, background: "linear-gradient(90deg,#0EA5A1,#047857)" }} />
       </div>
     </Card>
   );
 }
 
-/* ---------- Payment cards (two only) ---------- */
+
+/* ---------- Simplified Payment cards (Paid + Due only) ---------- */
 function PaymentCard({
   title,
   enabled,
-  currentAmount = 0,
+  paidAmount = 0,
   dueAmount = 0,
-  total = null,
   verified = false,
+  rejected = false,
+  needsReview = false,
   receiptUrl = null,
   file,
   setFile,
@@ -255,16 +215,17 @@ function PaymentCard({
   tint = "#fff",
   accent = "#0B1F44",
 }) {
-  const paid = Number(currentAmount) || 0;
-
-  const status =
-    paid > 0
-      ? verified
-        ? { text: "Paid • Verified", cls: "bg-emerald-50 text-emerald-700" }
-        : { text: "Paid • Pending verify", cls: "bg-amber-50 text-amber-700" }
-      : enabled
-      ? { text: "Pending", cls: "bg-sky-50 text-sky-700" }
-      : { text: "Unavailable", cls: "bg-gray-100 text-gray-600" };
+  const status = rejected
+    ? { text: "Rejected", cls: "bg-rose-50 text-rose-700" }
+    : needsReview
+    ? { text: "Waiting supplier verification", cls: "bg-sky-50 text-sky-700" }
+    : paidAmount > 0
+    ? verified
+      ? { text: "Paid • Verified", cls: "bg-emerald-50 text-emerald-700" }
+      : { text: "Paid • Pending verify", cls: "bg-amber-50 text-amber-700" }
+    : enabled
+    ? { text: "Pending", cls: "bg-sky-50 text-sky-700" }
+    : { text: "Unavailable", cls: "bg-gray-100 text-gray-600" };
 
   return (
     <Card
@@ -274,16 +235,15 @@ function PaymentCard({
       sub={helper}
       right={<span className={`text-xs font-semibold rounded-full px-2.5 py-0.5 ${status.cls}`}>{status.text}</span>}
     >
-      <div className="grid sm:grid-cols-3 gap-3">
-        <Info label="Current" value={fmtLKR(paid)} />
+      <div className="grid sm:grid-cols-2 gap-3">
+        <Info label="Paid" value={fmtLKR(Number(paidAmount) || 0)} />
         <Info label="Due" value={dueAmount == null ? "—" : fmtLKR(dueAmount)} />
-        <Info label="Total order" value={total == null ? "—" : fmtLKR(total)} />
       </div>
 
       <div className="mt-3 flex flex-col lg:flex-row lg:items-center gap-2">
         {receiptUrl ? (
           <a href={receiptUrl} target="_blank" rel="noreferrer" className="underline text-sm">
-            View receipt
+            Open receipt
           </a>
         ) : (
           <span className="text-sm text-gray-700">No receipt uploaded</span>
@@ -315,13 +275,19 @@ function PaymentCard({
             Upload receipt
           </button>
         </form>
+
+        {rejected && (
+          <div className="text-[12px] text-rose-700 mt-2">
+            Receipt was rejected by supplier. Please check and upload again.
+          </div>
+        )}
       </div>
     </Card>
   );
 }
 
 /* =======================================================
-   SupplyOrderDetail – light bg, colorful cards
+   SupplyOrderDetail
    ======================================================= */
 export default function SupplyOrderDetail() {
   const { id } = useParams();
@@ -363,6 +329,18 @@ export default function SupplyOrderDetail() {
   const total = row?._pricing?.total ?? (unit != null ? unit * (row?.quantity || 0) : null);
   const advDue = row?._pricing?.advanceDue ?? null;
 
+  // ---------- VERIFIED-ONLY amounts for the progress bar ----------
+  const advVerified = row?.advancePayment?.verified ? (row?.advancePayment?.amount || 0) : 0;
+  const finVerified = row?.finalPayment?.verified ? (row?.finalPayment?.amount || 0) : 0;
+
+  // ---------- Banners (rejected vs awaiting verify) ----------
+  const anyRejected =
+    !!(row?.advancePayment?.rejected || row?.finalPayment?.rejected);
+
+  const anyAwaitingVerify =
+    (!row?.advancePayment?.verified && !row?.advancePayment?.rejected && !!row?.advancePayment?.amount) ||
+    (!row?.finalPayment?.verified   && !row?.finalPayment?.rejected   && !!row?.finalPayment?.amount);
+
   async function doReceive(e) {
     e.preventDefault();
     if (!canReceive) return;
@@ -380,7 +358,7 @@ export default function SupplyOrderDetail() {
     }
   }
 
-  // Uploads
+  // Uploads (re-upload will flip any rejected back to "needs supplier verify" on backend)
   async function uploadAdvance(e) {
     e.preventDefault();
     if (!row) return;
@@ -474,31 +452,19 @@ export default function SupplyOrderDetail() {
                   label="Material"
                   primary={row.material?.name}
                   secondary={`${row.material?.materialId || "—"} • ${row.material?.category || "—"}`}
-                  icon={
-                    <svg width="16" height="16" fill="currentColor" className="opacity-90">
-                      <path d="M2 2h12v4H2V2zm0 6h12v6H2V8zm2-4h2v2H4V4zm0 6h2v2H4v-2zm4-6h2v2H8V4zm0 6h2v2H8v-2z" />
-                    </svg>
-                  }
+                  icon={<svg width="16" height="16" fill="currentColor" className="opacity-90"><path d="M2 2h12v4H2V2zm0 6h12v6H2V8zm2-4h2v2H4V4zm0 6h2v2H4v-2zm4-6h2v2H8V4zm0 6h2v2H8v-2z" /></svg>}
                 />
                 <MetaItem
                   label="Supplier"
                   primary={row.supplier?.name}
                   secondary={row.supplier?.company_name || "—"}
-                  icon={
-                    <svg width="16" height="16" fill="currentColor" className="opacity-90">
-                      <path d="M8 2a3 3 0 110 6 3 3 0 010-6zM2 14a6 6 0 1112 0H2z" />
-                    </svg>
-                  }
+                  icon={<svg width="16" height="16" fill="currentColor" className="opacity-90"><path d="M8 2a3 3 0 110 6 3 3 0 010-6zM2 14a6 6 0 1112 0H2z" /></svg>}
                 />
                 <MetaItem
                   label="Order info"
                   primary={`${row.quantity ?? 0} ${row.material?.uom ? row.material.uom : ""}`.trim()}
                   secondary={`Status: ${row.status || "—"}`}
-                  icon={
-                    <svg width="16" height="16" fill="currentColor" className="opacity-90">
-                      <path d="M3 3h10v2H3V3zm0 4h10v2H3V7zm0 4h7v2H3v-2z" />
-                    </svg>
-                  }
+                  icon={<svg width="16" height="16" fill="currentColor" className="opacity-90"><path d="M3 3h10v2H3V3zm0 4h10v2H3V7zm0 4h7v2H3v-2z" /></svg>}
                 />
               </div>
             </div>
@@ -516,6 +482,20 @@ export default function SupplyOrderDetail() {
       {/* ======= /Header ======= */}
 
       <div className="mx-auto px-6 py-6" style={{ width: "98vw", maxWidth: 1200 }}>
+        {/* Notices */}
+        {anyRejected && (
+          <div className="mb-4 rounded-lg px-4 py-3 text-sm"
+               style={{ background: "#FEF2F2", border: "1px solid #FECACA", color: "#7F1D1D" }}>
+            A receipt was <b>rejected by supplier</b>. Please review and upload a new receipt.
+          </div>
+        )}
+        {!anyRejected && anyAwaitingVerify && (
+          <div className="mb-4 rounded-lg px-4 py-3 text-sm"
+               style={{ background: "#EFF6FF", border: "1px solid #BFDBFE", color: "#1E3A8A" }}>
+            Waiting for supplier to verify the uploaded receipt.
+          </div>
+        )}
+
         {/* Status & pill */}
         <Card tint={T.indigoSoft} border={T.border} className="mb-5">
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
@@ -569,29 +549,30 @@ export default function SupplyOrderDetail() {
           </Card>
         </div>
 
-        {/* Unified progress */}
+        {/* VERIFIED-ONLY progress */}
         <div className="mt-6">
           <PaymentProgress
             total={total || 0}
-            advance={row.advancePayment?.amount || 0}
-            finalAmt={row.finalPayment?.amount || 0}
+            advVerified={advVerified}
+            finVerified={finVerified}
           />
         </div>
 
-        {/* Payment cards (with extra spacing between them and bottom area) */}
+        {/* Payment cards */}
         <div className="grid lg:grid-cols-2 gap-6 mt-6 mb-6">
           <PaymentCard
             title="Advance payment"
             enabled={row.status === "confirmed" && row.paymentMode !== "full"}
-            currentAmount={row.advancePayment?.amount ?? 0}
+            paidAmount={row.advancePayment?.amount ?? 0}
             dueAmount={
               row.paymentMode === "full"
                 ? 0
                 : row?._pricing?.advanceDue ??
                   (total != null ? Math.round(total * (Number(row.advancePercent || 50) / 100)) : null)
             }
-            total={total}
             verified={!!row.advancePayment?.verified}
+            rejected={!!row.advancePayment?.rejected}
+            needsReview={!!row.advancePayment?.needsReview}
             receiptUrl={row.advancePayment?.receipt?.url ? absUrl(row.advancePayment.receipt.url) : null}
             file={advFile}
             setFile={setAdvFile}
@@ -608,14 +589,15 @@ export default function SupplyOrderDetail() {
           <PaymentCard
             title="Final payment"
             enabled={row.status === "received"}
-            currentAmount={row.finalPayment?.amount ?? 0}
+            paidAmount={row.finalPayment?.amount ?? 0}
             dueAmount={
               total != null
                 ? Math.max(0, total - (row.advancePayment?.amount ?? 0) - (row.finalPayment?.amount ?? 0))
                 : null
             }
-            total={total}
             verified={!!row.finalPayment?.verified}
+            rejected={!!row.finalPayment?.rejected}
+            needsReview={!!row.finalPayment?.needsReview}
             receiptUrl={row.finalPayment?.receipt?.url ? absUrl(row.finalPayment.receipt.url) : null}
             file={finalFile}
             setFile={setFinalFile}
@@ -667,36 +649,37 @@ export default function SupplyOrderDetail() {
           </Card>
         ) : (
           <Card tint="#FFFFFF" border={T.border} title="Receive items" className="mb-10">
-            <div className="flex items-center justify-between">
-              {row.status === "received" ? (
-                <span className="inline-flex px-2 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800">
-                  Fully received
-                </span>
-              ) : (
-                <span className="text-xs text-gray-700">Receiving unavailable</span>
-              )}
-            </div>
-            <div className="text-sm text-gray-700 mt-2">
-              {row.status === "received" && (
-                <>
-                  This order was fully received
-                  {row.receivedAt ? (
-                    <>
-                      {" "}
-                      on <strong>{fmtDateTime(row.receivedAt)}</strong>.
-                    </>
-                  ) : (
-                    "."
-                  )}
-                </>
-              )}
-              {row.status === "cancelled" && <>Order was cancelled; receiving is disabled.</>}
-              {row.status === "pending" && <>Supplier hasn’t confirmed/delivered yet.</>}
-              {row.status === "confirmed" && <>Awaiting delivery from supplier.</>}
-              {row.status === "delivered" && remaining === 0 && <>All items already received.</>}
+            <div className="text-sm text-gray-700">
+              {row.status === "received" && <>This order was fully received{row.receivedAt ? <> on <strong>{fmtDateTime(row.receivedAt)}</strong>.</> : "."}</>}
+              {row.status === "cancelled" && <> Order was cancelled; receiving is disabled.</>}
+              {row.status === "pending" && <> Supplier hasn’t confirmed/delivered yet.</>}
+              {row.status === "confirmed" && <> Awaiting delivery from supplier.</>}
+              {row.status === "delivered" && remaining === 0 && <> All items already received.</>}
             </div>
           </Card>
         )}
+      </div>
+    </div>
+  );
+}
+
+/* small helper used above */
+function MetaItem({ icon, label, primary, secondary }) {
+  return (
+    <div className="flex gap-3 items-start min-w-0">
+      <div
+        className="h-9 w-9 rounded-lg grid place-items-center shrink-0"
+        style={{
+          background: "rgba(255,255,255,0.14)",
+          border: "1px solid rgba(255,255,255,0.25)",
+        }}
+      >
+        {icon}
+      </div>
+      <div className="min-w-0">
+        <div className="text-[11px] uppercase tracking-wide opacity-80">{label}</div>
+        <div className="font-semibold truncate">{primary || "—"}</div>
+        {secondary ? <div className="text-sm opacity-90 truncate">{secondary}</div> : null}
       </div>
     </div>
   );

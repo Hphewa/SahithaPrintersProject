@@ -578,26 +578,6 @@ export default function OrderCreate() {
             
           </div>
 
-        <div
-  className="shadow rounded-2xl p-6 h-fit md:col-start-2 md:col-span-1"
-  style={{ background: WHITE }}
->
-
-           <label className="block text-sm font-medium mb-1" style={{ color: NAVY }}>
-                  Enter you name : <span className="text-gray-500"></span>
-                </label>
-                  <input
-              type="text"
-              name="dummyName"
-              placeholder="Type your name in here..."
-              className="w-full border rounded-lg p-2.5"
-              style={{ borderColor: CLOUD, background: WHITE }}
-            />
-               
-
-            
-          </div>
-
           
         </form>
 

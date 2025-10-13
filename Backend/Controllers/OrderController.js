@@ -15,13 +15,12 @@ function assert(cond, msg = "Bad request") {
 const ALLOWED = {
   submitted: ["confirmed", "cancelled"],
   confirmed: ["designing", "cancelled"],
-  designing: ["printing", "cancelled"],
-  printing: ["ready", "cancelled"],
-  ready: ["completed", "cancelled"],
+  designing: ["printing"], // removed "cancelled"
+  printing: ["ready"], // removed "cancelled"
+  ready: ["completed"], // removed "cancelled"
   completed: [],
-  cancelled: ["submitted"],          // ← allow reopen
+  cancelled: [], // freeze (no reopen)
 };
-
 
 // Backend/Controllers/OrderController.js
 function isOrderManager(req) {
@@ -29,7 +28,6 @@ function isOrderManager(req) {
   const roles = req.user?.roles || [];
   return role === "order_manager" || roles.includes("order_manager");
 }
-
 
 function isCustomer(req) {
   const role = req.user?.role;
@@ -190,19 +188,51 @@ async function updateStatus(req, res) {
     const o = await Order.findById(id);
     if (!o) return res.status(404).json({ message: "Order not found" });
 
-    assert(ALLOWED[o.status]?.includes(nextStatus),
-      `Invalid transition ${o.status} → ${nextStatus}`);
+    assert(
+      ALLOWED[o.status]?.includes(nextStatus),
+      `Invalid transition ${o.status} → ${nextStatus}`
+    );
 
     // ---- Business rules ----
     if (nextStatus === "confirmed") {
       assert(isOrderManager(req), "Only Order Managers can confirm orders");
-      assert(o?.payments?.advance?.verified === true,
-        "Advance payment must be verified before confirming");
+      assert(
+        o?.payments?.advance?.verified === true,
+        "Advance payment must be verified before confirming"
+      );
     }
 
     if (nextStatus === "completed") {
-      assert(o?.payments?.final?.verified === true,
-        "Final payment must be verified before completing");
+      assert(
+        o?.payments?.final?.verified === true,
+        "Final payment must be verified before completing"
+      );
+    }
+
+    if (nextStatus === "cancelled") {
+      // Only SUBMITTED or CONFIRMED can be cancelled
+      assert(
+        o.status === "submitted" || o.status === "confirmed",
+        "Cancellation is allowed only while the order is SUBMITTED or CONFIRMED"
+      );
+      // Require a reason
+      assert(
+        (managerNote || "").trim().length > 0,
+        "Manager note is required to cancel an order"
+      );
+
+      // 🔴 NEW: when an order is cancelled, ADVANCE must be UNVERIFIED
+      if (o.payments?.advance) {
+        o.payments.advance.verified = false;
+        o.payments.advance.verifiedAt = undefined;
+        o.payments.advance.verifiedBy = undefined;
+      }
+      // (Optional: if you also want final to be cleared, uncomment)
+      // if (o.payments?.final) {
+      //   o.payments.final.verified = false;
+      //   o.payments.final.verifiedAt = undefined;
+      //   o.payments.final.verifiedBy = undefined;
+      // }
     }
 
     // ---- Persist ----
@@ -218,7 +248,7 @@ async function updateStatus(req, res) {
   }
 }
 
-
+// Backend/Controllers/OrderController.js
 /* ---------- PUT /api/orders/:id/final-payment (customer) ---------- */
 // multipart field name: 'finalReceipt' — allowed when status is "ready"
 async function uploadFinalPayment(req, res) {
@@ -228,10 +258,9 @@ async function uploadFinalPayment(req, res) {
 
     const o = await Order.findById(id);
     if (!o) return res.status(404).json({ message: "Order not found" });
-    assert(
-      o.status === "ready",
-      "Final payment can be uploaded only when order is ready"
-    );
+
+    // Final can be uploaded only when order is READY
+    assert(o.status === "ready", "Final payment can be uploaded only when order is ready");
 
     // Ownership: customers upload only for their order
     if (isCustomer(req)) {
@@ -241,24 +270,44 @@ async function uploadFinalPayment(req, res) {
       }
     }
 
-    const finalReceiptUrl = req.file
-      ? `/uploads/receipts/${req.file.filename}`
-      : undefined;
+    const finalReceiptUrl = req.file ? `/uploads/receipts/${req.file.filename}` : undefined;
     assert(finalReceiptUrl, "finalReceipt file is required");
 
-    o.payments.final = {
-      amount: amount != null ? Number(amount) : undefined,
-      receiptUrl: finalReceiptUrl,
-      verified: false,
-    };
-    await o.save();
+    // ----- Replacement rules -----
+    const cur = o.payments?.final;
+    if (cur?.receiptUrl) {
+      // Only allow replacement if manager explicitly set Unverified (false)
+      assert(
+        cur.verified === false,
+        "Final slip is pending review or already verified. Replacement is allowed only after the manager marks it Unverified."
+      );
+    }
+    // -----------------------------
 
+    // Set to PENDING (null) every time a new slip is uploaded
+    o.payments = o.payments || {};
+    o.payments.final = {
+      amount:
+        amount != null
+          ? Number(amount)
+          : (o.payments.final && o.payments.final.amount != null
+              ? Number(o.payments.final.amount)
+              : undefined),
+      receiptUrl: finalReceiptUrl,
+      verified: null,          // <- PENDING
+      verifiedAt: undefined,
+      verifiedBy: undefined,
+    };
+
+    await o.save();
     res.json({ message: "Final payment uploaded", data: o });
   } catch (e) {
     console.error(e);
-    res.status(e.status || 500).json({ message: e.message });
+    res.status(e.status || 500).json({ message: e.message || "Server error" });
   }
 }
+
+
 
 /* ---------- PUT /api/orders/:id/verify-payment (manager) ---------- */
 async function verifyPayment(req, res) {
@@ -270,15 +319,25 @@ async function verifyPayment(req, res) {
     const o = await Order.findById(id);
     if (!o) return res.status(404).json({ message: "Order not found" });
 
+    // 🔒 NEW: No payment (un)verification is allowed once cancelled
+    assert(
+      o.status !== "cancelled",
+      "Payments cannot be (un)verified for a CANCELLED order"
+    );
+
     if (kind === "advance") {
       // lock after confirm
-      assert(o.status === "submitted",
-        "Advance can only be verified while the order is SUBMITTED");
+      assert(
+        o.status === "submitted",
+        "Advance can only be verified while the order is SUBMITTED"
+      );
     }
 
     if (kind === "final") {
-      assert(o.status === "ready",
-        "Final can only be verified when the order is READY");
+      assert(
+        o.status === "ready",
+        "Final can only be verified when the order is READY"
+      );
 
       // 👇 NEW: For delivery orders, a final receipt is required.
       // For pickup orders, allow verifying without a slip.
@@ -414,11 +473,9 @@ async function markReady(req, res) {
 
     const ok = await prodTasksDone(id);
     if (!ok)
-      return res
-        .status(409)
-        .json({
-          message: "Both Designing and Working tasks must be DONE first.",
-        });
+      return res.status(409).json({
+        message: "Both Designing and Working tasks must be DONE first.",
+      });
 
     o.status = "ready";
     await o.save();
@@ -447,12 +504,21 @@ async function updateCustomerDraft(req, res) {
     }
 
     // Only while SUBMITTED
-    assert(o.status === "submitted", "Order can be edited only while SUBMITTED");
+    assert(
+      o.status === "submitted",
+      "Order can be edited only while SUBMITTED"
+    );
 
     // Validate delivery fields
-    assert(["pickup", "delivery"].includes(deliveryMode), "Invalid deliveryMode");
+    assert(
+      ["pickup", "delivery"].includes(deliveryMode),
+      "Invalid deliveryMode"
+    );
     if (deliveryMode === "delivery") {
-      assert((deliveryAddress || "").trim().length > 0, "deliveryAddress is required");
+      assert(
+        (deliveryAddress || "").trim().length > 0,
+        "deliveryAddress is required"
+      );
       o.deliveryAddress = deliveryAddress.trim();
     } else {
       o.deliveryAddress = undefined; // clear if switching to pickup
@@ -481,8 +547,6 @@ async function updateCustomerDraft(req, res) {
   }
 }
 
-
-
 module.exports = {
   create,
   getAll,
@@ -494,5 +558,5 @@ module.exports = {
   getBankAccounts,
   listConfirmables,
   markReady,
-  updateCustomerDraft,    // ⬅️ new
+  updateCustomerDraft, // ⬅️ new
 };
