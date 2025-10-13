@@ -254,8 +254,7 @@ export default function RawMaterialsList() {
             );
           })}
 
-          
-    
+        
         </div>
       )}
     </div>
