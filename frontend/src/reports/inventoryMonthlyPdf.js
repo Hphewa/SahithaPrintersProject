@@ -1,6 +1,7 @@
 // frontend/src/reports/inventoryMonthlyPdf.js
+//Take the already-fetched monthly report object (from your backend) and generate a printable PDF that mirrors the key insights in your React page
 import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
+import autoTable from "jspdf-autotable";//fast tables in your PDF.
 import dayjs from "dayjs";
 import isBetween from "dayjs/plugin/isBetween";
 import {
@@ -8,7 +9,7 @@ import {
   BarElement, BarController,
   CategoryScale, LinearScale,
   Tooltip, Legend, Title,
-} from "chart.js";
+} from "chart.js"; //Pull only the Chart.js modules you need for a bar chart rendered off-screen.
 
 dayjs.extend(isBetween);
 Chart.register(BarElement, BarController, CategoryScale, LinearScale, Tooltip, Legend, Title);
@@ -33,6 +34,7 @@ const tableStyles = { fontSize: 9 };
 const LEGEND = { legend: { display: false } };
 
 /* --- helper to load an image from /public as a data URL --- */
+//Tries to load a logo (e.g., /sahithLogo.jpg from your public folder).
 function loadImageAsDataURL(src) {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -51,6 +53,7 @@ function loadImageAsDataURL(src) {
 }
 
 // draw a chart off-screen and return PNG
+//Create a hidden canvas to draw the chart (not shown in the UI).
 async function chart(type, data, options = {}, w = 980, h = 300) {
   const c = document.createElement("canvas");
   c.width = w; c.height = h;
@@ -60,7 +63,7 @@ async function chart(type, data, options = {}, w = 980, h = 300) {
   const grad = ctx.createLinearGradient(0, 0, 0, h);
   grad.addColorStop(0, C_NAVY);
   grad.addColorStop(1, C_INDIGO);
-
+//Clone the dataset and, for any dataset that asks for useGradient, inject the gradient.
   const patched = JSON.parse(JSON.stringify(data));
   if (patched?.datasets?.length) {
     patched.datasets = patched.datasets.map(ds =>

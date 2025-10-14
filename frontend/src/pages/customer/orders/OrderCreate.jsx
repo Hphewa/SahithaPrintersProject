@@ -1,5 +1,5 @@
 // frontend/src/pages/customer/orders/OrderCreate.jsx
-import { useEffect, useMemo, useRef, useState, useCallback } from "react";
+import { useEffect, useMemo, useRef, useState, useCallback } from "react"; //React hooks for state, life-cycle, memoization
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   fetchQuotation,
@@ -9,6 +9,8 @@ import {
 } from "../../../services/api";
 
 /* ===== Leaflet (no card, no key) ===== */
+//lightweight, open-source JavaScript library for interactive maps in the browser
+//No API key required:
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import "leaflet-routing-machine/dist/leaflet-routing-machine.css"; 

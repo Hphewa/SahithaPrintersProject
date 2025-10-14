@@ -1,13 +1,15 @@
 // frontend/src/pages/customer/quotations/QuotationCreate.jsx
-import { useEffect, useMemo, useState } from "react";
-import { useNavigate, Link, useLocation } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";  //React hooks to manage state and run side-effects.
+import { useNavigate, Link, useLocation } from "react-router-dom"; //React Router helpers for navigation and reading the URL
 import {
-  fetchProductsForCustomer,
-  fetchProduct,
-  fetchProductForCustomer,
-  createQuotation,
-  getCurrentCustomerIdStrict,
+  fetchProductsForCustomer, //list of products the customer can request
+  fetchProduct,  //the internal product record (paper/size options).
+  fetchProductForCustomer,  //the public product card (images/description).
+  createQuotation,  //creates a quotation on the server, with optional file.
+  getCurrentCustomerIdStrict,  //gets the logged-in customer’s ID (or throws).
 } from "../../../services/api";
+
+//Small utilities
 
 function useQuery() {
   const { search } = useLocation();
@@ -23,6 +25,7 @@ function todayISOPlus(days = 0) {
   return `${y}-${m}-${dd}`;
 }
 
+//Theme constants
 const NAVY = "#0B2A6B";
 const CLOUD = "#F3F5F8";
 
@@ -31,6 +34,7 @@ export default function QuotationCreate() {
   const q = useQuery();
 
   // identity
+  //Identity (who is the customer?)
   const [customerId, setCustomerId] = useState(null);
   const [idLoading, setIdLoading] = useState(true);
   useEffect(() => {
@@ -46,12 +50,12 @@ export default function QuotationCreate() {
     })();
   }, []);
 
-  // product & options
-  const [products, setProducts] = useState([]);
+  // Product & options state
+  const [products, setProducts] = useState([]); //products – list for the product <select>.
   const [productId, setProductId] = useState(q.get("productId") || "");
-  const [papers, setPapers] = useState([]);
+  const [papers, setPapers] = useState([]); //option lists that depend on the selected product.
   const [sizes, setSizes] = useState([]);
-  const [selectedPublic, setSelectedPublic] = useState(null);
+  const [selectedPublic, setSelectedPublic] = useState(null); //public product info (image, text) to preview above the form.
 
   // form state
   const [form, setForm] = useState({
@@ -63,9 +67,10 @@ export default function QuotationCreate() {
     needDate: "",
     comments: "",
   });
-  const [file, setFile] = useState(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [errors, setErrors] = useState({});
+  //Form state
+  const [file, setFile] = useState(null); //optional design file the user uploads.
+  const [submitting, setSubmitting] = useState(false);  //disables button & shows “Submitting…” while posting.
+  const [errors, setErrors] = useState({});   //per-field validation messages.
 
   // load product list
   useEffect(() => {
@@ -103,6 +108,14 @@ export default function QuotationCreate() {
     })();
   }, [productId]);
 
+  /*Ensures required fields are present and reasonable:
+
+            product selected
+
+            quantity is a positive number
+
+            needDate exists and is after today */
+
   function validate() {
     const next = {};
     if (!productId) next.productId = "Please select a product.";
@@ -126,6 +139,7 @@ export default function QuotationCreate() {
     if (!customerId) return alert("Cannot determine your customer account.");
     if (!validate()) return;
 
+    //Sends payload + file to backend.
     const payload = {
       customerId,
       productId,
@@ -137,11 +151,11 @@ export default function QuotationCreate() {
       needDate: form.needDate,
       comments: form.comments || undefined,
     };
-
+  
     try {
       setSubmitting(true);
-      const created = await createQuotation(payload, file);
-      nav(`/customer/quotations/${created._id}`);
+      const created = await createQuotation(payload, file);  
+      nav(`/customer/quotations/${created._id}`);   //On success → redirect to the new quotation’s detail page.
     } catch (err) {
       console.error(err);
       alert(err?.response?.data?.message || "Failed to create quotation");
@@ -150,7 +164,7 @@ export default function QuotationCreate() {
     }
   };
 
-  const minDate = todayISOPlus(1);
+  const minDate = todayISOPlus(1); //used as <input min> for the date control.
 
   return (
     <div className="min-h-[70vh] p-6" style={{ backgroundColor: CLOUD }}>
@@ -165,7 +179,7 @@ export default function QuotationCreate() {
               Fill out a few details and we’ll prepare your quotation.
             </p>
           </div>
-          <Link
+          <Link  //A “Back” link using Link (client-side navigation).
             to="/customer/quotations"
             className="text-sm hover:opacity-80"
             style={{ color: NAVY }}

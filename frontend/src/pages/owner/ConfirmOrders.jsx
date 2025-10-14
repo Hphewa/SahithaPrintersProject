@@ -104,6 +104,10 @@ function TasksDrawer({ open, onClose, order, refreshOrders }) {
   const [banner, setBanner] = useState("");
   const prevStatusRef = useRef({});
 
+  // NEW: local state to control Ready button enable/disable & in-flight state
+  const [readyDisabled, setReadyDisabled] = useState(false);
+  const [markingReady, setMarkingReady] = useState(false);
+
   const notify = (t, b) => {
     try {
       if ("Notification" in window) {
@@ -165,6 +169,14 @@ function TasksDrawer({ open, onClose, order, refreshOrders }) {
     return () => clearInterval(id);
   }, [open, order?._id]);
 
+  // NEW: whenever drawer opens / switches order, reset the local disable flags
+  useEffect(() => {
+    if (open) {
+      setReadyDisabled(false);
+      setMarkingReady(false);
+    }
+  }, [open, order?._id]);
+
   const onRemove = async (t) => {
     if (t.status === "done") return; // cannot delete completed tasks
     if (!window.confirm("Delete this task?")) return;
@@ -178,11 +190,20 @@ function TasksDrawer({ open, onClose, order, refreshOrders }) {
   };
 
   const onMarkReady = async () => {
+    // NEW: confirm popup before marking ready
+    const ok = window.confirm("Are you sure you want to mark this order as READY?");
+    if (!ok) return; // user cancelled → do nothing and keep button enabled
+
     try {
+      setMarkingReady(true);
       await markOrderReady(order._id);
+      // Disable the button after a successful mark-as-ready
+      setReadyDisabled(true);
       await refreshOrders?.();
     } catch (e) {
       alert(e?.response?.data?.message || e.message);
+    } finally {
+      setMarkingReady(false);
     }
   };
 
@@ -244,9 +265,10 @@ function TasksDrawer({ open, onClose, order, refreshOrders }) {
         {allowMarkReady && (
           <div className="mb-3">
             <button
-              className="btn text-white"
+              className="btn text-white disabled:opacity-50 disabled:cursor-not-allowed"
               style={{ background: NAVY, borderColor: NAVY }}
               onClick={onMarkReady}
+              disabled={readyDisabled || markingReady}
             >
               Mark Order as READY
             </button>
@@ -445,7 +467,7 @@ export default function ConfirmOrders() {
 
       const data = await listOrdersOwner({ status: statusParam });
 
-      // ← NEW: never show cancelled orders in this page
+      // ← NEW earlier: never show cancelled orders in this page
       const base = (data || []).filter(
         (o) => String(o.status || "").toLowerCase() !== "cancelled"
       );
@@ -667,7 +689,7 @@ export default function ConfirmOrders() {
         className="sticky top-0 z-10 backdrop-blur bg-white/80"
         style={{ borderBottom: `1px solid ${SOFT}` }}
       >
-        <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
+        <div className="max-w-6xl mx_auto px-4 py-4 flex items-center justify-between">
           <h2 className="text-lg md:text-xl font-semibold" style={{ color: NAVY }}>
             Confirm Orders
           </h2>
@@ -833,7 +855,7 @@ export default function ConfirmOrders() {
                           <div className="flex items-center gap-2 flex-nowrap overflow-x-auto py-1">
                             <button
                               className="btn btn-sm shrink-0"
-                              style={btnOutlinedNavy}
+                              style={{ background: "white", borderColor: NAVY, color: NAVY }}
                               onClick={() => {
                                 setFilter("all");
                                 setDrawerOrder(o);
@@ -869,7 +891,7 @@ export default function ConfirmOrders() {
                                         borderColor: RED,
                                         color: "white",
                                       }
-                                    : btnFilledNavy
+                                    : { background: NAVY, borderColor: NAVY, color: "white" }
                                 }
                                 onClick={() => openAssign(o)}
                                 title={
@@ -899,7 +921,7 @@ export default function ConfirmOrders() {
                               ) : deliveryAssigned ? (
                                 <button
                                   className="btn btn-sm shrink-0"
-                                  style={btnOutlinedNavy}
+                                  style={{ background: "white", borderColor: NAVY, color: NAVY }}
                                   title="Delivery already assigned"
                                   onClick={() => navigate("/owner/deliveries")}
                                 >
@@ -908,7 +930,7 @@ export default function ConfirmOrders() {
                               ) : (
                                 <button
                                   className="btn btn-sm text-white shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
-                                  style={btnFilledNavy}
+                                  style={{ background: NAVY, borderColor: NAVY }}
                                   onClick={() => {
                                     setDeliveryOrder(o);
                                     setDeliveryOpen(true);
