@@ -167,17 +167,30 @@ export default function SupplyOrdersList() {
   };
 
   // Receive (partial or full)
-  const markReceived = async (row) => {
-    const remaining = Math.max(0, (row.quantity || 0) - (row.receivedQty || 0));
-    if (remaining <= 0) return;
-    const input = prompt(`Receive how many? (remaining ${remaining})`, String(remaining));
-    const qty = Number(input);
-    if (!qty || qty <= 0) return;
-    try {
-      await receiveSupplyOrder(row._id, { qty, uom: row.material?.uom, note: "UI receipt" });
-      await load();
-    } catch {}
-  };
+const markReceived = async (row) => {
+  const remaining = Math.max(0, (row.quantity || 0) - (row.receivedQty || 0));
+  if (remaining <= 0) return;
+
+  const input = prompt(`Receive how many? (remaining ${remaining})`, String(remaining));
+  const qty = Number(input);
+
+  if (!Number.isFinite(qty) || qty <= 0) {
+    alert("Please enter a positive number.");
+    return;
+  }
+  if (qty > remaining) {
+    alert(`You cannot receive ${qty}. Only ${remaining} remaining.`);
+    return;
+  }
+
+  try {
+    await receiveSupplyOrder(row._id, { qty, uom: row.material?.uom, note: "UI receipt" });
+    await load();
+  } catch {
+    // no-op
+  }
+};
+
 
   // Delete silently & forcefully
   const onDelete = async (row) => {

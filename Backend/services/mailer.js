@@ -8,6 +8,7 @@ if (!FROM) {
   console.warn("[mailer] GMAIL_USER is not set; emails will fail to send.");
 }
 
+//Creates a reusable SMTP transporter using Gmail.
 const transporter = nodemailer.createTransport({
   service: "gmail",
   auth: {
@@ -34,6 +35,9 @@ function sevLabel(sev) {
  * @param {string} p.severity - "low" | "critical" | "at-risk"
  * @param {string} [p.reason] - "threshold" | "predicted" | "manual"
  */
+//Declares an async function to send the low-stock alert.
+
+//Accepts details about the material, the current quantity, and who to email.
 async function sendLowStockEmail({
   materialId,
   materialName,
@@ -52,7 +56,7 @@ async function sendLowStockEmail({
   const link = `${base}/inventory/raw-materials/${materialId}`;
 
   const subject = `Inventory Alert: ${sevLabel(severity)} — ${materialName} (Qty ${qty} / Min ${min})`;
-
+//Defines a styled HTML email body with a CTA button that links straight to the material
   const html = `
     <div style="font-family:Arial,Helvetica,sans-serif;line-height:1.5">
       <h2 style="margin:0 0 8px">Inventory Alert</h2>
@@ -97,7 +101,7 @@ async function sendLowStockEmail({
   });
 }
 
-
+//Actually sends the email via Gmail SMTP.
 async function sendSupplyOrderPlacedEmail({
   to,                   // supplier email (required)
   supplierName,         // e.g., "Dilan Perera"

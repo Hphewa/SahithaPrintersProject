@@ -50,10 +50,12 @@ function tooSoonSince(last, hours = 6) {
   return diffMs < hours * 3600 * 1000;
 }
 
+//core function that creates/updates/resolves a StockAlert for a given material and reason (e.g., "threshold" or "predicted").
 async function ensureAlert(io, { material, materialName, currentQty, minLevel, reason, severity }) {
   const existing = await StockAlert.findOne({ material, reason, active: true });
 
   // Recovery path: mark resolved & stop
+  
   if (!severity) {
     if (existing) {
       existing.status = "resolved";
@@ -70,6 +72,7 @@ async function ensureAlert(io, { material, materialName, currentQty, minLevel, r
   if (existing?.status === "snoozed" && existing.snoozeUntil && existing.snoozeUntil > new Date()) return;
 
   // --- CREATE ---
+  //create new alert (first time we see a problem)
   if (!existing) {
     const alert = await StockAlert.create({
       material, materialName, currentQty, minLevel, reason, severity,

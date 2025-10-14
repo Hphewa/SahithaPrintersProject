@@ -101,20 +101,22 @@ exports.supplierUpdateStatus = async (req, res) => {
     if (!supplierId) return res.status(401).json({ message: "Unauthorized" });
 
     const doc = await SupplyOrder.findOne({ _id: id, supplier: supplierId });
-    if (!doc) return res.status(404).json({ message: "Order not found for this supplier" });
+    if (!doc)
+      return res.status(404).json({ message: "Order not found for this supplier" });
 
-    const status = (req.body?.status || "").trim();
+    const status  = (req.body?.status || "").trim();
     const etaDate = req.body?.etaDate ? new Date(req.body.etaDate) : null;
 
     // Optional pricing/terms when confirming
-    const unitPrice = req.body?.unitPrice != null ? Number(req.body.unitPrice) : null;
-    const paymentMode = req.body?.paymentMode || null; // 'advance' | 'full'
+    const unitPrice      = req.body?.unitPrice != null ? Number(req.body.unitPrice) : null;
+    const paymentMode    = req.body?.paymentMode || null; // 'advance' | 'full'
     const advancePercent = req.body?.advancePercent != null ? Number(req.body.advancePercent) : null;
 
     // Only updating ETA while confirmed
     if (!status && etaDate) {
-      if (doc.status !== "confirmed")
+      if (doc.status !== "confirmed") {
         return res.status(400).json({ message: "ETA can only be updated while order is confirmed" });
+      }
       doc.supplierEtaDate = etaDate;
       doc.supplierEtaUpdatedAt = new Date();
       await doc.save();
@@ -128,22 +130,26 @@ exports.supplierUpdateStatus = async (req, res) => {
       }
 
       if (doc.status === "pending" && status === "confirmed") {
-        if (!etaDate)
+        if (!etaDate) {
           return res.status(400).json({ message: "Confirming an order requires a delivery date (etaDate)" });
+        }
 
         // allow supplier to set/adjust price + payment terms at confirm
-        if (unitPrice != null && !(unitPrice >= 0))
+        if (unitPrice != null && !(unitPrice >= 0)) {
           return res.status(400).json({ message: "unitPrice must be a non-negative number" });
-
-        if (paymentMode && !["advance", "full"].includes(paymentMode))
+        }
+        if (paymentMode && !["advance", "full"].includes(paymentMode)) {
           return res.status(400).json({ message: "paymentMode must be 'advance' or 'full'" });
-
-        if (advancePercent != null && !(advancePercent >= 1 && advancePercent <= 100))
+        }
+        if (advancePercent != null && !(advancePercent >= 1 && advancePercent <= 100)) {
           return res.status(400).json({ message: "advancePercent must be 1..100" });
+        }
 
         if (unitPrice != null) doc.unitPrice = unitPrice;
         if (!doc.unitPrice && doc.initialUnitPrice != null) doc.unitPrice = doc.initialUnitPrice;
-        if (!doc.unitPrice) return res.status(400).json({ message: "Missing unitPrice; supplier must set one." });
+        if (!doc.unitPrice) {
+          return res.status(400).json({ message: "Missing unitPrice; supplier must set one." });
+        }
 
         if (paymentMode) doc.paymentMode = paymentMode;
         if (advancePercent != null) doc.advancePercent = advancePercent;
@@ -152,9 +158,35 @@ exports.supplierUpdateStatus = async (req, res) => {
         doc.supplierEtaDate = etaDate;
         doc.supplierEtaUpdatedAt = new Date();
         doc.confirmedAt = new Date();
+
       } else if (doc.status === "pending" && status === "cancelled") {
         doc.status = "cancelled";
+
       } else if (doc.status === "confirmed" && status === "delivered") {
+        // NEW: block delivery until the correct payment is VERIFIED
+        const mode = doc.paymentMode || "advance";
+
+        if (mode === "advance") {
+          const ok = !!doc.advancePayment?.verified;
+          if (!ok) {
+            return res.status(400).json({
+              message: "Cannot deliver yet: advance payment is not verified.",
+              need: "advancePaymentVerified",
+            });
+          }
+        }
+
+        if (mode === "full") {
+          const ok = !!doc.finalPayment?.verified;
+          if (!ok) {
+            return res.status(400).json({
+              message: "Cannot deliver yet: full payment is not verified.",
+              need: "fullPaymentVerified",
+            });
+          }
+        }
+
+        // Allowed to deliver
         doc.status = "delivered";
         doc.deliveredAt = new Date();
       }

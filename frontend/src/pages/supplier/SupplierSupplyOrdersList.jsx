@@ -35,6 +35,32 @@ const TINTS = {
 };
 
 /* ---------- Helpers ---------- */
+/* A supplier can deliver only if order is confirmed AND the required payment is verified */
+function canDeliver(row) {
+  const isConfirmed = row?.status === "confirmed";
+  if (!isConfirmed) return false;
+
+  const mode = row?.paymentMode || "advance";
+  if (mode === "advance") {
+    return !!row?.advancePayment?.verified;
+  }
+  // mode === "full"
+  return !!row?.finalPayment?.verified;
+}
+
+/* Optional: reason to show in tooltip when blocked */
+function deliverBlockReason(row) {
+  const mode = row?.paymentMode || "advance";
+  if (row?.status !== "confirmed") return "Deliver is available only after confirming the order.";
+  if (mode === "advance" && !row?.advancePayment?.verified) {
+    return "Waiting for inventory manager's advance slip to be verified by you.";
+  }
+  if (mode === "full" && !row?.finalPayment?.verified) {
+    return "Waiting for full payment to be verified by you.";
+  }
+  return "";
+}
+
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString() : "—");
 const fmtLKR = (n) =>
   typeof n === "number" && isFinite(n)
@@ -211,12 +237,21 @@ export default function SupplierSupplyOrdersList() {
       alert(msg);
     }
   }
-
-  async function doDeliver(order) {
-    if (isLocked(order.status) || order.status !== "confirmed") return;
+async function doDeliver(order) {
+  // UI guard
+  if (!canDeliver(order)) {
+    alert(deliverBlockReason(order) || "Delivery is blocked until payment is verified.");
+    return;
+  }
+  try {
     await supplierUpdateSupplyOrderStatus(order._id, { status: "delivered" });
     await load();
+  } catch (e) {
+    const msg = e?.response?.data?.message || e.message || "Request failed";
+    alert(msg);
   }
+}
+
   async function doCancel(order)  {
     if (isLocked(order.status) || order.status !== "pending") return;
     await supplierUpdateSupplyOrderStatus(order._id, { status: "cancelled" });
@@ -327,10 +362,12 @@ export default function SupplierSupplyOrdersList() {
                   const total = getOrderTotal(r);
                   const s = (r.status || "").toLowerCase();
 
-                  const canConfirm   = s === "pending";
-                  const canDeliver   = s === "confirmed";
-                  const canChangeEta = s === "confirmed";
-                  const canCancel    = s === "pending";
+                  const canConfirm      = s === "pending";
+const allowDeliver    = canDeliver(r);                 // use helper
+const deliverWhy      = deliverBlockReason(r);         // tooltip text
+const canChangeEta    = s === "confirmed";
+const canCancel       = s === "pending";
+
 
                   const btnBase = "rounded-lg px-3 text-sm font-medium border w-full h-9";
                   return (
@@ -383,15 +420,17 @@ export default function SupplierSupplyOrdersList() {
                             Confirm
                           </button>
 
-                          <button
-                            className={btnBase}
-                            style={{ background: canDeliver ? INDIGO : TINTS.ash, color: canDeliver ? "#fff" : TINTS.ashText, borderColor: canDeliver ? INDIGO : BORDER }}
-                            onClick={() => doDeliver(r)}
-                            disabled={!canDeliver}
-                            title={canDeliver ? "Mark as delivered" : "Available after confirmation"}
-                          >
-                            Deliver
-                          </button>
+                        <button
+  className={btnBase}
+  style={{ background: allowDeliver ? INDIGO : TINTS.ash,
+           color: allowDeliver ? "#fff" : TINTS.ashText,
+           borderColor: allowDeliver ? INDIGO : BORDER }}
+  onClick={() => doDeliver(r)}
+  disabled={!allowDeliver}
+  title={allowDeliver ? "Mark as delivered" : (deliverWhy || "Available after confirmation")}
+>
+  Deliver
+</button>
 
                           <button
                             className={btnBase}
@@ -434,10 +473,12 @@ export default function SupplierSupplyOrdersList() {
             {filtered.map((r) => {
               const total = getOrderTotal(r);
               const s = (r.status || "").toLowerCase();
-              const canConfirm   = s === "pending";
-              const canDeliver   = s === "confirmed";
-              const canChangeEta = s === "confirmed";
-              const canCancel    = s === "pending";
+           const canConfirm      = s === "pending";
+const allowDeliver    = canDeliver(r);                 // use helper
+const deliverWhy      = deliverBlockReason(r);         // tooltip text
+const canChangeEta    = s === "confirmed";
+const canCancel       = s === "pending";
+
 
               const btnBase = "rounded-lg px-3 text-sm font-medium border w-full h-10";
               return (
@@ -478,7 +519,18 @@ export default function SupplierSupplyOrdersList() {
                       maxDate: toISODate(r.needDate || r.needBy),
                     })} disabled={!canConfirm}>Confirm</button>
 
-                    <button className={btnBase} style={{ background: canDeliver ? INDIGO : TINTS.ash, color: canDeliver ? "#fff" : TINTS.ashText, borderColor: canDeliver ? INDIGO : BORDER }} onClick={() => doDeliver(r)} disabled={!canDeliver}>Deliver</button>
+                    <button
+  className={btnBase}
+  style={{ background: allowDeliver ? INDIGO : TINTS.ash,
+           color: allowDeliver ? "#fff" : TINTS.ashText,
+           borderColor: allowDeliver ? INDIGO : BORDER }}
+  onClick={() => doDeliver(r)}
+  disabled={!allowDeliver}
+  title={allowDeliver ? "Mark as delivered" : (deliverWhy || "Available after confirmation")}
+>
+  Deliver
+</button>
+
 
                     <button className={btnBase} style={{ background:"#fff", color:"#111827", borderColor: canChangeEta ? NAVY : BORDER, opacity: canChangeEta ? 1 : 0.6 }} onClick={() => setEtaModal({
                       open: true, order: r,

@@ -116,4 +116,15 @@ const SupplyOrderSchema = new Schema(
 
 SupplyOrderSchema.index({ material: 1, createdAt: -1 });
 
+// ⬇️ add this block here
+SupplyOrderSchema.pre("save", function (next) {
+  const qty = Number(this.quantity || 0);
+  const rcv = Number(this.receivedQty || 0);
+  if (rcv > qty) return next(new Error("receivedQty cannot exceed ordered quantity"));
+  next();
+});
+
+
+SupplyOrderSchema.index({ material: 1, createdAt: -1 });
+
 module.exports = model("SupplyOrder", SupplyOrderSchema);
