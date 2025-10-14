@@ -594,7 +594,10 @@ export default function DeliveryOrders() {
                     <th>Address</th>
                     <th className="text-center whitespace-nowrap">Delivery date</th>
                     <th className="text-center">Status</th>
-                    <th className="actions-col"> </th>
+                    {/* NEW Map column header */}
+                    <th className="text-center">Map</th>
+                    {/* UPDATED: Actions column header text */}
+                    <th className="actions-col">View/Reassign</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -619,9 +622,13 @@ export default function DeliveryOrders() {
                         {badge(d.status)}
                       </td>
 
-                      <td className="flex flex-wrap gap-2 justify-center">
+                      {/* NEW Map column cell */}
+                      <td className="text-center">
                         <a className="btn btn-sm" href={mapsUrl(d.address)} target="_blank" rel="noreferrer">Map</a>
+                      </td>
 
+                      <td className="flex flex-wrap gap-2 justify-center">
+                        {/* Map button moved out; rest of actions unchanged */}
                         {["delivered","cancelled"].includes(d.status) && (
                           <button
                             className="btn btn-sm view-btn"
